@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.BackgroundPreset
+import com.example.model.SceneTransition
 import com.example.model.StudioTab
 import com.example.rig.CharacterCanvasRenderer
 import com.example.ui.StudioUiState
@@ -129,6 +130,8 @@ fun PlaybackTimelineBar(
     onSelectSceneGroup: (String) -> Unit,
     onAddSceneGroup: () -> Unit,
     onRenameSceneGroup: (String) -> Unit,
+    onSetSceneTransition: (SceneTransition, Long?) -> Unit = { _, _ -> },
+    onPreviewSceneTransition: () -> Unit = {},
     onDeleteSceneGroup: () -> Unit,
     onSelectShot: (Int) -> Unit,
     onAddShot: () -> Unit,
@@ -256,12 +259,21 @@ fun PlaybackTimelineBar(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(1.dp),
                         ) {
+                            val activeGroupTrans = uiState.sceneGroups.getOrNull(uiState.activeSceneGroupIndex)?.transitionIn
                             Text(
                                 text = "S${uiState.activeSceneGroupIndex + 1}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = SketchYellow,
                                 maxLines = 1,
                             )
+                            if (uiState.activeSceneGroupIndex > 0 && activeGroupTrans != null && activeGroupTrans != SceneTransition.NONE) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(5.dp)
+                                        .clip(CircleShape)
+                                        .background(HandleSky),
+                                )
+                            }
                             Icon(
                                 imageVector = Icons.Rounded.KeyboardArrowDown,
                                 contentDescription = "Pilih atau kelola scene",
@@ -780,6 +792,8 @@ fun PlaybackTimelineBar(
             uiState = uiState,
             onSelectSceneGroup = onSelectSceneGroup,
             onRename = onRenameSceneGroup,
+            onSetTransition = onSetSceneTransition,
+            onPreviewTransition = onPreviewSceneTransition,
             onAddSceneGroup = {
                 onAddSceneGroup()
                 showEditSceneSheet = false

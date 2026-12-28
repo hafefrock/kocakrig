@@ -5,8 +5,10 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import com.example.model.BackgroundPreset
 import com.example.model.ComicVfx
@@ -263,3 +265,133 @@ internal fun drawCaptionBubble(
         baseline += lineH
     }
 }
+
+private val CONFETTI_COLORS = intArrayOf(
+    Color.parseColor("#FFFE22"),
+    Color.parseColor("#FF5C72"),
+    Color.parseColor("#38BDF8"),
+    Color.parseColor("#34D399"),
+    Color.parseColor("#FF79B9"),
+    Color.WHITE,
+)
+
+internal fun drawCinematicScreenFx(
+    canvas: Canvas,
+    w: Float,
+    h: Float,
+    activeVfx: List<ComicVfx>,
+    timeSec: Float,
+) {
+    if (activeVfx.isEmpty()) return
+
+    if (activeVfx.contains(ComicVfx.RAIN)) {
+        val pc = rendererPaints()
+        val dropPaint = pc.resetStroke(
+            color = Color.argb(135, 196, 232, 255),
+            width = max(1.6f, min(w, h) * 0.0038f),
+            cap = Paint.Cap.ROUND,
+        )
+        val len = max(w, h) * 0.068f
+        val slantX = -len * 0.24f
+        val count = 48
+        for (i in 0 until count) {
+            val seedX = ((i * 73) % 100) / 100f
+            val seedY = ((i * 41) % 100) / 100f
+            val speed = 1.15f + (i % 4) * 0.18f
+            val py = ((seedY + timeSec * speed) % 1.16f - 0.08f) * h
+            val px = ((seedX - timeSec * speed * 0.16f) % 1.16f + 1.16f) % 1.16f * w - 0.08f * w
+            canvas.drawLine(px, py, px + slantX, py + len, dropPaint)
+        }
+    }
+
+    if (activeVfx.contains(ComicVfx.SNOW)) {
+        val pc = rendererPaints()
+        val snowPaint = pc.resetFill(Color.argb(215, 255, 255, 255))
+        val baseR = max(2.4f, min(w, h) * 0.0075f)
+        val count = 42
+        for (i in 0 until count) {
+            val seedX = ((i * 61) % 100) / 100f
+            val seedY = ((i * 29) % 100) / 100f
+            val speed = 0.16f + (i % 5) * 0.045f
+            val sway = sin(timeSec * (1.2f + (i % 3) * 0.4f) + i * 0.8f) * w * 0.025f
+            val py = ((seedY + timeSec * speed) % 1.08f - 0.04f) * h
+            val px = seedX * w + sway
+            val r = baseR * (0.55f + (i % 4) * 0.25f)
+            snowPaint.alpha = 150 + (i % 4) * 26
+            canvas.drawCircle(px, py, r, snowPaint)
+        }
+    }
+
+    if (activeVfx.contains(ComicVfx.SPARKLE_FX)) {
+        val pc = rendererPaints()
+        val goldPaint = pc.resetFill(Color.argb(235, 255, 238, 120))
+        val whitePaint = pc.resetFillAlt(Color.WHITE)
+        val baseSize = max(7f, min(w, h) * 0.024f)
+        val count = 18
+        for (i in 0 until count) {
+            val phase = (timeSec * (1.6f + (i % 3) * 0.55f) + i * 1.13f)
+            val pulse = max(0f, sin(phase))
+            if (pulse < 0.08f) continue
+            val cx = (((i * 83 + 17) % 92) + 4) / 100f * w
+            val cy = (((i * 53 + 11) % 86) + 5) / 100f * h
+            val s = baseSize * (0.45f + (i % 3) * 0.22f) * pulse
+            val p = Path().apply {
+                moveTo(cx, cy - s)
+                quadTo(cx, cy, cx + s * 0.85f, cy)
+                quadTo(cx, cy, cx, cy + s)
+                quadTo(cx, cy, cx - s * 0.85f, cy)
+                quadTo(cx, cy, cx, cy - s)
+                close()
+            }
+            goldPaint.alpha = (235 * pulse).toInt().coerceIn(0, 255)
+            whitePaint.alpha = (255 * pulse).toInt().coerceIn(0, 255)
+            canvas.drawPath(p, goldPaint)
+            canvas.drawCircle(cx, cy, s * 0.22f, whitePaint)
+        }
+    }
+
+    if (activeVfx.contains(ComicVfx.CONFETTI)) {
+        val pc = rendererPaints()
+        val confPaint = pc.resetFill(Color.WHITE)
+        val cw = max(5f, min(w, h) * 0.017f)
+        val ch = cw * 0.55f
+        val count = 36
+        for (i in 0 until count) {
+            val seedX = ((i * 67 + 9) % 100) / 100f
+            val seedY = ((i * 37) % 100) / 100f
+            val speed = 0.28f + (i % 5) * 0.06f
+            val sway = sin(timeSec * 2.2f + i * 0.7f) * w * 0.03f
+            val py = ((seedY + timeSec * speed) % 1.12f - 0.06f) * h
+            val px = seedX * w + sway
+            val rot = (timeSec * (110f + (i % 4) * 45f) + i * 33f) % 360f
+            val flipY = cos(timeSec * 4.5f + i).let { if (kotlin.math.abs(it) < 0.2f) 0.2f else it }
+            confPaint.color = CONFETTI_COLORS[i % CONFETTI_COLORS.size]
+            canvas.save()
+            canvas.translate(px, py)
+            canvas.rotate(rot)
+            canvas.scale(1f, kotlin.math.abs(flipY))
+            canvas.drawRect(-cw * 0.5f, -ch * 0.5f, cw * 0.5f, ch * 0.5f, confPaint)
+            canvas.restore()
+        }
+    }
+
+    if (activeVfx.contains(ComicVfx.VIGNETTE)) {
+        val radius = hypot(w, h) * 0.56f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                w * 0.5f,
+                h * 0.5f,
+                radius.coerceAtLeast(1f),
+                intArrayOf(
+                    Color.argb(0, 0, 0, 0),
+                    Color.argb(38, 0, 0, 0),
+                    Color.argb(175, 0, 0, 0),
+                ),
+                floatArrayOf(0.42f, 0.72f, 1.0f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, w, h, paint)
+    }
+}
+

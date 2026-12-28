@@ -323,7 +323,7 @@ fun StageViewport(
         Box(modifier = stageBoxModifier) {
             Canvas(modifier = canvasGestureModifier) {
                 drawIntoCanvas { canvas ->
-                    CharacterCanvasRenderer.renderScene(
+                    CharacterCanvasRenderer.renderSceneWithTransition(
                         canvas = canvas.nativeCanvas,
                         stageW = size.width,
                         stageH = size.height,
@@ -338,6 +338,11 @@ fun StageViewport(
                         isExport = false,
                         titleTypeface = titleTypeface,
                         selectedStickerId = if (uiState.isPlaying) null else uiState.selectedStickerId,
+                        transition = uiState.activeTransitionType,
+                        transitionProgress = uiState.activeTransitionProgress,
+                        prevScene = uiState.prevSceneEndSnapshot,
+                        prevBgBitmap = uiState.prevBgBitmap,
+                        prevTimeSec = uiState.prevSceneEndTimeSec,
                     )
                 }
             }

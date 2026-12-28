@@ -17,12 +17,14 @@ import com.example.model.ComicVfx
 import com.example.model.HandPropType
 import com.example.model.MouthShape
 import com.example.model.SceneState
+import com.example.model.SceneTransition
 import com.example.model.StickerOverlay
 import com.example.model.StickerType
 import com.example.model.Vec2
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -206,17 +208,136 @@ object CharacterCanvasRenderer {
 
         canvas.restore() // end camera transform
 
-        // 5. Screen-space Awkward Dots VFX (top corner)
+        // 5. Screen-space Cinematic FX (Rain, Snow, Sparkles, Confetti, Vignette)
+        drawCinematicScreenFx(canvas, stageW, stageH, scene.activeVfx, timeSec)
+
+        // 6. Screen-space Awkward Dots VFX (top corner)
         if (scene.activeVfx.contains(ComicVfx.AWKWARD)) {
             drawAwkwardBanner(canvas, stageW, stageH, timeSec, titleTypeface)
         }
 
-        // 6. Tekotok-style Caption / Subtitle Bubble
+        // 7. Tekotok-style Caption / Subtitle Bubble
         if (scene.caption.isNotBlank()) {
             drawCaptionBubble(canvas, stageW, stageH, scene.caption, titleTypeface)
         }
 
         canvas.restore()
+    }
+
+    /**
+     * Renders a scene with an optional incoming Scene-to-Scene transition.
+     * Shared identically by StageViewport preview and VideoExporter MP4 rendering.
+     */
+    fun renderSceneWithTransition(
+        canvas: Canvas,
+        stageW: Float,
+        stageH: Float,
+        scene: SceneState,
+        timeSec: Float,
+        bgBitmap: Bitmap?,
+        audioMouth: MouthShape?,
+        audioNodY: Float,
+        selectedCharId: String?,
+        showHandles: Boolean,
+        boilSeed: Int,
+        isExport: Boolean = false,
+        titleTypeface: Typeface? = null,
+        selectedStickerId: String? = null,
+        transition: SceneTransition = SceneTransition.NONE,
+        transitionProgress: Float = 1f,
+        prevScene: SceneState? = null,
+        prevBgBitmap: Bitmap? = null,
+        prevTimeSec: Float = 0f,
+    ) {
+        val activeTransition = transition != SceneTransition.NONE && transitionProgress in 0f..0.998f
+        if (!activeTransition) {
+            renderScene(
+                canvas, stageW, stageH, scene, timeSec, bgBitmap, audioMouth, audioNodY,
+                selectedCharId, showHandles, boilSeed, isExport, titleTypeface, selectedStickerId,
+            )
+            return
+        }
+
+        val p = transitionProgress.coerceIn(0f, 1f)
+        // Smooth ease-in-out cubic for polished cartoon feel
+        val t = if (p < 0.5f) 4f * p * p * p else 1f - ((-2f * p + 2f) * (-2f * p + 2f) * (-2f * p + 2f)) / 2f
+        val pc = rendererPaints()
+
+        fun drawCurrent() {
+            renderScene(
+                canvas, stageW, stageH, scene, timeSec, bgBitmap, audioMouth, audioNodY,
+                selectedCharId, showHandles, boilSeed, isExport, titleTypeface, selectedStickerId,
+            )
+        }
+
+        fun drawPrevious() {
+            if (prevScene != null) {
+                renderScene(
+                    canvas, stageW, stageH, prevScene, prevTimeSec, prevBgBitmap, null, 0f,
+                    null, false, 1, isExport, titleTypeface, null,
+                )
+            } else {
+                canvas.drawColor(Color.BLACK)
+            }
+        }
+
+        when (transition) {
+            SceneTransition.NONE -> drawCurrent()
+            SceneTransition.FADE -> {
+                if (prevScene != null) {
+                    drawPrevious()
+                    val alpha = (t * 255f).toInt().coerceIn(0, 255)
+                    val layer = canvas.saveLayerAlpha(0f, 0f, stageW, stageH, alpha)
+                    drawCurrent()
+                    canvas.restoreToCount(layer)
+                } else {
+                    drawCurrent()
+                    val overlayAlpha = ((1f - t) * 255f).toInt().coerceIn(0, 255)
+                    canvas.drawRect(0f, 0f, stageW, stageH, pc.resetFill(Color.argb(overlayAlpha, 0, 0, 0)))
+                }
+            }
+            SceneTransition.FLASH -> {
+                drawCurrent()
+                val inv = 1f - p
+                val flashAlpha = (inv * inv * 255f).toInt().coerceIn(0, 255)
+                canvas.drawRect(0f, 0f, stageW, stageH, pc.resetFill(Color.argb(flashAlpha, 255, 255, 255)))
+            }
+            SceneTransition.SLIDE_LEFT -> {
+                canvas.save()
+                canvas.translate(-stageW * t, 0f)
+                drawPrevious()
+                canvas.restore()
+
+                canvas.save()
+                canvas.translate(stageW * (1f - t), 0f)
+                drawCurrent()
+                canvas.restore()
+            }
+            SceneTransition.WIPE -> {
+                drawPrevious()
+                val splitX = stageW * t
+                canvas.save()
+                canvas.clipRect(0f, 0f, splitX, stageH)
+                drawCurrent()
+                canvas.restore()
+                // Crisp cartoon divider bar along wipe edge
+                val barW = max(3f, stageW * 0.014f)
+                canvas.drawRect(splitX - barW * 0.5f, 0f, splitX + barW * 0.5f, stageH, pc.resetFill(RendererPalette.YELLOW))
+            }
+            SceneTransition.IRIS -> {
+                drawPrevious()
+                val maxR = hypot(stageW, stageH) * 0.56f
+                val r = (maxR * t).coerceAtLeast(1f)
+                val cx = stageW * 0.5f
+                val cy = stageH * 0.5f
+                val circle = Path().apply { addCircle(cx, cy, r, Path.Direction.CW) }
+                canvas.save()
+                canvas.clipPath(circle)
+                drawCurrent()
+                canvas.restore()
+                canvas.drawCircle(cx, cy, r, pc.resetStroke(RendererPalette.INK, max(4f, min(stageW, stageH) * 0.012f)))
+            }
+        }
     }
 
     fun getStickerBaseSize(stageW: Float, stageH: Float): Float =

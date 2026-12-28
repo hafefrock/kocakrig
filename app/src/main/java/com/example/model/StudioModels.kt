@@ -95,6 +95,11 @@ enum class ComicVfx(val label: String, val isHeadVfx: Boolean) {
     SPEEDLINES("Speedlines", false),
     SHAKE("Getar Layar", false),
     AWKWARD("Hening ...", false),
+    VIGNETTE("Vignette", false),
+    RAIN("Hujan", false),
+    SNOW("Salju", false),
+    SPARKLE_FX("Kilau", false),
+    CONFETTI("Konfeti", false),
     ANGER_VEIN("Urat Marah", true),
     SWEAT("Keringat", true),
     EXCLAMATION("Tanda !", true),
@@ -134,10 +139,31 @@ enum class BackgroundPreset(val label: String) {
     GALLERY("Galeri"),
 }
 
+enum class ExportResolution(val label: String, val shortEdge: Int, val baseBitrate: Int) {
+    HD_720P("720p HD", 720, 3_500_000),
+    FHD_1080P("1080p FHD", 1080, 6_500_000),
+}
+
+enum class ExportFps(val label: String, val fps: Int, val bitrateMultiplier: Float) {
+    FPS_24("24 FPS", 24, 1.0f),
+    FPS_30("30 FPS", 30, 1.15f),
+    FPS_60("60 FPS", 60, 1.45f),
+}
+
 enum class AspectMode(val label: String, val widthRatio: Float, val heightRatio: Float, val exportW: Int, val exportH: Int) {
     PORTRAIT_9_16("9:16", 9f, 16f, 720, 1280),
     LANDSCAPE_16_9("16:9", 16f, 9f, 1280, 720),
-    SQUARE_1_1("1:1", 1f, 1f, 720, 720),
+    SQUARE_1_1("1:1", 1f, 1f, 720, 720);
+
+    fun exportDimensions(resolution: ExportResolution): Pair<Int, Int> {
+        val s = resolution.shortEdge
+        val longEdge = ((s * 16) / 9).let { if (it % 2 == 0) it else it + 1 }
+        return when (this) {
+            PORTRAIT_9_16 -> s to longEdge
+            LANDSCAPE_16_9 -> longEdge to s
+            SQUARE_1_1 -> s to s
+        }
+    }
 }
 
 enum class StudioTab(val label: String) {
@@ -283,12 +309,23 @@ data class TimelineCue(
     val easing: KeyframeEasing = KeyframeEasing.EASE_IN_OUT,
 )
 
+enum class SceneTransition(val label: String) {
+    NONE("Cut"),
+    FADE("Fade"),
+    FLASH("Flash"),
+    SLIDE_LEFT("Geser"),
+    WIPE("Wipe"),
+    IRIS("Iris"),
+}
+
 data class SceneGroupSummary(
     val id: String,
     val name: String,
     val firstShotIndex: Int,
     val shotCount: Int,
     val totalDurationMs: Long,
+    val transitionIn: SceneTransition = SceneTransition.NONE,
+    val transitionDurationMs: Long = 450L,
 )
 
 @JsonClass(generateAdapter = true)
@@ -319,6 +356,8 @@ data class SceneState(
     val sfxEvents: List<SfxEvent> = emptyList(),
     val voiceVolume: Float = 1.0f,
     val sfxVolume: Float = 0.85f,
+    val transitionIn: SceneTransition = SceneTransition.NONE,
+    val transitionDurationMs: Long = 450L,
 ) {
     val isCameraDefault: Boolean
         get() = kotlin.math.abs(camZoom - 1.0f) < 0.02f &&
@@ -466,6 +505,8 @@ fun createStarterProject(): ProjectData {
         camY = -0.18f,
         camTilt = -4.5f,
         activeVfx = listOf(ComicVfx.SPEEDLINES, ComicVfx.SHAKE),
+        transitionIn = SceneTransition.FLASH,
+        transitionDurationMs = 400L,
         caption = "HEH! ITU KEBUTUHAN POKOK!!",
         characters = listOf(
             budi.copy(

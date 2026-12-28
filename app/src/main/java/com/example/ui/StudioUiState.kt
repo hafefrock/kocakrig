@@ -3,11 +3,14 @@ package com.example.ui
 import android.graphics.Bitmap
 import com.example.export.ExportResult
 import com.example.model.CharacterState
+import com.example.model.ExportFps
+import com.example.model.ExportResolution
 import com.example.model.KeyframeEasing
 import com.example.model.MouthShape
 import com.example.model.ProjectData
 import com.example.model.SceneGroupSummary
 import com.example.model.SceneState
+import com.example.model.SceneTransition
 import com.example.model.SfxPreset
 import com.example.model.StudioTab
 import com.example.model.createStarterProject
@@ -57,9 +60,13 @@ data class StudioUiState(
     val canRedo: Boolean = false,
     val showProjectsSheet: Boolean = false,
     val showGuideSheet: Boolean = false,
+    val showExportOptionsDialog: Boolean = false,
+    val exportResolution: ExportResolution = ExportResolution.HD_720P,
+    val exportFps: ExportFps = ExportFps.FPS_24,
     val exportState: ExportUiState = ExportUiState.Idle,
     val statusToast: String? = null,
     val bgBitmap: Bitmap? = null,
+    val prevBgBitmap: Bitmap? = null,
     val savedBackgrounds: List<String> = emptyList(),
 ) {
     val activeScene: SceneState
@@ -109,6 +116,8 @@ data class StudioUiState(
                             firstShotIndex = idx,
                             shotCount = 1,
                             totalDurationMs = shot.durationMs,
+                            transitionIn = shot.transitionIn,
+                            transitionDurationMs = shot.transitionDurationMs,
                         ),
                     )
                 }
@@ -121,6 +130,34 @@ data class StudioUiState(
 
     val activeSceneGroupIndex: Int
         get() = sceneGroups.indexOfFirst { it.id == activeSceneGroupId }.coerceAtLeast(0)
+
+    /** True only on the very first shot of a Scene that follows another Scene. */
+    val isFirstShotOfLaterScene: Boolean
+        get() {
+            val prev = project.scenes.getOrNull(activeSceneIndex - 1) ?: return false
+            return prev.sceneGroupId != activeScene.sceneGroupId
+        }
+
+    val prevSceneEndSnapshot: SceneState?
+        get() {
+            if (!isFirstShotOfLaterScene) return null
+            val prev = project.scenes.getOrNull(activeSceneIndex - 1) ?: return null
+            return KeyframeEvaluator.evaluateSceneAtTime(prev, prev.durationMs.coerceAtLeast(500L))
+        }
+
+    val activeTransitionType: SceneTransition
+        get() = if (isFirstShotOfLaterScene) activeScene.transitionIn else SceneTransition.NONE
+
+    val activeTransitionProgress: Float
+        get() {
+            val trans = activeTransitionType
+            if (trans == SceneTransition.NONE) return 1f
+            val dur = activeScene.transitionDurationMs.coerceIn(150L, 1200L)
+            return if (playheadMs < dur) (playheadMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 1f
+        }
+
+    val prevSceneEndTimeSec: Float
+        get() = project.scenes.getOrNull(activeSceneIndex - 1)?.durationMs?.coerceAtLeast(500L)?.div(1000f) ?: 0f
 
     /** Pair of (globalShotIndex, SceneState) belonging to the active Scene group. */
     val shotsInActiveGroup: List<Pair<Int, SceneState>>

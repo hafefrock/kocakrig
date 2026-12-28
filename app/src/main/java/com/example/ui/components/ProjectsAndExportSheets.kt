@@ -44,10 +44,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.example.R
+import com.example.model.AspectMode
+import com.example.model.ExportFps
+import com.example.model.ExportResolution
 import com.example.model.ProjectData
 import com.example.ui.ExportUiState
 import com.example.ui.formatTimeMs
@@ -311,3 +315,128 @@ fun ExportProgressDialog(
         },
     )
 }
+
+@Composable
+fun ExportOptionsDialog(
+    aspectMode: AspectMode,
+    resolution: ExportResolution,
+    fpsOption: ExportFps,
+    onSelectResolution: (ExportResolution) -> Unit,
+    onSelectFps: (ExportFps) -> Unit,
+    onStartExport: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val (outW, outH) = aspectMode.exportDimensions(resolution)
+    val speedHint = when {
+        resolution == ExportResolution.FHD_1080P && fpsOption == ExportFps.FPS_60 ->
+            "Paling tajam & halus (render sedikit lebih lama)."
+        resolution == ExportResolution.FHD_1080P ->
+            "Kualitas tajam Full HD (${outW}×${outH})."
+        fpsOption == ExportFps.FPS_60 ->
+            "Gerakan sangat halus di ukuran file ringan."
+        else ->
+            "Cepat dirender & hemat penyimpanan (${outW}×${outH})."
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = StudioSurface,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Pengaturan Ekspor MP4", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "Rasio ${aspectMode.label} · ${outW}×${outH} px · ${fpsOption.label}",
+                    color = SketchYellow,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Resolusi", color = TextSecondary, style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ExportResolution.entries.forEach { res ->
+                            val selected = res == resolution
+                            Surface(
+                                color = if (selected) SketchYellow else StudioSurfaceElevated,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clickable { onSelectResolution(res) }
+                                    .testTag("export_res_${res.shortEdge}"),
+                            ) {
+                                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = res.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) OnSketchYellow else TextPrimary,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Frame Rate (FPS)", color = TextSecondary, style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ExportFps.entries.forEach { fps ->
+                            val selected = fps == fpsOption
+                            Surface(
+                                color = if (selected) SketchYellow else StudioSurfaceElevated,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clickable { onSelectFps(fps) }
+                                    .testTag("export_fps_${fps.fps}"),
+                            ) {
+                                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = fps.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) OnSketchYellow else TextPrimary,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = speedHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onStartExport,
+                colors = ButtonDefaults.buttonColors(containerColor = SketchYellow, contentColor = OnSketchYellow),
+                modifier = Modifier.height(48.dp).testTag("export_confirm_button"),
+            ) {
+                Text("Mulai Ekspor")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.height(48.dp),
+            ) {
+                Text("Batal", color = TextSecondary)
+            }
+        },
+    )
+}
+

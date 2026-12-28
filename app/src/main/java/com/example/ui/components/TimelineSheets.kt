@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,6 +32,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.model.SceneTransition
 import com.example.ui.StudioUiState
 import com.example.ui.theme.ElectricCoral
 import com.example.ui.theme.HandleSky
@@ -57,6 +60,8 @@ internal fun EditSceneBottomSheet(
     uiState: StudioUiState,
     onSelectSceneGroup: (String) -> Unit,
     onRename: (String) -> Unit,
+    onSetTransition: (SceneTransition, Long?) -> Unit,
+    onPreviewTransition: () -> Unit,
     onAddSceneGroup: () -> Unit,
     onDeleteSceneGroup: () -> Unit,
     onDismiss: () -> Unit,
@@ -153,6 +158,118 @@ internal fun EditSceneBottomSheet(
                     .fillMaxWidth()
                     .testTag("scene_group_title_input"),
             )
+
+            // Scene-to-Scene incoming transition controls (only for Scene 2+)
+            if (groupIdx > 0) {
+                val curTransition = activeGroup?.transitionIn ?: SceneTransition.NONE
+                val curDurMs = (activeGroup?.transitionDurationMs ?: 450L).coerceIn(200L, 1000L)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Transisi Masuk (dari Scene $groupIdx)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextPrimary,
+                        )
+                        if (curTransition != SceneTransition.NONE) {
+                            Surface(
+                                color = StudioSurfaceElevated,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, HandleSky.copy(alpha = 0.7f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        onPreviewTransition()
+                                        onDismiss()
+                                    }
+                                    .testTag("preview_scene_transition_button"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = "Lihat transisi",
+                                        tint = HandleSky,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = "Lihat",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = HandleSky,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        SceneTransition.entries.forEach { trans ->
+                            val isSelected = trans == curTransition
+                            Surface(
+                                color = if (isSelected) HandleSky else StudioSurfaceElevated,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, if (isSelected) HandleSky else StudioOutline),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onSetTransition(trans, null) }
+                                    .testTag("scene_transition_${trans.name.lowercase()}"),
+                            ) {
+                                androidx.compose.foundation.layout.Box(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = trans.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isSelected) StudioBg else TextPrimary,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (curTransition != SceneTransition.NONE) {
+                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("Durasi Transisi", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                Text("%.2f dtk".format(curDurMs / 1000f), style = MaterialTheme.typography.labelMedium, color = HandleSky)
+                            }
+                            Slider(
+                                value = curDurMs / 1000f,
+                                onValueChange = { onSetTransition(curTransition, (it * 1000f).toLong().coerceIn(200L, 1000L)) },
+                                valueRange = 0.2f..1.0f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = HandleSky,
+                                    activeTrackColor = HandleSky,
+                                ),
+                            )
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = "Transisi antar scene aktif mulai Scene 2 ke atas (shot dalam satu scene tetap cut tajam).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

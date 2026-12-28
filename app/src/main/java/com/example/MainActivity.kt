@@ -76,6 +76,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.AppScreen
 import com.example.ui.StudioViewModel
 import com.example.ui.components.DashboardScreen
+import com.example.ui.components.ExportOptionsDialog
 import com.example.ui.components.ExportProgressDialog
 import com.example.ui.components.PlaybackTimelineBar
 import com.example.ui.components.QuickGuideBottomSheet
@@ -275,7 +276,7 @@ fun KocakRigStudioApp(
                             onRenameProject = { showRenameDialog = true },
                             onOpenGuide = { viewModel.setShowGuideSheet(true) },
                             onCycleAspect = viewModel::cycleAspectMode,
-                            onExport = viewModel::exportVideo,
+                            onExport = viewModel::openExportOptions,
                         )
 
                         // Adaptive Layout: side-by-side on tablets/landscape, CapCut full-screen stack on phones
@@ -312,6 +313,8 @@ fun KocakRigStudioApp(
                                             onSelectSceneGroup = viewModel::selectSceneGroup,
                                             onAddSceneGroup = viewModel::addSceneGroup,
                                             onRenameSceneGroup = viewModel::renameActiveSceneGroup,
+                                            onSetSceneTransition = viewModel::setActiveSceneGroupTransition,
+                                            onPreviewSceneTransition = viewModel::previewActiveSceneTransition,
                                             onDeleteSceneGroup = viewModel::deleteActiveSceneGroup,
                                             onSelectShot = viewModel::selectScene,
                                             onAddShot = viewModel::addScene,
@@ -360,6 +363,8 @@ fun KocakRigStudioApp(
                                         onSelectSceneGroup = viewModel::selectSceneGroup,
                                         onAddSceneGroup = viewModel::addSceneGroup,
                                         onRenameSceneGroup = viewModel::renameActiveSceneGroup,
+                                        onSetSceneTransition = viewModel::setActiveSceneGroupTransition,
+                                        onPreviewSceneTransition = viewModel::previewActiveSceneTransition,
                                         onDeleteSceneGroup = viewModel::deleteActiveSceneGroup,
                                         onSelectShot = viewModel::selectScene,
                                         onAddShot = viewModel::addScene,
@@ -424,6 +429,18 @@ fun KocakRigStudioApp(
                     Text("Batal", color = TextSecondary)
                 }
             },
+        )
+    }
+
+    if (uiState.showExportOptionsDialog) {
+        ExportOptionsDialog(
+            aspectMode = uiState.project.aspectMode,
+            resolution = uiState.exportResolution,
+            fpsOption = uiState.exportFps,
+            onSelectResolution = viewModel::setExportResolution,
+            onSelectFps = viewModel::setExportFps,
+            onStartExport = viewModel::exportVideo,
+            onDismiss = viewModel::dismissExportOptions,
         )
     }
 

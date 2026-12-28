@@ -25,12 +25,15 @@ import com.example.model.BrowMode
 import com.example.model.CameraPreset
 import com.example.model.CharacterState
 import com.example.model.ComicVfx
+import com.example.model.ExportFps
+import com.example.model.ExportResolution
 import com.example.model.HandPropType
 import com.example.model.KeyframeEasing
 import com.example.model.MouthShape
 import com.example.model.ProjectData
 import com.example.model.RigView
 import com.example.model.SceneState
+import com.example.model.SceneTransition
 import com.example.model.SfxEvent
 import com.example.model.SfxPreset
 import com.example.model.StickerType
@@ -169,7 +172,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     }
 
                     var targetSceneForBoil = scene
+                    var newPrevBgBitmap = state.prevBgBitmap
                     if (newPlayhead >= scene.durationMs) {
+                        newPrevBgBitmap = state.bgBitmap
                         newSceneIdx = if (newSceneIdx < state.project.scenes.lastIndex) newSceneIdx + 1 else 0
                         newPlayhead = 0L
                         firedSfxIds.clear()
@@ -195,6 +200,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         selectedCharId = newSelectedCharId,
                         selectedStickerId = newSelectedStickerId,
                         waveformBars = newWaveformBars,
+                        prevBgBitmap = newPrevBgBitmap,
                         liveMouth = newMouth,
                         liveNodY = newNodY,
                         liveMicLevel = newLevel,
@@ -283,30 +289,40 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun loadBgForScene(scene: SceneState) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val ctx = getApplication<Application>()
-            val bmp: Bitmap? = when {
-                CharacterCanvasRenderer.getBackgroundResId(scene.background) != null -> {
-                    val resId = CharacterCanvasRenderer.getBackgroundResId(scene.background)!!
-                    runCatching { BitmapFactory.decodeResource(ctx.resources, resId) }.getOrNull()
-                }
-                scene.background == BackgroundPreset.GALLERY && !scene.customBgUri.isNullOrBlank() -> {
-                    runCatching {
-                        val file = File(scene.customBgUri)
-                        if (file.exists()) {
-                            BitmapFactory.decodeFile(file.absolutePath)
-                        } else {
-                            ctx.contentResolver.openInputStream(Uri.parse(scene.customBgUri))?.use {
-                                BitmapFactory.decodeStream(it)
-                            }
-                        }
-                    }.getOrNull()
-                }
-                else -> null
+    private fun loadBgBitmapSync(scene: SceneState): Bitmap? {
+        val ctx = getApplication<Application>()
+        return when {
+            CharacterCanvasRenderer.getBackgroundResId(scene.background) != null -> {
+                val resId = CharacterCanvasRenderer.getBackgroundResId(scene.background)!!
+                runCatching { BitmapFactory.decodeResource(ctx.resources, resId) }.getOrNull()
             }
+            scene.background == BackgroundPreset.GALLERY && !scene.customBgUri.isNullOrBlank() -> {
+                runCatching {
+                    val file = File(scene.customBgUri)
+                    if (file.exists()) {
+                        BitmapFactory.decodeFile(file.absolutePath)
+                    } else {
+                        ctx.contentResolver.openInputStream(Uri.parse(scene.customBgUri))?.use {
+                            BitmapFactory.decodeStream(it)
+                        }
+                    }
+                }.getOrNull()
+            }
+            else -> null
+        }
+    }
+
+    private fun loadBgForScene(scene: SceneState) {
+        val scenes = _uiState.value.project.scenes
+        val sceneIdx = scenes.indexOfFirst { it.id == scene.id }
+        val prevScene = if (sceneIdx > 0 && scenes[sceneIdx - 1].sceneGroupId != scene.sceneGroupId) {
+            scenes[sceneIdx - 1]
+        } else null
+        viewModelScope.launch(Dispatchers.IO) {
+            val bmp = loadBgBitmapSync(scene)
+            val prevBmp = prevScene?.let { loadBgBitmapSync(it) }
             withContext(Dispatchers.Main) {
-                _uiState.update { it.copy(bgBitmap = bmp) }
+                _uiState.update { it.copy(bgBitmap = bmp, prevBgBitmap = prevBmp ?: it.prevBgBitmap.takeIf { _ -> prevScene != null }) }
             }
         }
     }
@@ -1682,6 +1698,57 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         scheduleAutoSave()
     }
 
+    fun setActiveSceneGroupTransition(transition: SceneTransition, durationMs: Long? = null) {
+        val st = _uiState.value
+        val groupId = st.activeSceneGroupId
+        val firstIdx = st.project.scenes.indexOfFirst { it.sceneGroupId == groupId }
+        if (firstIdx <= 0) return // Scene 1 has no incoming scene transition
+        recordUndoSnapshot()
+        _uiState.update { state ->
+            val scenes = state.project.scenes.toMutableList()
+            val cur = scenes.getOrNull(firstIdx) ?: return@update state
+            scenes[firstIdx] = cur.copy(
+                transitionIn = transition,
+                transitionDurationMs = (durationMs ?: cur.transitionDurationMs).coerceIn(200L, 1000L),
+            )
+            state.copy(project = state.project.copy(scenes = scenes))
+        }
+        scheduleAutoSave()
+    }
+
+    fun previewActiveSceneTransition() {
+        val st = _uiState.value
+        val firstIdx = st.project.scenes.indexOfFirst { it.sceneGroupId == st.activeSceneGroupId }
+        if (firstIdx <= 0) return
+        val firstShot = st.project.scenes[firstIdx]
+        val transDur = firstShot.transitionDurationMs.coerceIn(200L, 1000L)
+        if (firstShot.transitionIn == SceneTransition.NONE) return
+        cancelPresetPreview()
+        if (st.isPlaying) {
+            audioEngine.pausePlayback()
+            audioEngine.pauseBgm()
+        }
+        selectScene(firstIdx)
+        presetPreviewJob = viewModelScope.launch {
+            val startMs = System.currentTimeMillis()
+            val totalMs = transDur + 350L
+            while (System.currentTimeMillis() - startMs < totalMs) {
+                if (_uiState.value.isPlaying) return@launch
+                val elapsed = (System.currentTimeMillis() - startMs).coerceAtMost(totalMs)
+                _uiState.update {
+                    it.copy(
+                        playheadMs = elapsed,
+                        animTimeSec = elapsed / 1000f,
+                    )
+                }
+                delay(16L)
+            }
+            if (!_uiState.value.isPlaying) {
+                _uiState.update { it.copy(playheadMs = transDur, animTimeSec = transDur / 1000f) }
+            }
+        }
+    }
+
     fun deleteActiveSceneGroup() {
         cancelPresetPreview()
         audioEngine.stopPlayback()
@@ -1924,18 +1991,42 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     // ---- Video Export ----
 
+    fun openExportOptions() {
+        if (_uiState.value.isPlaying) stopPlayback()
+        _uiState.update { it.copy(showExportOptionsDialog = true) }
+    }
+
+    fun dismissExportOptions() = _uiState.update { it.copy(showExportOptionsDialog = false) }
+
+    fun setExportResolution(resolution: ExportResolution) = _uiState.update {
+        it.copy(exportResolution = resolution)
+    }
+
+    fun setExportFps(fps: ExportFps) = _uiState.update {
+        it.copy(exportFps = fps)
+    }
+
     fun exportVideo() {
         if (_uiState.value.isPlaying) stopPlayback()
-        _uiState.update { it.copy(exportState = ExportUiState.Running(0f)) }
+        val res = _uiState.value.exportResolution
+        val fps = _uiState.value.exportFps
+        _uiState.update {
+            it.copy(
+                showExportOptionsDialog = false,
+                exportState = ExportUiState.Running(0f),
+            )
+        }
         viewModelScope.launch {
             val result = VideoExporter.exportProjectMp4(
                 context = getApplication(),
                 project = _uiState.value.project,
                 audioEnvelopes = audioEnvelopes,
+                resolution = res,
+                fpsOption = fps,
                 onProgress = { p -> _uiState.update { it.copy(exportState = ExportUiState.Running(p)) } },
             )
             result.fold(
-                onSuccess = { res -> _uiState.update { it.copy(exportState = ExportUiState.Success(res)) } },
+                onSuccess = { out -> _uiState.update { it.copy(exportState = ExportUiState.Success(out)) } },
                 onFailure = { err -> _uiState.update { it.copy(exportState = ExportUiState.Error(err.message ?: "Gagal export MP4")) } },
             )
         }

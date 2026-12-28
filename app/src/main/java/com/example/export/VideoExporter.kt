@@ -23,9 +23,12 @@ import com.example.audio.SoundSynthesizer
 import com.example.model.AspectMode
 import com.example.model.BackgroundPreset
 import com.example.model.BgmPreset
+import com.example.model.ExportFps
+import com.example.model.ExportResolution
 import com.example.model.MouthShape
 import com.example.model.ProjectData
 import com.example.model.SceneState
+import com.example.model.SceneTransition
 import com.example.model.SfxPreset
 import com.example.rig.CharacterCanvasRenderer
 import com.example.rig.RigAnimator
@@ -50,6 +53,8 @@ object VideoExporter {
         context: Context,
         project: ProjectData,
         audioEnvelopes: Map<String, AudioEnvelope>,
+        resolution: ExportResolution = ExportResolution.HD_720P,
+        fpsOption: ExportFps = ExportFps.FPS_24,
         onProgress: (Float) -> Unit,
     ): Result<ExportResult> = withContext(Dispatchers.IO) {
         runCatching {
@@ -57,11 +62,9 @@ object VideoExporter {
             val safeName = project.name.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "kocakrig" }
             val outFile = File(exportDir, "${safeName}_${System.currentTimeMillis()}.mp4")
 
-            val aspect = project.aspectMode
-            val width = aspect.exportW
-            val height = aspect.exportH
-            val fps = 24
-            val bitrate = 3_500_000
+            val (width, height) = project.aspectMode.exportDimensions(resolution)
+            val fps = fpsOption.fps
+            val bitrate = (resolution.baseBitrate * fpsOption.bitrateMultiplier).toInt()
 
             val totalDurationMs = project.scenes.sumOf { it.durationMs.coerceAtLeast(1000L) }
             val totalFrames = ((totalDurationMs * fps) / 1000L).toInt().coerceAtLeast(1)
@@ -133,11 +136,22 @@ object VideoExporter {
 
             try {
                 var globalFrame = 0
-                for (scene in project.scenes) {
+                for ((sceneIdx, scene) in project.scenes.withIndex()) {
                     val sceneDurMs = scene.durationMs.coerceAtLeast(1000L)
                     val sceneFrames = ((sceneDurMs * fps) / 1000L).toInt().coerceAtLeast(1)
                     val bgBmp = bgBitmaps[scene.id]
                     val env = audioEnvelopes[scene.id]
+
+                    // Scene-to-Scene transition ONLY when crossing a sceneGroupId boundary
+                    val prevSceneRaw = project.scenes.getOrNull(sceneIdx - 1)
+                    val isNewSceneGroup = prevSceneRaw != null && prevSceneRaw.sceneGroupId != scene.sceneGroupId
+                    val activeTransition = if (isNewSceneGroup) scene.transitionIn else SceneTransition.NONE
+                    val transDurMs = scene.transitionDurationMs.coerceIn(150L, 1200L)
+                    val prevEffectiveScene = if (activeTransition != SceneTransition.NONE && prevSceneRaw != null) {
+                        applyCuesAtTime(prevSceneRaw, prevSceneRaw.durationMs.coerceAtLeast(1000L))
+                    } else null
+                    val prevBgBmp = if (prevSceneRaw != null) bgBitmaps[prevSceneRaw.id] else null
+                    val prevEndSec = prevSceneRaw?.durationMs?.coerceAtLeast(1000L)?.div(1000f) ?: 0f
 
                     for (f in 0 until sceneFrames) {
                         val localMs = (f * 1000L) / fps
@@ -160,13 +174,17 @@ object VideoExporter {
                             nodY = if (scene.headNodOnTalk) vol * 6f * kotlin.math.sin(timeSec * 9f) else 0f
                         }
 
+                        val transProgress = if (activeTransition != SceneTransition.NONE && localMs < transDurMs) {
+                            (localMs.toFloat() / transDurMs.toFloat()).coerceIn(0f, 1f)
+                        } else 1f
+
                         val canvas: Canvas = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                             inputSurface.lockHardwareCanvas()
                         } else {
                             inputSurface.lockCanvas(null)
                         }
                         try {
-                            CharacterCanvasRenderer.renderScene(
+                            CharacterCanvasRenderer.renderSceneWithTransition(
                                 canvas = canvas,
                                 stageW = width.toFloat(),
                                 stageH = height.toFloat(),
@@ -180,6 +198,11 @@ object VideoExporter {
                                 boilSeed = boilSeed,
                                 isExport = true,
                                 titleTypeface = titleTypeface,
+                                transition = activeTransition,
+                                transitionProgress = transProgress,
+                                prevScene = prevEffectiveScene,
+                                prevBgBitmap = prevBgBmp,
+                                prevTimeSec = prevEndSec,
                             )
                         } finally {
                             inputSurface.unlockCanvasAndPost(canvas)
