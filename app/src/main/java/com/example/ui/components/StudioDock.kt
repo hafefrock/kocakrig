@@ -1,0 +1,395 @@
+package com.example.ui.components
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.model.StudioTab
+import com.example.ui.StudioUiState
+import com.example.ui.StudioViewModel
+import com.example.ui.theme.OnSketchYellow
+import com.example.ui.theme.SketchYellow
+import com.example.ui.theme.StudioOutline
+import com.example.ui.theme.StudioSurface
+import com.example.ui.theme.StudioSurfaceElevated
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+
+/**
+ * CapCut / Alight Motion-inspired bottom toolbar + collapsible low-scroll tool drawer.
+ * On portrait phones, the drawer stays collapsed by default so the stage owns ~72% of the screen.
+ * Tapping any tool icon opens a crisp, compact drawer above the toolstrip; tapping again or pressing ↓ closes it.
+ */
+@Composable
+fun StudioDock(
+    uiState: StudioUiState,
+    viewModel: StudioViewModel,
+    onPickGalleryBg: () -> Unit,
+    onUploadAudio: () -> Unit,
+    onToggleRecord: () -> Unit,
+    alwaysExpanded: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val drawerVisible = alwaysExpanded || uiState.isToolDrawerOpen
+
+    Surface(
+        color = StudioSurface,
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (!alwaysExpanded) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Wide/tablet mode keeps tool strip along the top edge for easy ergonomics
+            if (alwaysExpanded) {
+                ToolStripRow(
+                    activeTab = uiState.activeTab,
+                    isDrawerOpen = true,
+                    onTapTab = viewModel::setTab,
+                )
+            }
+
+            // Collapsible compact tool drawer
+            AnimatedVisibility(
+                visible = drawerVisible,
+                enter = expandVertically(tween(170)) + fadeIn(tween(140)),
+                exit = shrinkVertically(tween(140)) + fadeOut(tween(100)),
+            ) {
+                val scrollState = rememberScrollState()
+                LaunchedEffect(uiState.activeTab) {
+                    scrollState.scrollTo(0)
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(StudioSurfaceElevated.copy(alpha = 0.42f))
+                        .border(width = 1.dp, color = StudioOutline.copy(alpha = 0.4f)),
+                ) {
+                    if (!alwaysExpanded) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(StudioSurface)
+                                .padding(start = 12.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = uiState.activeTab.label.uppercase(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SketchYellow,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = viewModel::closeToolDrawer)
+                                    .testTag("close_drawer_button"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = "Tutup panel",
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (!alwaysExpanded) Modifier.heightIn(max = 228.dp) else Modifier)
+                            .verticalScroll(scrollState)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        AnimatedContent(
+                            targetState = uiState.activeTab,
+                            transitionSpec = {
+                                fadeIn(tween(120)) togetherWith fadeOut(tween(90))
+                            },
+                            label = "dock_tab_content",
+                        ) { tab ->
+                            when (tab) {
+                                StudioTab.ANIM -> AnimTabContent(uiState, viewModel)
+                                StudioTab.CHAR -> CharacterTabContent(uiState, viewModel)
+                                StudioTab.BG -> BgTabContent(uiState, viewModel, onPickGalleryBg)
+                                StudioTab.CAMERA -> CameraTabContent(uiState, viewModel)
+                                StudioTab.FX -> FxTabContent(uiState, viewModel)
+                                StudioTab.STICKER -> StickerTabContent(uiState, viewModel)
+                                StudioTab.DIALOG -> DialogTabContent(uiState, viewModel, onUploadAudio, onToggleRecord)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Portrait phone mode anchors the sleek CapCut toolstrip right at the bottom thumb zone
+            if (!alwaysExpanded) {
+                ToolStripRow(
+                    activeTab = uiState.activeTab,
+                    isDrawerOpen = uiState.isToolDrawerOpen,
+                    onTapTab = viewModel::toggleTab,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolStripRow(
+    activeTab: StudioTab,
+    isDrawerOpen: Boolean,
+    onTapTab: (StudioTab) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(StudioSurface)
+            .border(width = 1.dp, color = StudioOutline.copy(alpha = 0.45f))
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StudioTab.entries.forEach { tab ->
+            val selected = isDrawerOpen && tab == activeTab
+            val icon: ImageVector = when (tab) {
+                StudioTab.ANIM -> Icons.Rounded.PlayCircle
+                StudioTab.CHAR -> Icons.Rounded.Person
+                StudioTab.BG -> Icons.Rounded.Wallpaper
+                StudioTab.CAMERA -> Icons.Rounded.Videocam
+                StudioTab.FX -> Icons.Rounded.AutoAwesome
+                StudioTab.STICKER -> Icons.Rounded.EmojiEmotions
+                StudioTab.DIALOG -> Icons.Rounded.RecordVoiceOver
+            }
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 54.dp, minHeight = 52.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { onTapTab(tab) }
+                    .testTag("tab_${tab.name.lowercase()}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) SketchYellow else Color.Transparent)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = tab.label,
+                        tint = if (selected) OnSketchYellow else TextMuted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.height(1.dp))
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) OnSketchYellow else TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SectionLabel(text: String) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        color = TextSecondary,
+        maxLines = 1,
+        modifier = Modifier.padding(top = 2.dp),
+    )
+}
+
+@Composable
+internal fun SubToggleBar(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(9.dp))
+            .background(StudioSurface)
+            .border(1.dp, StudioOutline.copy(alpha = 0.6f), RoundedCornerShape(9.dp))
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        options.forEachIndexed { idx, label ->
+            val active = idx == selectedIndex
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 36.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(if (active) StudioSurfaceElevated else Color.Transparent)
+                    .border(
+                        width = if (active) 1.dp else 0.dp,
+                        color = if (active) SketchYellow.copy(alpha = 0.7f) else Color.Transparent,
+                        shape = RoundedCornerShape(7.dp),
+                    )
+                    .clickable { onSelect(idx) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (active) SketchYellow else TextSecondary,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Compact mobile pill chip:
+ * Draws a sleek 32dp visual pill inside an accessible 48dp touch zone so the UI feels
+ * razor-sharp and never bloated on phone screens while keeping taps easy and forgiving.
+ */
+@Composable
+internal fun StudioChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accent: Color = SketchYellow,
+    onAccent: Color = OnSketchYellow,
+    tag: String? = null,
+) {
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 42.dp)
+            .clickable(onClick = onClick)
+            .let { if (tag != null) it.testTag(tag) else it },
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            color = if (selected) accent else StudioSurfaceElevated,
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (selected) accent else StudioOutline,
+            ),
+            modifier = Modifier.height(32.dp),
+        ) {
+            Box(
+                modifier = Modifier.padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) onAccent else TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CompactSliderRow(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    valueLabel: String,
+    onValueChange: (Float) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(32.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextPrimary,
+            maxLines = 1,
+            modifier = Modifier.width(62.dp),
+        )
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = range,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = valueLabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = SketchYellow,
+            maxLines = 1,
+            modifier = Modifier.width(42.dp),
+        )
+    }
+}

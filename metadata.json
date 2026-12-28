@@ -1,0 +1,6 @@
+{
+  "name": "KocakRig",
+  "description": "Studio animasi 2D ala komedi Indonesia dengan rig karakter lentur, auto lip-sync, kamera punchline, efek komik, dan export video.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,1437 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rig SVG Lentur - Auto Lip-Sync</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #12141a;
+      color: #f3f4f6;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 18px;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 1060px;
+      display: grid;
+      grid-template-columns: 1fr 370px;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .app { grid-template-columns: 1fr; }
+    }
+
+    .stage {
+      border-radius: 16px;
+      border: 1px solid #2a2f3d;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 580px;
+      position: relative;
+      overflow: hidden;
+      padding: 12px;
+      background-color: #252834;
+      background-image:
+        linear-gradient(45deg, #323646 25%, transparent 25%),
+        linear-gradient(-45deg, #323646 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #323646 75%),
+        linear-gradient(-45deg, transparent 75%, #323646 75%);
+      background-size: 24px 24px;
+      background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+    }
+    .stage.bg-pink { background: #ff79b9; }
+    .stage.bg-white { background: #f8fafc; }
+
+    .stage svg {
+      width: 100%;
+      max-width: 540px;
+      height: auto;
+      display: block;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .badge {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(15, 18, 25, 0.8);
+      color: #e5e7eb;
+      font-size: 12px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      pointer-events: none;
+    }
+
+    .handle {
+      cursor: grab;
+      fill: rgba(56, 189, 248, 0.45);
+      stroke: #ffffff;
+      stroke-width: 3;
+    }
+    .handle:hover { fill: rgba(56, 189, 248, 0.85); }
+    .handle:active { cursor: grabbing; }
+
+    .panel {
+      background: #1b1f29;
+      border: 1px solid #2a2f3d;
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+    .panel h1 { margin: 0; font-size: 18px; }
+    .panel p.sub { margin: -8px 0 0; font-size: 12px; color: #9ca3af; line-height: 1.4; }
+
+    .section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 11px;
+      border-top: 1px solid #2a2f3d;
+    }
+    .title {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #cbd5e1;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+    .view-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .anim-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    button {
+      background: #272c3a;
+      color: #f3f4f6;
+      border: 1px solid #384055;
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 12.2px;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    button:hover { background: #32394b; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    button.active { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    button.play-ok { background: #16a34a; border-color: #4ade80; color: #fff; font-weight: 600; }
+    button.danger { background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
+
+    .file-label {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: #2563eb;
+      border: 1px solid #60a5fa;
+      color: #fff;
+      font-size: 12.2px;
+      font-weight: 600;
+      border-radius: 8px;
+      padding: 7px 11px;
+      cursor: pointer;
+    }
+    .audio-status {
+      font-size: 11.5px;
+      color: #cbd5e1;
+      background: #12151d;
+      border: 1px solid #2a2f3d;
+      border-radius: 8px;
+      padding: 6px 9px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .meter-wrap {
+      width: 100%;
+      height: 8px;
+      background: #12151d;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid #2a2f3d;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(to right, #22c55e, #facc15, #ef4444);
+      transition: width 0.05s linear;
+    }
+
+    .swatch {
+      width: 25px; height: 25px; padding: 0; border-radius: 7px; border: 2px solid #475569;
+    }
+    input[type="color"] { width: 34px; height: 28px; border: none; background: none; cursor: pointer; padding: 0; }
+    input[type="range"] { flex: 1; accent-color: #3b82f6; }
+
+    .check-row {
+      display: flex; align-items: center; gap: 8px; font-size: 12.8px; color: #e2e8f0; cursor: pointer;
+    }
+
+    .eye-l, .eye-r, .pupil-l, .pupil-r, .brow-l, .brow-r {
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    .eye-l, .eye-r, .brow-l, .brow-r {
+      transition: transform 0.07s ease;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div id="stage" class="stage">
+      <div id="badge" class="badge">3/4 Kanan · Mode: Manual</div>
+
+      <svg id="karakter"
+           xmlns="http://www.w3.org/2000/svg"
+           viewBox="0 -50 600 660"
+           style="--body-color: #FFFE22; --line-color: #1A1A1A;">
+
+        <defs>
+          <filter id="hand-drawn" x="-12%" y="-12%" width="124%" height="124%">
+            <feTurbulence id="turb"
+                           type="fractalNoise"
+                           baseFrequency="0.035"
+                           numOctaves="2"
+                           seed="2"
+                           result="noise"/>
+            <feDisplacementMap id="disp"
+                               in="SourceGraphic"
+                               in2="noise"
+                               scale="3.2"
+                               xChannelSelector="R"
+                               yChannelSelector="G"/>
+          </filter>
+
+          <clipPath id="clip-torso-area">
+            <path id="clip-torso-path"/>
+          </clipPath>
+
+          <clipPath id="clip-f-eye-l">
+            <path d="M 254 123 C 253 108, 261 99, 273 100 C 284 101, 291 111, 290 126 C 289 140, 282 147, 271 146 C 259 145, 255 137, 254 123 Z"/>
+          </clipPath>
+          <clipPath id="clip-f-eye-r">
+            <path d="M 311 126 C 312 110, 320 101, 331 102 C 342 103, 349 113, 347 127 C 345 141, 338 148, 327 147 C 316 146, 310 138, 311 126 Z"/>
+          </clipPath>
+
+          <clipPath id="clip-34-eye-l">
+            <path d="M 318 124 C 317 109, 324 100, 336 101 C 346 102, 353 112, 352 126 C 351 140, 344 147, 333 146 C 323 145, 318 137, 318 124 Z"/>
+          </clipPath>
+          <clipPath id="clip-34-eye-r">
+            <path d="M 365 126 C 365 111, 369 102, 375 103 C 381 104, 385 113, 384 127 C 383 140, 379 146, 374 145 C 368 144, 365 137, 365 126 Z"/>
+          </clipPath>
+
+          <clipPath id="clip-mouth-a">
+            <path d="M 281 162 C 294 158, 309 159, 319 163 C 318 179, 310 185, 299 184 C 287 183, 282 175, 281 162 Z"/>
+          </clipPath>
+          <clipPath id="clip-mouth-e">
+            <path d="M 277 163 C 292 159, 309 159, 323 164 C 322 176, 312 180, 299 179 C 286 179, 278 174, 277 163 Z"/>
+          </clipPath>
+          <clipPath id="clip-mouth-scream">
+            <path d="M 278 160 C 293 155, 310 156, 323 161 C 324 184, 311 190, 298 189 C 284 188, 277 178, 278 160 Z"/>
+          </clipPath>
+        </defs>
+
+        <ellipse id="ground-shadow" cx="300" cy="580" rx="115" ry="18" fill="rgba(0,0,0,0.22)" style="display:none;" />
+
+        <g id="view-flip">
+          <g id="character-art" filter="url(#hand-drawn)">
+            <g id="rig-move">
+
+              <g id="outline-pass">
+                <path id="out-leg-r" fill="none" stroke="var(--line-color)" stroke-linecap="round" stroke-linejoin="round"/>
+                <path id="out-arm-r" fill="none" stroke="var(--line-color)" stroke-linecap="round" stroke-linejoin="round"/>
+                <path id="out-leg-l" fill="none" stroke="var(--line-color)" stroke-linecap="round" stroke-linejoin="round"/>
+                <path id="out-torso" fill="var(--line-color)" stroke="var(--line-color)" stroke-linejoin="round"/>
+                <path id="out-arm-l" fill="none" stroke="var(--line-color)" stroke-linecap="round" stroke-linejoin="round"/>
+              </g>
+
+              <g id="fill-pass">
+                <path id="fill-leg-r" fill="none" stroke="var(--body-color)" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/>
+                <path id="fill-arm-r" fill="none" stroke="var(--body-color)" stroke-width="54" stroke-linecap="round" stroke-linejoin="round"/>
+                <path id="fill-leg-l" fill="none" stroke="var(--body-color)" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>
+                <path id="fill-torso" fill="var(--body-color)"/>
+                <path id="fill-arm-l" fill="none" stroke="var(--body-color)" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/>
+              </g>
+
+              <g id="arm-overlaps" clip-path="url(#clip-torso-area)">
+                <g id="overlap-arm-l" style="display:none;">
+                  <path id="ov-fill-l" fill="none" stroke="var(--body-color)" stroke-width="56" stroke-linecap="round"/>
+                  <path id="ov-ink-l" fill="var(--line-color)"/>
+                </g>
+                <g id="overlap-arm-r" style="display:none;">
+                  <path id="ov-fill-r" fill="none" stroke="var(--body-color)" stroke-width="56" stroke-linecap="round"/>
+                  <path id="ov-ink-r" fill="var(--line-color)"/>
+                </g>
+              </g>
+
+              <g id="face-group">
+                <g id="face-front" style="display:none;">
+                  <g fill="none" stroke="var(--line-color)" stroke-width="5.2" stroke-linecap="round">
+                    <g class="brow-l"><path d="M 253 95 C 263 89, 276 88, 287 93"/></g>
+                    <g class="brow-r"><path d="M 313 94 C 325 89, 336 91, 346 97"/></g>
+                  </g>
+                  <g class="eye-l">
+                    <path d="M 254 123 C 253 108, 261 99, 273 100 C 284 101, 291 111, 290 126 C 289 140, 282 147, 271 146 C 259 145, 255 137, 254 123 Z"
+                          fill="#FFFFFF" stroke="var(--line-color)" stroke-width="4.4" stroke-linejoin="round"/>
+                    <g clip-path="url(#clip-f-eye-l)">
+                      <g class="pupil-l">
+                        <path d="M 266 124 C 265 118, 270 115, 275 116 C 280 117, 282 122, 280 128 C 278 132, 272 133, 268 130 C 266 128, 266 126, 266 124 Z" fill="var(--line-color)"/>
+                      </g>
+                    </g>
+                  </g>
+                  <g class="eye-r">
+                    <path d="M 311 126 C 312 110, 320 101, 331 102 C 342 103, 349 113, 347 127 C 345 141, 338 148, 327 147 C 316 146, 310 138, 311 126 Z"
+                          fill="#FFFFFF" stroke="var(--line-color)" stroke-width="4.4" stroke-linejoin="round"/>
+                    <g clip-path="url(#clip-f-eye-r)">
+                      <g class="pupil-r">
+                        <path d="M 321 125 C 320 119, 325 116, 330 117 C 335 118, 337 123, 335 129 C 333 133, 327 134, 323 131 C 321 129, 321 127, 321 125 Z" fill="var(--line-color)"/>
+                      </g>
+                    </g>
+                  </g>
+                </g>
+
+                <g id="face-34">
+                  <g fill="none" stroke="var(--line-color)" stroke-width="5.2" stroke-linecap="round">
+                    <g class="brow-l"><path d="M 318 96 C 327 90, 339 89, 350 94"/></g>
+                    <g class="brow-r"><path d="M 365 95 C 371 91, 378 92, 383 97"/></g>
+                  </g>
+                  <g class="eye-l">
+                    <path d="M 318 124 C 317 109, 324 100, 336 101 C 346 102, 353 112, 352 126 C 351 140, 344 147, 333 146 C 323 145, 318 137, 318 124 Z"
+                          fill="#FFFFFF" stroke="var(--line-color)" stroke-width="4.4" stroke-linejoin="round"/>
+                    <g clip-path="url(#clip-34-eye-l)">
+                      <g class="pupil-l">
+                        <path d="M 334 125 C 333 119, 337 116, 342 117 C 346 118, 348 123, 346 128 C 344 132, 339 133, 335 130 C 334 128, 334 126, 334 125 Z" fill="var(--line-color)"/>
+                      </g>
+                    </g>
+                  </g>
+                  <g class="eye-r">
+                    <path d="M 365 126 C 365 111, 369 102, 375 103 C 381 104, 385 113, 384 127 C 383 140, 379 146, 374 145 C 368 144, 365 137, 365 126 Z"
+                          fill="#FFFFFF" stroke="var(--line-color)" stroke-width="4.2" stroke-linejoin="round"/>
+                    <g clip-path="url(#clip-34-eye-r)">
+                      <g class="pupil-r">
+                        <path d="M 374 126 C 373 121, 376 118, 379 119 C 382 120, 383 124, 381 129 C 380 132, 377 133, 375 130 C 374 129, 374 127, 374 126 Z" fill="var(--line-color)"/>
+                      </g>
+                    </g>
+                  </g>
+                </g>
+
+                <g id="mouth-pos">
+                  <g id="mouth-idle" class="mouth">
+                    <path d="M 284 166 C 294 173, 307 172, 317 165"
+                          fill="none" stroke="var(--line-color)" stroke-width="4.4" stroke-linecap="round"/>
+                  </g>
+                  <g id="mouth-a" class="mouth" style="display:none;">
+                    <g clip-path="url(#clip-mouth-a)">
+                      <rect x="275" y="154" width="52" height="36" fill="#3B1D1B"/>
+                      <path d="M 287 183 C 291 174, 308 173, 313 183 Z" fill="#FF6B81"/>
+                    </g>
+                    <path d="M 281 162 C 294 158, 309 159, 319 163 C 318 179, 310 185, 299 184 C 287 183, 282 175, 281 162 Z"
+                          fill="none" stroke="var(--line-color)" stroke-width="4" stroke-linejoin="round"/>
+                  </g>
+                  <g id="mouth-o" class="mouth" style="display:none;">
+                    <path d="M 290 168 C 290 160, 296 156, 301 157 C 308 158, 311 163, 310 171 C 309 177, 304 180, 297 179 C 292 178, 290 174, 290 168 Z"
+                          fill="#3B1D1B" stroke="var(--line-color)" stroke-width="4" stroke-linejoin="round"/>
+                  </g>
+                  <g id="mouth-e" class="mouth" style="display:none;">
+                    <g clip-path="url(#clip-mouth-e)">
+                      <rect x="274" y="156" width="52" height="28" fill="#3B1D1B"/>
+                      <path d="M 276 158 L 325 158 L 324 167 C 308 166, 292 167, 276 168 Z" fill="#FFFFFF"/>
+                    </g>
+                    <path d="M 277 163 C 292 159, 309 159, 323 164 C 322 176, 312 180, 299 179 C 286 179, 278 174, 277 163 Z"
+                          fill="none" stroke="var(--line-color)" stroke-width="4" stroke-linejoin="round"/>
+                  </g>
+                  <g id="mouth-sad" class="mouth" style="display:none;">
+                    <path d="M 284 174 C 294 164, 307 164, 317 173"
+                          fill="none" stroke="var(--line-color)" stroke-width="4.4" stroke-linecap="round"/>
+                  </g>
+                  <g id="mouth-smirk" class="mouth" style="display:none;">
+                    <path d="M 286 169 C 298 172, 309 169, 319 161"
+                          fill="none" stroke="var(--line-color)" stroke-width="4.4" stroke-linecap="round"/>
+                  </g>
+                  <g id="mouth-scream" class="mouth" style="display:none;">
+                    <g clip-path="url(#clip-mouth-scream)">
+                      <rect x="272" y="152" width="58" height="44" fill="#3B1D1B"/>
+                      <path d="M 275 155 L 328 156 L 327 166 C 310 165, 291 166, 275 167 Z" fill="#FFFFFF"/>
+                      <path d="M 284 189 C 291 177, 309 176, 317 189 Z" fill="#FF6B81"/>
+                    </g>
+                    <path d="M 278 160 C 293 155, 310 156, 323 161 C 324 184, 311 190, 298 189 C 284 188, 277 178, 278 160 Z"
+                          fill="none" stroke="var(--line-color)" stroke-width="4.2" stroke-linejoin="round"/>
+                  </g>
+                </g>
+              </g>
+            </g>
+          </g>
+
+          <g id="rig-handles">
+            <circle id="h-head"  class="handle" r="11" />
+            <circle id="h-arm-l" class="handle" r="11" />
+            <circle id="h-arm-r" class="handle" r="11" />
+            <circle id="h-leg-l" class="handle" r="11" />
+            <circle id="h-leg-r" class="handle" r="11" />
+          </g>
+        </g>
+      </svg>
+    </div>
+
+    <div class="panel">
+      <h1>Rig SVG — Auto Lip-Sync</h1>
+      <p class="sub">Upload file suara (MP3/WAV/M4A/OGG) supaya mulut otomatis mengikuti suara asli.</p>
+
+      <!-- AUTO LIP-SYNC AUDIO -->
+      <div class="section">
+        <label class="title">Auto Lip-Sync Audio (TTS / Dubbing)</label>
+        <div class="row">
+          <label class="file-label">
+            ⇪ Pilih File Audio
+            <input id="audioFile" type="file" accept="audio/*" style="display:none;" onchange="handleAudioUpload(event)" />
+          </label>
+          <button id="audioPlayBtn" class="play-ok" disabled onclick="toggleAudioPlay()">▶ Putar</button>
+          <button id="audioStopBtn" disabled onclick="stopAudio()">■</button>
+          <button id="audioDelBtn" class="danger" disabled onclick="clearAudio()">✕</button>
+        </div>
+        <div class="audio-status">
+          <span id="audioName" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Belum ada audio</span>
+          <span id="audioTime" style="font-variant-numeric:tabular-nums; color:#9ca3af; white-space:nowrap;">00:00.0</span>
+        </div>
+        <div class="meter-wrap"><div id="audioMeter" class="meter-fill"></div></div>
+        <div class="row">
+          <span style="font-size:12px; color:#cbd5e1;">Sensitivitas:</span>
+          <input id="lipSens" type="range" min="0.4" max="2.4" step="0.1" value="1.1" oninput="lipSensVal.textContent=Number(this.value).toFixed(1)+'x'" />
+          <span id="lipSensVal" style="font-size:12px; width:34px;">1.1x</span>
+        </div>
+        <label class="check-row">
+          <input id="audioHeadNod" type="checkbox" checked />
+          Anggukkan kepala tipis saat bicara
+        </label>
+      </div>
+
+      <div class="section">
+        <label class="title">Sudut Pandang Karakter</label>
+        <div class="view-grid" id="viewBtns">
+          <button data-view="front" onclick="setView('front')">Depan</button>
+          <button data-view="34r" class="active" onclick="setView('34r')">3/4 Kanan</button>
+          <button data-view="34l" onclick="setView('34l')">3/4 Kiri</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <label class="title">Daftar Animasi</label>
+        <div class="anim-grid" id="animBtns">
+          <button data-anim="none" class="active" onclick="setAnim('none')">✋ Manual</button>
+          <button data-anim="idle" onclick="setAnim('idle')">😌 Napas</button>
+          <button data-anim="talk" onclick="setAnim('talk')">🗣️ Ngobrol</button>
+          <button data-anim="wave" onclick="setAnim('wave')">👋 Melambai</button>
+          <button data-anim="walk" onclick="setAnim('walk')">🚶 Jalan Santai</button>
+          <button data-anim="run" onclick="setAnim('run')">🏃 Lari Panik</button>
+          <button data-anim="jump" onclick="setAnim('jump')">🦘 Lompat</button>
+          <button data-anim="angry" onclick="setAnim('angry')">😡 Ngegas / Marah</button>
+          <button data-anim="shock" onclick="setAnim('shock')">😱 Kaget / Syok</button>
+          <button data-anim="sad" onclick="setAnim('sad')">😢 Sedih / Lemas</button>
+          <button data-anim="think" onclick="setAnim('think')">🤔 Mikir / Curiga</button>
+          <button data-anim="laugh" onclick="setAnim('laugh')">😂 Ngakak</button>
+          <button data-anim="dance" onclick="setAnim('dance')">🕺 Joget</button>
+          <button data-anim="dizzy" onclick="setAnim('dizzy')">😵 Pusing</button>
+        </div>
+        <div class="row" style="margin-top:4px;">
+          <span style="font-size:12px; color:#cbd5e1;">Kecepatan:</span>
+          <input id="speedSlider" type="range" min="0.4" max="2.2" step="0.1" value="1" oninput="speedVal.textContent=Number(this.value).toFixed(1)+'x'" />
+          <span id="speedVal" style="font-size:12px; width:34px;">1.0x</span>
+        </div>
+        <button onclick="resetPose()">↺ Reset Pose Asli</button>
+      </div>
+
+      <div class="section">
+        <label class="title">Kontrol Wajah Manual</label>
+        <div class="row">
+          <button onclick="lookAt(0,0)">Tengah</button>
+          <button onclick="lookAt(-4,0)">Kiri</button>
+          <button onclick="lookAt(4,0)">Kanan</button>
+          <button onclick="blink()">Kedip</button>
+        </div>
+        <div class="row">
+          <button onclick="setBrow('normal')">Normal</button>
+          <button onclick="setBrow('angry')">Marah</button>
+          <button onclick="setBrow('shock')">Kaget</button>
+          <button onclick="setBrow('sad')">Sedih</button>
+          <button onclick="setBrow('suspect')">Curiga</button>
+        </div>
+        <div class="row" id="mouthBtns">
+          <button data-mouth="idle" class="active" onclick="setMouth('idle')">Diam</button>
+          <button data-mouth="a" onclick="setMouth('a')">A</button>
+          <button data-mouth="o" onclick="setMouth('o')">O</button>
+          <button data-mouth="e" onclick="setMouth('e')">E</button>
+          <button data-mouth="sad" onclick="setMouth('sad')">Sedih</button>
+          <button data-mouth="smirk" onclick="setMouth('smirk')">Smirk</button>
+          <button data-mouth="scream" onclick="setMouth('scream')">Teriak</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <label class="title">Efek Gambar Manual</label>
+        <div class="row">
+          <span style="font-size:12px; color:#cbd5e1;">Kekasaran:</span>
+          <input id="roughness" type="range" min="0" max="8" step="0.2" value="3.2" oninput="updateSketchFilter()" />
+          <span id="roughVal" style="font-size:12px; width:26px;">3.2</span>
+        </div>
+        <label class="check-row">
+          <input id="lineBoil" type="checkbox" checked />
+          Line Boil (getar garis ala kartun manual)
+        </label>
+      </div>
+
+      <div class="section">
+        <label class="title">Warna, Outline & Helper</label>
+        <div class="row">
+          <input id="colorPicker" type="color" value="#FFFE22" oninput="setColor(this.value)" />
+          <button class="swatch" style="background:#FFFE22" onclick="setColor('#FFFE22')"></button>
+          <button class="swatch" style="background:#38BDF8" onclick="setColor('#38BDF8')"></button>
+          <button class="swatch" style="background:#FB7185" onclick="setColor('#FB7185')"></button>
+          <button class="swatch" style="background:#4ADE80" onclick="setColor('#4ADE80')"></button>
+          <button class="swatch" style="background:#C084FC" onclick="setColor('#C084FC')"></button>
+        </div>
+        <div class="row">
+          <label class="check-row" style="margin-right:8px;">
+            <input id="outlineToggle" type="checkbox" checked onchange="render()" />
+            Outline
+          </label>
+          <input id="outlineWidth" type="range" min="2" max="14" value="6" oninput="render()" />
+        </div>
+        <label class="check-row">
+          <input id="withFeet" type="checkbox" onchange="render()" />
+          Tambah telapak kaki kecil
+        </label>
+        <label class="check-row">
+          <input id="showShadow" type="checkbox" onchange="render()" />
+          Tampilkan bayangan lantai (preview)
+        </label>
+        <label class="check-row">
+          <input id="showHandles" type="checkbox" checked onchange="toggleHandles(this.checked)" />
+          Tampilkan titik tarik biru
+        </label>
+        <div class="row">
+          <button onclick="stage.className='stage'">Transparan</button>
+          <button onclick="stage.className='stage bg-pink'">Pink Asli</button>
+          <button onclick="stage.className='stage bg-white'">Putih</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const stage = document.getElementById('stage');
+    const badge = document.getElementById('badge');
+    const svg = document.getElementById('karakter');
+    const viewFlip = document.getElementById('view-flip');
+    const rigMove = document.getElementById('rig-move');
+    const groundShadow = document.getElementById('ground-shadow');
+    const charArt = document.getElementById('character-art');
+    const turb = document.getElementById('turb');
+    const disp = document.getElementById('disp');
+    const roughness = document.getElementById('roughness');
+    const roughVal = document.getElementById('roughVal');
+    const lineBoil = document.getElementById('lineBoil');
+    const outlinePass = document.getElementById('outline-pass');
+    const outlineToggle = document.getElementById('outlineToggle');
+    const outlineWidth = document.getElementById('outlineWidth');
+    const overlapArmL = document.getElementById('overlap-arm-l');
+    const ovFillL = document.getElementById('ov-fill-l');
+    const ovInkL = document.getElementById('ov-ink-l');
+    const overlapArmR = document.getElementById('overlap-arm-r');
+    const ovFillR = document.getElementById('ov-fill-r');
+    const ovInkR = document.getElementById('ov-ink-r');
+    const clipTorsoPath = document.getElementById('clip-torso-path');
+    const faceFront = document.getElementById('face-front');
+    const face34 = document.getElementById('face-34');
+    const mouthPos = document.getElementById('mouth-pos');
+    const withFeet = document.getElementById('withFeet');
+    const showShadow = document.getElementById('showShadow');
+    const speedSlider = document.getElementById('speedSlider');
+    const speedVal = document.getElementById('speedVal');
+    const colorPicker = document.getElementById('colorPicker');
+    const handlesGroup = document.getElementById('rig-handles');
+    const faceGroup = document.getElementById('face-group');
+
+    // Elemen Auto Lip-Sync Audio
+    const audioPlayBtn = document.getElementById('audioPlayBtn');
+    const audioStopBtn = document.getElementById('audioStopBtn');
+    const audioDelBtn = document.getElementById('audioDelBtn');
+    const audioNameEl = document.getElementById('audioName');
+    const audioTimeEl = document.getElementById('audioTime');
+    const audioMeter = document.getElementById('audioMeter');
+    const lipSens = document.getElementById('lipSens');
+    const lipSensVal = document.getElementById('lipSensVal');
+    const audioHeadNod = document.getElementById('audioHeadNod');
+
+    const restFront = {
+      lean: 0, squash: 0, bodyX: 0, bodyY: 0,
+      armL: { x: 44,  y: 256 },
+      armR: { x: 556, y: 256 },
+      legL: { x: 246, y: 548 },
+      legR: { x: 354, y: 548 }
+    };
+
+    const rest34 = {
+      lean: 0, squash: 0, bodyX: 0, bodyY: 0,
+      armL: { x: 168, y: 294 },
+      armR: { x: 484, y: 256 },
+      legL: { x: 274, y: 550 },
+      legR: { x: 340, y: 532 }
+    };
+
+    let currentView = '34r';
+    let pose = structuredClone(rest34);
+    let currentAnim = 'none';
+    let animTime = 0;
+    let lastFrame = performance.now();
+    let boilSeed = 1;
+
+    let eyeBaseScaleY = 1;
+    let isBlinking = false;
+    let pupilState = { x: 0, y: 0, scale: 1 };
+
+    // State Auto Lip-Sync
+    let audioCtx = null;
+    let audioEl = null;
+    let audioUrl = null;
+    let audioRms = null;   // volume per 50ms (20Hz)
+    let audioZcr = null;   // kecerahan/konsonan per 50ms (membedakan E/I vs A/O)
+    let audioNodY = 0;
+    let lastMouthSwitch = 0;
+    let activeLipMouth = 'idle';
+
+    function fmtSec(sec) {
+      const s = Math.max(0, sec || 0);
+      const mm = String(Math.floor(s / 60)).padStart(2, '0');
+      const ss = String(Math.floor(s % 60)).padStart(2, '0');
+      const d = Math.floor((s % 1) * 10);
+      return `${mm}:${ss}.${d}`;
+    }
+
+    function ensureAudioCtx() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+
+    async function handleAudioUpload(evt) {
+      const file = evt.target.files?.[0];
+      if (!file) return;
+      clearAudio();
+
+      audioUrl = URL.createObjectURL(file);
+      audioEl = new Audio(audioUrl);
+      audioEl.preload = 'auto';
+      audioNameEl.textContent = `⏳ Membaca ${file.name}...`;
+
+      audioEl.addEventListener('ended', () => {
+        audioPlayBtn.textContent = '▶ Putar';
+        audioMeter.style.width = '0%';
+        audioNodY = 0;
+        activeLipMouth = 'idle';
+        setMouth(currentAnim === 'sad' ? 'sad' : 'idle');
+      });
+
+      // Hitung envelope volume (RMS) + brightness (ZCR) agar lip-sync natural & aman di file:// Android
+      try {
+        const ctx = ensureAudioCtx();
+        const buf = await file.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(buf);
+        const samples = decoded.getChannelData(0);
+        const hop = Math.max(1, Math.floor(decoded.sampleRate / 20)); // 20Hz (50ms/frame)
+
+        const rmsArr = [];
+        const zcrArr = [];
+        for (let i = 0; i < samples.length; i += hop) {
+          const end = Math.min(samples.length, i + hop);
+          let sumSq = 0;
+          let zc = 0;
+          let prev = samples[i];
+          for (let j = i; j < end; j++) {
+            const s = samples[j];
+            sumSq += s * s;
+            if ((s >= 0 && prev < 0) || (s < 0 && prev >= 0)) zc++;
+            prev = s;
+          }
+          const n = Math.max(1, end - i);
+          rmsArr.push(Math.sqrt(sumSq / n));
+          zcrArr.push(zc / n);
+        }
+        const maxRms = Math.max(0.03, ...rmsArr);
+        audioRms = rmsArr.map(v => v / maxRms);
+        audioZcr = zcrArr;
+        audioNameEl.textContent = `🔊 ${file.name}`;
+        audioTimeEl.textContent = `00:00.0 / ${fmtSec(decoded.duration)}`;
+      } catch (err) {
+        console.warn('Decode audio gagal, pakai lip-sync ritmik:', err);
+        audioRms = null;
+        audioZcr = null;
+        audioNameEl.textContent = `🔊 ${file.name} (ritmik)`;
+      }
+
+      audioPlayBtn.disabled = false;
+      audioStopBtn.disabled = false;
+      audioDelBtn.disabled = false;
+    }
+
+    function toggleAudioPlay() {
+      if (!audioEl) return;
+      ensureAudioCtx();
+      if (audioEl.paused) {
+        audioEl.play().catch(() => {});
+        audioPlayBtn.textContent = '❚❚ Pause';
+      } else {
+        audioEl.pause();
+        audioPlayBtn.textContent = '▶ Putar';
+        audioMeter.style.width = '0%';
+        audioNodY = 0;
+      }
+    }
+
+    function stopAudio() {
+      if (!audioEl) return;
+      audioEl.pause();
+      audioEl.currentTime = 0;
+      audioPlayBtn.textContent = '▶ Putar';
+      audioMeter.style.width = '0%';
+      audioTimeEl.textContent = `00:00.0 / ${fmtSec(audioEl.duration || 0)}`;
+      audioNodY = 0;
+      activeLipMouth = 'idle';
+      setMouth(currentAnim === 'sad' ? 'sad' : 'idle');
+    }
+
+    function clearAudio() {
+      if (audioEl) {
+        audioEl.pause();
+        audioEl = null;
+      }
+      if (audioUrl) {
+        URL.revokeObjectURL(audioUrl);
+        audioUrl = null;
+      }
+      audioRms = null;
+      audioZcr = null;
+      audioNodY = 0;
+      audioNameEl.textContent = 'Belum ada audio';
+      audioTimeEl.textContent = '00:00.0';
+      audioMeter.style.width = '0%';
+      audioPlayBtn.textContent = '▶ Putar';
+      audioPlayBtn.disabled = true;
+      audioStopBtn.disabled = true;
+      audioDelBtn.disabled = true;
+    }
+
+    function getAudioLipSyncMouth(now) {
+      if (!audioEl || audioEl.paused) {
+        audioNodY = 0;
+        return null;
+      }
+      const ct = audioEl.currentTime;
+      audioTimeEl.textContent = `${fmtSec(ct)} / ${fmtSec(audioEl.duration || 0)}`;
+
+      // Fallback ritmik jika file audio gagal di-decode
+      if (!audioRms) {
+        const m = talkSeq[Math.floor(ct * 7) % talkSeq.length];
+        audioMeter.style.width = m === 'idle' ? '10%' : '55%';
+        audioNodY = audioHeadNod.checked ? Math.sin(ct * 8) * 3 : 0;
+        return m;
+      }
+
+      const idx = Math.min(audioRms.length - 1, Math.floor(ct * 20));
+      const sens = Number(lipSens.value);
+      const vol = Math.min(1, (audioRms[idx] || 0) * sens);
+      const zcr = audioZcr[idx] || 0;
+
+      audioMeter.style.width = `${Math.round(vol * 100)}%`;
+      audioNodY = audioHeadNod.checked ? vol * 6 * Math.sin(ct * 9) : 0;
+
+      // Hold minimal 75ms agar gerak mulut enak dilihat seperti animasi 2D manual
+      if (now - lastMouthSwitch < 75) return activeLipMouth;
+
+      let next = 'idle';
+      if (vol < 0.14) {
+        next = currentAnim === 'sad' ? 'sad' : 'idle';
+      } else if (vol > 0.78 && (currentAnim === 'angry' || currentAnim === 'run' || currentAnim === 'laugh')) {
+        next = 'scream';
+      } else if (vol > 0.50) {
+        next = zcr > 0.14 ? 'e' : 'a';
+      } else if (vol > 0.28) {
+        next = zcr > 0.11 ? 'e' : 'o';
+      } else {
+        next = 'o';
+      }
+
+      if (next !== activeLipMouth) {
+        activeLipMouth = next;
+        lastMouthSwitch = now;
+      }
+      return activeLipMouth;
+    }
+
+    function is34() { return currentView !== 'front'; }
+    function isFlipped() { return currentView === '34l'; }
+    function getRest() { return is34() ? rest34 : restFront; }
+    function activeFaceEl() { return is34() ? face34 : faceFront; }
+
+    function updateBadge() {
+      const vMap = { front: 'Depan', '34r': '3/4 Kanan', '34l': '3/4 Kiri' };
+      badge.textContent = `${vMap[currentView]} · Mode: ${animLabels[currentAnim] || currentAnim}`;
+    }
+
+    function updateSketchFilter() {
+      const val = Number(roughness.value);
+      roughVal.textContent = val.toFixed(1);
+      disp.setAttribute('scale', val);
+      charArt.setAttribute('filter', val > 0 ? 'url(#hand-drawn)' : 'none');
+    }
+
+    setInterval(() => {
+      if (!lineBoil.checked || Number(roughness.value) === 0) return;
+      boilSeed = (boilSeed % 5) + 1;
+      turb.setAttribute('seed', boilSeed);
+    }, 160);
+
+    function torsoPathFront(lean, squash) {
+      const hx = (x, w) => x + lean * w;
+      const hy = (y, w) => y + squash * w;
+      const bw = squash * 0.45;
+      return `M ${hx(300,1)} ${hy(58,1)}
+        C ${hx(282,1)} ${hy(58,1)}, ${hx(270,1)} ${hy(60,1)}, ${hx(264,1)} ${hy(56,1)}
+        C ${hx(256,1)} ${hy(50,1)}, ${hx(258,1)} ${hy(30,1)}, ${hx(240,1)} ${hy(27,1)}
+        C ${hx(224,1)} ${hy(25,1)}, ${hx(214,1)} ${hy(40,1)}, ${hx(222,1)} ${hy(52,1)}
+        C ${hx(228,1)} ${hy(60,1)}, ${hx(240,1)} ${hy(64,1)}, ${hx(244,1)} ${hy(69,1)}
+        C ${hx(225,0.92)} ${hy(78,0.92)}, ${hx(220,0.8)} ${hy(108,0.8)}, ${hx(218,0.72)} ${hy(136,0.72)}
+        C ${hx(216,0.6)} ${hy(168,0.6)}, ${hx(208,0.52)} ${hy(202,0.52)}, ${hx(206,0.42)} ${hy(234,0.42)}
+        C ${hx(192-bw,0.28)} ${hy(276,0.28)}, ${hx(174-bw,0.16)} ${hy(316,0.16)}, ${hx(175-bw,0.12)} ${hy(344,0.12)}
+        C ${hx(176-bw,0.06)} ${hy(382,0.06)}, ${hx(192,0.02)} ${hy(418,0.02)}, ${hx(226,0)} ${hy(438,0)}
+        C ${hx(256,0)} ${hy(452,0)}, ${hx(280,0)} ${hy(446,0)}, ${hx(300,0)} ${hy(446,0)}
+        C ${hx(320,0)} ${hy(446,0)}, ${hx(344,0)} ${hy(452,0)}, ${hx(374,0)} ${hy(438,0)}
+        C ${hx(408,0.02)} ${hy(418,0.02)}, ${hx(424+bw,0.06)} ${hy(382,0.06)}, ${hx(425+bw,0.12)} ${hy(344,0.12)}
+        C ${hx(426+bw,0.16)} ${hy(316,0.16)}, ${hx(408+bw,0.28)} ${hy(276,0.28)}, ${hx(394,0.42)} ${hy(234,0.42)}
+        C ${hx(392,0.52)} ${hy(202,0.52)}, ${hx(384,0.6)} ${hy(168,0.6)}, ${hx(382,0.72)} ${hy(136,0.72)}
+        C ${hx(380,0.8)} ${hy(108,0.8)}, ${hx(375,0.92)} ${hy(78,0.92)}, ${hx(356,1)} ${hy(69,1)}
+        C ${hx(360,1)} ${hy(64,1)}, ${hx(372,1)} ${hy(60,1)}, ${hx(378,1)} ${hy(52,1)}
+        C ${hx(386,1)} ${hy(40,1)}, ${hx(376,1)} ${hy(25,1)}, ${hx(360,1)} ${hy(27,1)}
+        C ${hx(342,1)} ${hy(30,1)}, ${hx(344,1)} ${hy(50,1)}, ${hx(336,1)} ${hy(56,1)}
+        C ${hx(330,1)} ${hy(60,1)}, ${hx(318,1)} ${hy(58,1)}, ${hx(300,1)} ${hy(58,1)} Z`;
+    }
+
+    function torsoPath34(lean, squash) {
+      const hx = (x, w) => x + lean * w;
+      const hy = (y, w) => y + squash * w;
+      const bw = squash * 0.45;
+      return `M ${hx(316,1)} ${hy(56,1)}
+        C ${hx(298,1)} ${hy(56,1)}, ${hx(286,1)} ${hy(59,1)}, ${hx(280,1)} ${hy(55,1)}
+        C ${hx(272,1)} ${hy(49,1)}, ${hx(272,1)} ${hy(30,1)}, ${hx(254,1)} ${hy(28,1)}
+        C ${hx(238,1)} ${hy(26,1)}, ${hx(228,1)} ${hy(40,1)}, ${hx(236,1)} ${hy(52,1)}
+        C ${hx(242,1)} ${hy(60,1)}, ${hx(250,1)} ${hy(63,1)}, ${hx(254,1)} ${hy(69,1)}
+        C ${hx(236,0.92)} ${hy(80,0.92)}, ${hx(228,0.8)} ${hy(108,0.8)}, ${hx(226,0.72)} ${hy(136,0.72)}
+        C ${hx(224,0.6)} ${hy(168,0.6)}, ${hx(222,0.52)} ${hy(202,0.52)}, ${hx(220,0.42)} ${hy(234,0.42)}
+        C ${hx(216-bw*0.3,0.28)} ${hy(276,0.28)}, ${hx(213-bw*0.4,0.16)} ${hy(316,0.16)}, ${hx(218-bw*0.4,0.12)} ${hy(344,0.12)}
+        C ${hx(222-bw*0.3,0.06)} ${hy(382,0.06)}, ${hx(232,0.02)} ${hy(416,0.02)}, ${hx(252,0)} ${hy(438,0)}
+        C ${hx(274,0)} ${hy(452,0)}, ${hx(292,0)} ${hy(444,0)}, ${hx(306,0)} ${hy(444,0)}
+        C ${hx(324,0)} ${hy(444,0)}, ${hx(346,0)} ${hy(450,0)}, ${hx(370,0)} ${hy(436,0)}
+        C ${hx(408,0.02)} ${hy(412,0.02)}, ${hx(430+bw,0.06)} ${hy(380,0.06)}, ${hx(434+bw,0.12)} ${hy(340,0.12)}
+        C ${hx(437+bw,0.16)} ${hy(306,0.16)}, ${hx(422+bw,0.28)} ${hy(270,0.28)}, ${hx(398,0.42)} ${hy(224,0.42)}
+        C ${hx(392,0.52)} ${hy(196,0.52)}, ${hx(388,0.6)} ${hy(168,0.6)}, ${hx(386,0.72)} ${hy(132,0.72)}
+        C ${hx(384,0.8)} ${hy(104,0.8)}, ${hx(376,0.92)} ${hy(80,0.92)}, ${hx(354,1)} ${hy(68,1)}
+        C ${hx(359,1)} ${hy(63,1)}, ${hx(365,1)} ${hy(59,1)}, ${hx(366,1)} ${hy(50,1)}
+        C ${hx(367,1)} ${hy(39,1)}, ${hx(358,1)} ${hy(31,1)}, ${hx(348,1)} ${hy(34,1)}
+        C ${hx(338,1)} ${hy(37,1)}, ${hx(341,1)} ${hy(52,1)}, ${hx(335,1)} ${hy(56,1)}
+        C ${hx(330,1)} ${hy(58,1)}, ${hx(324,1)} ${hy(56,1)}, ${hx(316,1)} ${hy(56,1)} Z`;
+    }
+
+    function armCurvePoints(sx, sy, hx, hy, bendDir, restLen) {
+      const dx = hx - sx;
+      const dy = hy - sy;
+      const dist = Math.hypot(dx, dy) || 1;
+      const flex = Math.max(0, restLen - dist) * 0.65;
+      const nx = (-dy / dist) * bendDir;
+      const ny = (dx / dist) * bendDir;
+      const cx = (sx + hx) * 0.5 + nx * flex;
+      const cy = (sy + hy) * 0.5 + ny * flex + 8;
+      return { sx, sy, cx, cy, hx, hy };
+    }
+
+    function evalQuad(p, t) {
+      const mt = 1 - t;
+      const x = mt*mt*p.sx + 2*mt*t*p.cx + t*t*p.hx;
+      const y = mt*mt*p.sy + 2*mt*t*p.cy + t*t*p.hy;
+      const dx = 2*mt*(p.cx - p.sx) + 2*t*(p.hx - p.cx);
+      const dy = 2*mt*(p.cy - p.sy) + 2*t*(p.hy - p.cy);
+      const len = Math.hypot(dx, dy) || 1;
+      const tx = dx / len, ty = dy / len;
+      return { x, y, tx, ty, nx: -ty, ny: tx };
+    }
+
+    function buildTaperedArmInk(p, radius, penW, tStartA, tStartB) {
+      const steps = 10;
+      const arcSteps = 8;
+
+      const outerA = [], innerA = [];
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const t = tStartA + (1 - tStartA) * u;
+        const q = evalQuad(p, t);
+        const taper = Math.pow(Math.min(1, u / 0.55), 1.15);
+        const ro = radius + penW * taper;
+        const ri = radius - 0.6;
+        outerA.push([q.x + q.nx * ro, q.y + q.ny * ro]);
+        innerA.push([q.x + q.nx * ri, q.y + q.ny * ri]);
+      }
+
+      const outerB = [], innerB = [];
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const t = tStartB + (1 - tStartB) * u;
+        const q = evalQuad(p, t);
+        const taper = Math.pow(Math.min(1, u / 0.55), 1.15);
+        const ro = radius + penW * taper;
+        const ri = radius - 0.6;
+        outerB.push([q.x - q.nx * ro, q.y - q.ny * ro]);
+        innerB.push([q.x - q.nx * ri, q.y - q.ny * ri]);
+      }
+
+      const end = evalQuad(p, 1);
+      const tipOuter = [], tipInner = [];
+      for (let i = 1; i < arcSteps; i++) {
+        const th = (Math.PI * i) / arcSteps;
+        const dx = Math.cos(th) * end.nx + Math.sin(th) * end.tx;
+        const dy = Math.cos(th) * end.ny + Math.sin(th) * end.ty;
+        tipOuter.push([end.x + dx * (radius + penW), end.y + dy * (radius + penW)]);
+        tipInner.push([end.x + dx * (radius - 0.6), end.y + dy * (radius - 0.6)]);
+      }
+
+      const fmt = pt => `${pt[0].toFixed(1)} ${pt[1].toFixed(1)}`;
+      const pts = [
+        ...outerA,
+        ...tipOuter,
+        ...outerB.slice().reverse(),
+        ...innerB,
+        ...tipInner.slice().reverse(),
+        ...innerA.slice().reverse()
+      ];
+      return `M ${fmt(pts[0])} L ${pts.slice(1).map(fmt).join(' L ')} Z`;
+    }
+
+    function legPath(hipX, hipY, footX, footY, footDir, restLen) {
+      const dx = footX - hipX;
+      const dy = footY - hipY;
+      const dist = Math.hypot(dx, dy) || 1;
+      const flex = Math.max(0, restLen - dist) * 0.7;
+      const kx = (hipX + footX) * 0.5 + footDir * flex;
+      const ky = (hipY + footY) * 0.5;
+      let d = `M ${hipX} ${hipY} Q ${kx} ${ky} ${footX} ${footY}`;
+      if (withFeet.checked) {
+        const toeDir = is34() ? 1 : footDir;
+        d += ` L ${footX + toeDir * 26} ${footY}`;
+      }
+      return d;
+    }
+
+    function applyEyeTransforms() {
+      const f = activeFaceEl();
+      const sy = isBlinking ? 0.08 : eyeBaseScaleY;
+      f.querySelector('.eye-l').style.transform = `scaleY(${sy})`;
+      f.querySelector('.eye-r').style.transform = `scaleY(${sy})`;
+      const pT = `translate(${pupilState.x}px, ${pupilState.y}px) scale(${pupilState.scale})`;
+      f.querySelector('.pupil-l').style.transform = pT;
+      f.querySelector('.pupil-r').style.transform = pT;
+    }
+
+    function render() {
+      const { lean, squash, bodyX, bodyY, armL, armR, legL, legR } = pose;
+      const mode34 = is34();
+
+      viewFlip.setAttribute('transform', isFlipped() ? 'translate(600, 0) scale(-1, 1)' : '');
+
+      faceFront.style.display = mode34 ? 'none' : 'inline';
+      face34.style.display = mode34 ? 'inline' : 'none';
+      mouthPos.setAttribute(
+        'transform',
+        mode34 ? 'translate(362, 168) scale(0.82, 1) translate(-300, -168)' : ''
+      );
+
+      const sLx = (mode34 ? 264 : 228) + lean * 0.48;
+      const sLy = (mode34 ? 224 : 216) + squash * 0.5;
+      const sRx = (mode34 ? 366 : 372) + lean * 0.48;
+      const sRy = (mode34 ? 218 : 216) + squash * 0.5;
+
+      const dTorso = mode34 ? torsoPath34(lean, squash) : torsoPathFront(lean, squash);
+      const aL = armCurvePoints(sLx, sLy, armL.x, armL.y, -1, mode34 ? 140 : 188);
+      const aR = armCurvePoints(sRx, sRy, armR.x, armR.y,  1, mode34 ? 136 : 188);
+      const dArmL = `M ${aL.sx} ${aL.sy} Q ${aL.cx} ${aL.cy} ${aL.hx} ${aL.hy}`;
+      const dArmR = `M ${aR.sx} ${aR.sy} Q ${aR.cx} ${aR.cy} ${aR.hx} ${aR.hy}`;
+
+      const dLegL = mode34
+        ? legPath(274, 412, legL.x, legL.y, 1, 138)
+        : legPath(246, 412, legL.x, legL.y, -1, 136);
+      const dLegR = mode34
+        ? legPath(340, 412, legR.x, legR.y, 1, 120)
+        : legPath(354, 412, legR.x, legR.y, 1, 136);
+
+      ['out-torso', 'fill-torso', 'clip-torso-path'].forEach(id =>
+        document.getElementById(id).setAttribute('d', dTorso)
+      );
+      ['out-arm-l', 'fill-arm-l'].forEach(id => document.getElementById(id).setAttribute('d', dArmL));
+      ['out-arm-r', 'fill-arm-r'].forEach(id => document.getElementById(id).setAttribute('d', dArmR));
+      ['out-leg-l', 'fill-leg-l'].forEach(id => document.getElementById(id).setAttribute('d', dLegL));
+      ['out-leg-r', 'fill-leg-r'].forEach(id => document.getElementById(id).setAttribute('d', dLegR));
+
+      const hasOutline = outlineToggle.checked;
+      const w = Number(outlineWidth.value);
+
+      const showOverL = hasOutline && (mode34 ? (armL.x > 224 && armL.y > 210) : (armL.x > 190 && armL.y > 210));
+      overlapArmL.style.display = showOverL ? 'inline' : 'none';
+      if (showOverL) {
+        ovFillL.setAttribute('d', dArmL);
+        ovInkL.setAttribute('d', buildTaperedArmInk(aL, 28, w, 0.34, 0.22));
+      }
+
+      const showOverR = hasOutline && !mode34 && (armR.x < 410 && armR.y > 210);
+      overlapArmR.style.display = showOverR ? 'inline' : 'none';
+      if (showOverR) {
+        ovFillR.setAttribute('d', dArmR);
+        ovInkR.setAttribute('d', buildTaperedArmInk(aR, 28, w, 0.22, 0.34));
+      }
+
+      rigMove.setAttribute('transform', `translate(${bodyX}, ${bodyY})`);
+
+      groundShadow.style.display = showShadow.checked ? 'inline' : 'none';
+      if (showShadow.checked) {
+        const s = Math.max(0.5, 1 - Math.abs(bodyY) / 140);
+        const cx = isFlipped() ? 600 - (318 + bodyX) : ((mode34 ? 318 : 300) + bodyX);
+        groundShadow.setAttribute('cx', cx);
+        groundShadow.setAttribute('rx', (mode34 ? 94 : 115) * s);
+        groundShadow.setAttribute('ry', 18 * s);
+      }
+
+      outlinePass.style.display = hasOutline ? 'inline' : 'none';
+      if (hasOutline) {
+        document.getElementById('out-torso').setAttribute('stroke-width', w * 2);
+        document.getElementById('out-arm-l').setAttribute('stroke-width', 56 + w * 2);
+        document.getElementById('out-arm-r').setAttribute('stroke-width', 54 + w * 2);
+        document.getElementById('out-leg-l').setAttribute('stroke-width', 58 + w * 2);
+        document.getElementById('out-leg-r').setAttribute('stroke-width', 56 + w * 2);
+      }
+
+      const fPivotX = mode34 ? 344 : 300;
+      faceGroup.setAttribute(
+        'transform',
+        `translate(${lean * 0.9}, ${squash * 0.85 + audioNodY}) rotate(${lean * 0.16} ${fPivotX} 140)`
+      );
+
+      applyEyeTransforms();
+
+      const setDot = (id, x, y) => {
+        const el = document.getElementById(id);
+        el.setAttribute('cx', x + bodyX);
+        el.setAttribute('cy', y + bodyY);
+      };
+      setDot('h-head',  (mode34 ? 316 : 300) + lean, 58 + squash);
+      setDot('h-arm-l', armL.x, armL.y);
+      setDot('h-arm-r', armR.x, armR.y);
+      setDot('h-leg-l', legL.x, legL.y);
+      setDot('h-leg-r', legR.x, legR.y);
+    }
+
+    function setView(view) {
+      currentView = view;
+      document.querySelectorAll('#viewBtns button').forEach(b => {
+        b.classList.toggle('active', b.dataset.view === view);
+      });
+      if (currentAnim === 'none') {
+        pose = structuredClone(getRest());
+      }
+      updateBadge();
+      applyEyeTransforms();
+      render();
+    }
+
+    function lookAt(x, y, scale = 1) {
+      pupilState = { x, y, scale };
+      applyEyeTransforms();
+    }
+
+    function blink() {
+      isBlinking = true;
+      applyEyeTransforms();
+      setTimeout(() => {
+        isBlinking = false;
+        applyEyeTransforms();
+      }, 110);
+    }
+
+    function setBrow(mode) {
+      document.querySelectorAll('.brow-l').forEach(el => {
+        if (mode === 'normal') el.style.transform = 'translateY(0px) rotate(0deg)';
+        else if (mode === 'angry') el.style.transform = 'translateY(5px) rotate(24deg)';
+        else if (mode === 'shock') el.style.transform = 'translateY(-11px) rotate(-7deg)';
+        else if (mode === 'sad') el.style.transform = 'translateY(-1px) rotate(-20deg)';
+        else if (mode === 'suspect') el.style.transform = 'translateY(4px) rotate(12deg)';
+      });
+      document.querySelectorAll('.brow-r').forEach(el => {
+        if (mode === 'normal') el.style.transform = 'translateY(0px) rotate(0deg)';
+        else if (mode === 'angry') el.style.transform = 'translateY(5px) rotate(-24deg)';
+        else if (mode === 'shock') el.style.transform = 'translateY(-11px) rotate(7deg)';
+        else if (mode === 'sad') el.style.transform = 'translateY(-1px) rotate(20deg)';
+        else if (mode === 'suspect') el.style.transform = 'translateY(-7px) rotate(-8deg)';
+      });
+    }
+
+    function setMouth(shape) {
+      svg.querySelectorAll('.mouth').forEach(el => {
+        el.style.display = (el.id === `mouth-${shape}`) ? 'inline' : 'none';
+      });
+      document.querySelectorAll('#mouthBtns button').forEach(b => {
+        b.classList.toggle('active', b.dataset.mouth === shape);
+      });
+    }
+
+    function setColor(hex) {
+      svg.style.setProperty('--body-color', hex);
+      colorPicker.value = hex;
+    }
+
+    function toggleHandles(show) {
+      handlesGroup.style.display = show ? 'inline' : 'none';
+    }
+
+    function resetPose() {
+      setAnim('none');
+      pose = structuredClone(getRest());
+      eyeBaseScaleY = 1;
+      setMouth('idle');
+      setBrow('normal');
+      lookAt(0, 0, 1);
+      render();
+    }
+
+    const animLabels = {
+      none: 'Manual',
+      idle: 'Napas',
+      talk: 'Ngobrol',
+      wave: 'Melambai',
+      walk: 'Jalan Santai',
+      run: 'Lari Panik',
+      jump: 'Lompat',
+      angry: 'Ngegas / Marah',
+      shock: 'Kaget / Syok',
+      sad: 'Sedih / Lemas',
+      think: 'Mikir / Curiga',
+      laugh: 'Ngakak',
+      dance: 'Joget',
+      dizzy: 'Pusing'
+    };
+
+    function setAnim(name) {
+      currentAnim = name;
+      animTime = 0;
+      updateBadge();
+      document.querySelectorAll('#animBtns button').forEach(b => {
+        b.classList.toggle('active', b.dataset.anim === name);
+      });
+      pose.bodyX = 0;
+      pose.bodyY = 0;
+      eyeBaseScaleY = 1;
+      setBrow('normal');
+      lookAt(0, 0, 1);
+      if (name === 'none') setMouth('idle');
+    }
+
+    const talkSeq = ['a', 'e', 'o', 'idle', 'a', 'e', 'a', 'o', 'idle'];
+
+    function tick(now) {
+      const dt = Math.min(0.05, (now - lastFrame) / 1000);
+      lastFrame = now;
+      animTime += dt * Number(speedSlider.value);
+      const t = animTime;
+      const r = getRest();
+      const m34 = is34();
+
+      // Cek Auto Lip-Sync dari audio (jika sedang diputar)
+      const audioMouth = getAudioLipSyncMouth(now);
+
+      if (currentAnim === 'idle') {
+        const b = Math.sin(t * 2.8);
+        pose.bodyX = 0; pose.bodyY = 0;
+        pose.lean = 0; pose.squash = b * 8;
+        pose.armL = { x: r.armL.x + 2, y: r.armL.y + b * 12 };
+        pose.armR = { x: r.armR.x - 2, y: r.armR.y + b * 12 };
+        pose.legL = { ...r.legL };
+        pose.legR = { ...r.legR };
+        eyeBaseScaleY = 1; setBrow('normal'); setMouth(audioMouth || 'idle'); render();
+
+      } else if (currentAnim === 'talk') {
+        const nod = Math.sin(t * 5.2);
+        const gest = Math.sin(t * 3.8);
+        pose.bodyX = 0; pose.bodyY = 0;
+        pose.lean = Math.sin(t * 2.2) * 8;
+        pose.squash = nod * 6;
+        if (m34) {
+          pose.armL = { x: 288 + gest * 58, y: 278 - Math.max(0, gest) * 48 };
+          pose.armR = { x: 472 - gest * 22, y: 244 - Math.max(0, -gest) * 46 };
+        } else {
+          pose.armL = { x: 86 + gest * 18,  y: 270 - Math.max(0, gest) * 58 };
+          pose.armR = { x: 514 - gest * 18, y: 270 - Math.max(0, -gest) * 62 };
+        }
+        pose.legL = { ...r.legL }; pose.legR = { ...r.legR };
+        eyeBaseScaleY = 1;
+        setBrow(Math.sin(t * 2.1) > 0.4 ? 'shock' : 'normal');
+        setMouth(audioMouth || talkSeq[Math.floor(t * 7) % talkSeq.length]);
+        lookAt(Math.sin(t * 1.4) * 2, 0, 1);
+        render();
+
+      } else if (currentAnim === 'wave') {
+        const w = Math.sin(t * 7.8);
+        pose.bodyX = 0; pose.bodyY = 0;
+        pose.lean = (m34 ? 8 : -10) + w * 4;
+        pose.squash = Math.sin(t * 3.5) * 5;
+        pose.armL = { x: r.armL.x + 12, y: r.armL.y + 24 + Math.sin(t * 3.5) * 8 };
+        pose.armR = { x: (m34 ? 462 : 488) + w * 38, y: 98 + Math.abs(w) * 14 };
+        pose.legL = { ...r.legL }; pose.legR = { ...r.legR };
+        eyeBaseScaleY = 1; setBrow('normal'); setMouth(audioMouth || 'a'); render();
+
+      } else if (currentAnim === 'walk') {
+        const s = Math.sin(t * 6.5);
+        const c = Math.cos(t * 6.5);
+        pose.bodyX = 0; pose.bodyY = 0;
+        pose.lean = (m34 ? 10 : 0) + s * 8;
+        pose.squash = Math.abs(s) * 12 - 6;
+        if (m34) {
+          pose.armL = { x: 278 + s * 84, y: 318 - Math.abs(s) * 26 };
+          pose.armR = { x: 422 - s * 54, y: 300 - Math.abs(s) * 18 };
+          pose.legL = { x: 276 + s * 50, y: r.legL.y - Math.max(0, c) * 44 };
+          pose.legR = { x: 334 - s * 46, y: r.legR.y - Math.max(0, -c) * 42 };
+        } else {
+          pose.armL = { x: 96 + s * 42,  y: 318 - Math.abs(s) * 16 };
+          pose.armR = { x: 504 + s * 42, y: 318 - Math.abs(s) * 16 };
+          pose.legL = { x: 246 - s * 32, y: 548 - Math.max(0, c) * 48 };
+          pose.legR = { x: 354 + s * 32, y: 548 - Math.max(0, -c) * 48 };
+        }
+        eyeBaseScaleY = 1; setBrow('normal'); setMouth(audioMouth || 'idle'); render();
+
+      } else if (currentAnim === 'run') {
+        const s = Math.sin(t * 14);
+        const c = Math.cos(t * 14);
+        pose.bodyX = s * 6;
+        pose.bodyY = -Math.abs(s) * 20;
+        pose.lean = (m34 ? 34 : 22) + s * 8;
+        pose.squash = Math.abs(c) * 16 - 8;
+        pose.armL = { x: (m34 ? 274 : 112) + s * 88, y: 224 + c * 48 };
+        pose.armR = { x: (m34 ? 464 : 488) - s * 58, y: 192 - c * 48 };
+        pose.legL = { x: r.legL.x + s * 60, y: r.legL.y - Math.max(0, c) * 60 };
+        pose.legR = { x: r.legR.x - s * 58, y: r.legR.y - Math.max(0, -c) * 56 };
+        eyeBaseScaleY = 1.06; setBrow('shock');
+        lookAt(2, -2, 0.72);
+        setMouth(audioMouth || (s > 0 ? 'scream' : 'o'));
+        render();
+
+      } else if (currentAnim === 'jump') {
+        const p = (t % 1.2) / 1.2;
+        pose.bodyX = 0; pose.lean = m34 ? 10 : 0;
+        if (p < 0.22) {
+          const k = p / 0.22;
+          pose.bodyY = 0;
+          pose.squash = 36 * Math.sin(k * Math.PI * 0.5);
+          pose.armL = { x: r.armL.x + 28, y: 315 + k * 25 };
+          pose.armR = { x: r.armR.x - 20, y: 310 + k * 25 };
+          pose.legL = { ...r.legL }; pose.legR = { ...r.legR };
+          setMouth(audioMouth || 'idle'); setBrow('normal');
+        } else if (p < 0.72) {
+          const k = (p - 0.22) / 0.5;
+          const arc = Math.sin(k * Math.PI);
+          pose.bodyY = -arc * 68;
+          pose.squash = -18 * arc;
+          pose.armL = { x: r.armL.x + 42, y: 122 - arc * 22 };
+          pose.armR = { x: r.armR.x - 24, y: 122 - arc * 22 };
+          pose.legL = { x: r.legL.x - 8, y: r.legL.y - 26 + (1 - arc) * 26 };
+          pose.legR = { x: r.legR.x + 8, y: r.legR.y - 22 + (1 - arc) * 22 };
+          setMouth(audioMouth || 'a'); setBrow('shock');
+        } else {
+          const k = (p - 0.72) / 0.28;
+          const bounce = Math.sin(k * Math.PI) * (1 - k * 0.5);
+          pose.bodyY = 0;
+          pose.squash = bounce * 32;
+          pose.armL = { x: r.armL.x + 12, y: 260 + bounce * 55 };
+          pose.armR = { x: r.armR.x - 10, y: 255 + bounce * 55 };
+          pose.legL = { ...r.legL }; pose.legR = { ...r.legR };
+          setMouth(audioMouth || 'idle'); setBrow('normal');
+        }
+        eyeBaseScaleY = 1; render();
+
+      } else if (currentAnim === 'angry') {
+        const shake = Math.sin(t * 48) * 6;
+        const pump = Math.sin(t * 11);
+        pose.bodyX = shake; pose.bodyY = 0;
+        pose.lean = (m34 ? 16 : 0) + Math.sin(t * 24) * 5;
+        pose.squash = 14 + pump * 8;
+        pose.armL = { x: (m34 ? 302 : 105) + pump * 26, y: 248 - Math.abs(pump) * 34 };
+        pose.armR = { x: (m34 ? 470 : 495) - pump * 22, y: 230 - Math.abs(pump) * 34 };
+        pose.legL = { x: r.legL.x - 10, y: r.legL.y };
+        pose.legR = { x: r.legR.x + 10, y: r.legR.y };
+        eyeBaseScaleY = 0.85; setBrow('angry');
+        lookAt(0, 1, 0.85);
+        setMouth(audioMouth || (Math.sin(t * 10) > 0 ? 'scream' : 'e'));
+        render();
+
+      } else if (currentAnim === 'shock') {
+        const trem = Math.sin(t * 55) * 4;
+        const pulse = Math.abs(Math.sin(t * 4));
+        pose.bodyX = trem;
+        pose.bodyY = -10 * (1 - Math.min(1, t * 2));
+        pose.lean = -12 + trem * 0.4;
+        pose.squash = -16 - pulse * 4;
+        pose.armL = { x: (m34 ? 200 : 106) + trem, y: 122 + pulse * 10 };
+        pose.armR = { x: (m34 ? 452 : 496) + trem, y: 122 + pulse * 10 };
+        pose.legL = { ...r.legL }; pose.legR = { ...r.legR };
+        eyeBaseScaleY = 1.08; setBrow('shock');
+        lookAt(0, 0, 0.62); setMouth(audioMouth || 'o'); render();
+
+      } else if (currentAnim === 'sad') {
+        const sigh = Math.sin(t * 1.9);
+        pose.bodyX = 0; pose.bodyY = 0;
+        pose.lean = m34 ? 10 : -6;
+        pose.squash = 26 + sigh * 6;
+        pose.armL = { x: m34 ? 255 : 125, y: 365 + sigh * 6 };
+        pose.armR = { x: m34 ? 430 : 475, y: 358 + sigh * 6 };
+        pose.legL = { ...r.legL }; pose.legR = { ...r.legR };
+        eyeBaseScaleY = 0.62; setBrow('sad');
+        lookAt(0, 6, 1); setMouth(audioMouth || 'sad'); render();
+
+      } else if (currentAnim === 'think') {
+        const sway = Math.sin(t * 2.1);
+        pose.bodyX = 0; pose.bodyY = 0;
+        pose.lean = -4 + sway * 5;
+        pose.squash = 4;
+        pose.armL = { x: (m34 ? 336 : 245) + sway * 4, y: 204 };
+        pose.armR = { x: m34 ? 440 : 416, y: 332 };
+        pose.legL = { ...r.legL }; pose.legR = { ...r.legR };
+        eyeBaseScaleY = 0.78; setBrow('suspect');
+        lookAt(Math.sin(t * 1.3) > 0 ? 3 : -3, -6, 0.92);
+        setMouth(audioMouth || 'smirk'); render();
+
+      } else if (currentAnim === 'laugh') {
+        const s = Math.sin(t * 16);
+        const h = Math.abs(s);
+        pose.bodyX = 0; pose.bodyY = -h * 10;
+        pose.lean = Math.sin(t * 5) * 14;
+        pose.squash = h * 20 - 4;
+        pose.armL = { x: m34 ? 310 : 185, y: 325 + s * 10 };
+        pose.armR = { x: m34 ? 426 : 415, y: 320 - s * 10 };
+        pose.legL = { ...r.legL }; pose.legR = { ...r.legR };
+        eyeBaseScaleY = 0.35; setBrow('shock');
+        setMouth(audioMouth || (s > -0.2 ? 'scream' : 'e')); render();
+
+      } else if (currentAnim === 'dance') {
+        const s = Math.sin(t * 7);
+        const bounce = Math.abs(s);
+        pose.bodyX = 0; pose.bodyY = 0;
+        pose.lean = s * 32;
+        pose.squash = bounce * 24 - 8;
+        pose.armL = { x: r.armL.x + 32 + s * 28, y: 158 + s * 72 };
+        pose.armR = { x: r.armR.x - 18 + s * 20, y: 158 - s * 72 };
+        pose.legL = { x: r.legL.x + s * 12, y: r.legL.y - (s > 0 ? s * 20 : 0) };
+        pose.legR = { x: r.legR.x + s * 12, y: r.legR.y - (s < 0 ? -s * 20 : 0) };
+        eyeBaseScaleY = 1; setBrow('normal');
+        setMouth(audioMouth || (Math.sin(t * 3.5) > 0 ? 'a' : 'smirk')); render();
+
+      } else if (currentAnim === 'dizzy') {
+        const a = t * 5.2;
+        pose.bodyX = Math.sin(a) * 6; pose.bodyY = 0;
+        pose.lean = Math.sin(a) * 32;
+        pose.squash = 10 + Math.cos(a * 2) * 10;
+        pose.armL = { x: r.armL.x + 34 + Math.cos(a) * 26, y: 280 + Math.sin(a) * 26 };
+        pose.armR = { x: r.armR.x - 24 - Math.cos(a) * 26, y: 274 - Math.sin(a) * 26 };
+        pose.legL = { x: r.legL.x + Math.sin(a * 0.5) * 8, y: r.legL.y };
+        pose.legR = { ...r.legR };
+        eyeBaseScaleY = 0.92; setBrow('sad');
+        lookAt(Math.cos(a * 1.6) * 5, Math.sin(a * 1.6) * 6, 0.88);
+        setMouth(audioMouth || 'o'); render();
+
+      } else if (audioMouth) {
+        // Mode Manual + audio sedang diputar: mulut & anggukan kepala ikut suara tanpa merusak pose tangan!
+        setMouth(audioMouth);
+        render();
+      }
+
+      requestAnimationFrame(tick);
+    }
+
+    function toSvgPoint(evt) {
+      const pt = svg.createSVGPoint();
+      pt.x = evt.clientX;
+      pt.y = evt.clientY;
+      const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+      return { x: isFlipped() ? 600 - p.x : p.x, y: p.y };
+    }
+
+    let dragging = null;
+    const handleMap = {
+      'h-head':  'head',
+      'h-arm-l': 'armL',
+      'h-arm-r': 'armR',
+      'h-leg-l': 'legL',
+      'h-leg-r': 'legR'
+    };
+
+    Object.keys(handleMap).forEach(id => {
+      document.getElementById(id).addEventListener('pointerdown', (e) => {
+        setAnim('none');
+        dragging = handleMap[id];
+        e.target.setPointerCapture(e.pointerId);
+      });
+    });
+
+    svg.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const p = toSvgPoint(e);
+      if (dragging === 'head') {
+        pose.lean = Math.max(-75, Math.min(75, p.x - (is34() ? 316 : 300)));
+        pose.squash = Math.max(-35, Math.min(48, p.y - 58));
+      } else {
+        pose[dragging].x = Math.max(20, Math.min(580, p.x));
+        pose[dragging].y = Math.max(0, Math.min(590, p.y));
+      }
+      render();
+    });
+
+    window.addEventListener('pointerup', () => dragging = null);
+
+    setInterval(() => {
+      if (eyeBaseScaleY >= 0.7 && currentAnim !== 'shock' && currentAnim !== 'dizzy') {
+        blink();
+      }
+    }, 3300);
+
+    updateBadge();
+    render();
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

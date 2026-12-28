@@ -1,0 +1,383 @@
+package com.example.ui.components
+
+import android.graphics.Typeface
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.core.content.res.ResourcesCompat
+import com.example.R
+import com.example.model.CameraPreset
+import com.example.rig.CharacterCanvasRenderer
+import com.example.rig.RigAnimator
+import com.example.ui.StudioUiState
+import com.example.ui.theme.ElectricCoral
+import com.example.ui.theme.SketchYellow
+import com.example.ui.theme.StudioBg
+import com.example.ui.theme.StudioOutline
+import com.example.ui.theme.TextPrimary
+import kotlin.math.atan2
+import kotlin.math.hypot
+
+@Composable
+fun StageViewport(
+    uiState: StudioUiState,
+    onSelectCharacter: (String) -> Unit,
+    onMoveCharacter: (String, Float, Float) -> Unit,
+    onDragHandle: (String, Float, Float) -> Unit,
+    onSelectSticker: (String?) -> Unit,
+    onMoveSticker: (String, Float, Float) -> Unit,
+    onTransformSticker: (String, Float, Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val handleHitRadiusPx = with(density) { 40.dp.toPx() }
+    val titleTypeface: Typeface? = remember {
+        runCatching { ResourcesCompat.getFont(context, R.font.space_grotesk) }.getOrNull()
+    }
+
+    // Keep latest state inside gesture lambdas WITHOUT restarting pointerInput every frame!
+    val latestUiState by rememberUpdatedState(uiState)
+    val latestOnSelect by rememberUpdatedState(onSelectCharacter)
+    val latestOnMove by rememberUpdatedState(onMoveCharacter)
+    val latestOnDragHandle by rememberUpdatedState(onDragHandle)
+    val latestOnSelectSticker by rememberUpdatedState(onSelectSticker)
+    val latestOnMoveSticker by rememberUpdatedState(onMoveSticker)
+    val latestOnTransformSticker by rememberUpdatedState(onTransformSticker)
+
+    val scene = uiState.effectiveSceneForStage
+    val aspect = uiState.project.aspectMode
+    val selectedChar = scene.characters.firstOrNull { it.id == uiState.selectedCharId } ?: scene.characters.first()
+
+    var activeHandle by remember { mutableStateOf<String?>(null) }
+    var draggingBodyCharId by remember { mutableStateOf<String?>(null) }
+    var draggingStickerId by remember { mutableStateOf<String?>(null) }
+    var transformingStickerId by remember { mutableStateOf<String?>(null) }
+
+    val stageCd = stringResource(R.string.cd_stage_canvas)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(StudioBg)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val ratio = aspect.widthRatio / aspect.heightRatio
+        val fitByWidth = (maxWidth / maxHeight) < ratio
+
+        val canvasModifier = (if (fitByWidth) {
+            Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = false)
+        } else {
+            Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = true)
+        })
+            .clip(RoundedCornerShape(14.dp))
+            .border(1.5.dp, StudioOutline, RoundedCornerShape(14.dp))
+            .testTag("stage_canvas")
+            .semantics { contentDescription = stageCd }
+            .pointerInput(Unit) {
+                detectTapGestures { tap ->
+                    val currentScene = latestUiState.effectiveSceneForStage
+                    val w = size.width.toFloat()
+                    val h = size.height.toFloat()
+                    val worldTap = CharacterCanvasRenderer.stageToWorldPoint(tap.x, tap.y, w, h, currentScene)
+                    val baseSize = CharacterCanvasRenderer.getStickerBaseSize(w, h)
+                    // Check stickers first (top-most first)
+                    val hitSticker = currentScene.stickers.asReversed().firstOrNull { stk ->
+                        val hitR = (baseSize * stk.scale * 0.68f).coerceAtLeast(28f)
+                        hypot(worldTap.x - stk.posX * w, worldTap.y - stk.posY * h) <= hitR
+                    }
+                    if (hitSticker != null) {
+                        latestOnSelectSticker(hitSticker.id)
+                        return@detectTapGestures
+                    }
+                    latestOnSelectSticker(null)
+                    val hit = currentScene.characters.minByOrNull { ch ->
+                        val cx = ch.posX * w
+                        val cy = (ch.posY - 0.25f) * h
+                        hypot(worldTap.x - cx, worldTap.y - cy)
+                    }
+                    if (hit != null) {
+                        latestOnSelect(hit.id)
+                    }
+                }
+            }
+            .pointerInput(handleHitRadiusPx) {
+                detectDragGestures(
+                    onDragStart = { start ->
+                        val st = latestUiState
+                        val currentScene = st.effectiveSceneForStage
+                        val currentSelected = currentScene.characters.firstOrNull { it.id == st.selectedCharId }
+                            ?: currentScene.characters.first()
+                        val w = size.width.toFloat()
+                        val h = size.height.toFloat()
+                        val worldStart = CharacterCanvasRenderer.stageToWorldPoint(start.x, start.y, w, h, currentScene)
+                        val baseSize = CharacterCanvasRenderer.getStickerBaseSize(w, h)
+
+                        activeHandle = null
+                        draggingBodyCharId = null
+                        draggingStickerId = null
+                        transformingStickerId = null
+
+                        // 1) Check selected sticker's corner scale+rotate handle first!
+                        val selSticker = st.selectedStickerId?.let { id ->
+                            currentScene.stickers.firstOrNull { it.id == id }
+                        }
+                        if (selSticker != null) {
+                            val hPos = CharacterCanvasRenderer.getStickerHandleInStage(w, h, selSticker, currentScene)
+                            if (hypot(start.x - hPos.x, start.y - hPos.y) <= handleHitRadiusPx) {
+                                transformingStickerId = selSticker.id
+                                return@detectDragGestures
+                            }
+                        }
+
+                        // 2) Check sticker body (top-most first)
+                        val hitSticker = currentScene.stickers.asReversed().firstOrNull { stk ->
+                            val hitR = (baseSize * stk.scale * 0.68f).coerceAtLeast(28f)
+                            hypot(worldStart.x - stk.posX * w, worldStart.y - stk.posY * h) <= hitR
+                        }
+                        if (hitSticker != null) {
+                            latestOnSelectSticker(hitSticker.id)
+                            draggingStickerId = hitSticker.id
+                            return@detectDragGestures
+                        }
+
+                        // 3) Check character IK handles
+                        if (st.showHandles && st.selectedStickerId == null) {
+                            val eval = RigAnimator.evaluate(
+                                currentSelected,
+                                st.animTimeSec * currentScene.animSpeed * currentSelected.animSpeed,
+                            )
+                            val handles = CharacterCanvasRenderer.getHandlePositionsInStage(
+                                w,
+                                h,
+                                currentSelected,
+                                eval,
+                                currentScene,
+                            )
+                            val hitHandle = handles.entries.minByOrNull { (_, pt) ->
+                                hypot(start.x - pt.x, start.y - pt.y)
+                            }
+                            if (hitHandle != null && hypot(start.x - hitHandle.value.x, start.y - hitHandle.value.y) <= handleHitRadiusPx) {
+                                activeHandle = hitHandle.key
+                                return@detectDragGestures
+                            }
+                        }
+
+                        // 4) Move character body
+                        latestOnSelectSticker(null)
+                        val hitChar = currentScene.characters.minByOrNull { ch ->
+                            hypot(worldStart.x - ch.posX * w, worldStart.y - (ch.posY - 0.22f) * h)
+                        }
+                        if (hitChar != null) {
+                            latestOnSelect(hitChar.id)
+                            draggingBodyCharId = hitChar.id
+                        }
+                    },
+                    onDragEnd = {
+                        activeHandle = null
+                        draggingBodyCharId = null
+                        draggingStickerId = null
+                        transformingStickerId = null
+                    },
+                    onDragCancel = {
+                        activeHandle = null
+                        draggingBodyCharId = null
+                        draggingStickerId = null
+                        transformingStickerId = null
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        val st = latestUiState
+                        val currentScene = st.effectiveSceneForStage
+                        val currentSelected = currentScene.characters.firstOrNull { it.id == st.selectedCharId }
+                            ?: currentScene.characters.first()
+                        val w = size.width.toFloat()
+                        val h = size.height.toFloat()
+
+                        val trId = transformingStickerId
+                        if (trId != null) {
+                            val stk = currentScene.stickers.firstOrNull { it.id == trId } ?: return@detectDragGestures
+                            val curWorld = CharacterCanvasRenderer.stageToWorldPoint(change.position.x, change.position.y, w, h, currentScene)
+                            val cx = stk.posX * w
+                            val cy = stk.posY * h
+                            val dist = hypot(curWorld.x - cx, curWorld.y - cy)
+                            val baseHalf = CharacterCanvasRenderer.getStickerBaseSize(w, h) * 0.62f * 1.4142f
+                            val newScale = (dist / baseHalf.coerceAtLeast(24f)).coerceIn(0.4f, 2.8f)
+                            val angleDeg = Math.toDegrees(atan2((curWorld.y - cy).toDouble(), (curWorld.x - cx).toDouble())).toFloat() - 45f
+                            latestOnTransformSticker(trId, newScale, angleDeg)
+                            return@detectDragGestures
+                        }
+
+                        val mvStkId = draggingStickerId
+                        if (mvStkId != null) {
+                            val stk = currentScene.stickers.firstOrNull { it.id == mvStkId } ?: return@detectDragGestures
+                            val prevWorld = CharacterCanvasRenderer.stageToWorldPoint(change.position.x - dragAmount.x, change.position.y - dragAmount.y, w, h, currentScene)
+                            val curWorld = CharacterCanvasRenderer.stageToWorldPoint(change.position.x, change.position.y, w, h, currentScene)
+                            latestOnMoveSticker(
+                                mvStkId,
+                                stk.posX + (curWorld.x - prevWorld.x) / w,
+                                stk.posY + (curWorld.y - prevWorld.y) / h,
+                            )
+                            return@detectDragGestures
+                        }
+
+                        val hId = activeHandle
+                        if (hId != null) {
+                            val local = CharacterCanvasRenderer.stagePointToRigLocal(
+                                change.position.x,
+                                change.position.y,
+                                w,
+                                h,
+                                currentSelected,
+                                currentScene,
+                            )
+                            latestOnDragHandle(hId, local.x, local.y)
+                        } else {
+                            val cId = draggingBodyCharId ?: currentSelected.id
+                            val ch = currentScene.characters.firstOrNull { it.id == cId } ?: return@detectDragGestures
+                            val prevWorld = CharacterCanvasRenderer.stageToWorldPoint(
+                                change.position.x - dragAmount.x,
+                                change.position.y - dragAmount.y,
+                                w,
+                                h,
+                                currentScene,
+                            )
+                            val curWorld = CharacterCanvasRenderer.stageToWorldPoint(
+                                change.position.x,
+                                change.position.y,
+                                w,
+                                h,
+                                currentScene,
+                            )
+                            latestOnMove(
+                                cId,
+                                ch.posX + (curWorld.x - prevWorld.x) / w,
+                                ch.posY + (curWorld.y - prevWorld.y) / h,
+                            )
+                        }
+                    },
+                )
+            }
+
+        Box(modifier = canvasModifier) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawIntoCanvas { canvas ->
+                    CharacterCanvasRenderer.renderScene(
+                        canvas = canvas.nativeCanvas,
+                        stageW = size.width,
+                        stageH = size.height,
+                        scene = scene,
+                        timeSec = uiState.animTimeSec,
+                        bgBitmap = uiState.bgBitmap,
+                        audioMouth = uiState.liveMouth,
+                        audioNodY = uiState.liveNodY,
+                        selectedCharId = selectedChar.id,
+                        showHandles = uiState.showHandles,
+                        boilSeed = uiState.boilSeed,
+                        isExport = false,
+                        titleTypeface = titleTypeface,
+                        selectedStickerId = uiState.selectedStickerId,
+                    )
+                }
+            }
+
+            // Compact floating HUD badge top-left
+            Surface(
+                color = Color(0xCC0E1016),
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(Color(selectedChar.bodyColorHex)),
+                    )
+                    Text(
+                        text = "${selectedChar.name} · ${selectedChar.anim.label}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            // Recording / Camera badge top-right
+            if (uiState.isRecording || !scene.isCameraDefault) {
+                Surface(
+                    color = if (uiState.isRecording) ElectricCoral else SketchYellow,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (uiState.isRecording) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White),
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                        }
+                        Text(
+                            text = if (uiState.isRecording) "REC" else "CAM %.1fx".format(scene.camZoom),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (uiState.isRecording) Color.White else Color(0xFF14151B),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
