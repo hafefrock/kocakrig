@@ -13,7 +13,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Person
@@ -49,7 +49,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -169,6 +168,7 @@ fun StudioDock(
                             when (tab) {
                                 StudioTab.ANIM -> AnimTabContent(uiState, viewModel)
                                 StudioTab.CHAR -> CharacterTabContent(uiState, viewModel)
+                                StudioTab.ACCESSORIES -> AccessoriesTabContent(uiState, viewModel)
                                 StudioTab.BG -> BgTabContent(uiState, viewModel, onPickGalleryBg)
                                 StudioTab.CAMERA -> CameraTabContent(uiState, viewModel)
                                 StudioTab.FX -> FxTabContent(uiState, viewModel)
@@ -213,6 +213,7 @@ private fun ToolStripRow(
             val icon: ImageVector = when (tab) {
                 StudioTab.ANIM -> Icons.Rounded.PlayCircle
                 StudioTab.CHAR -> Icons.Rounded.Person
+                StudioTab.ACCESSORIES -> Icons.Rounded.Checkroom
                 StudioTab.BG -> Icons.Rounded.Wallpaper
                 StudioTab.CAMERA -> Icons.Rounded.Videocam
                 StudioTab.FX -> Icons.Rounded.AutoAwesome
@@ -222,10 +223,7 @@ private fun ToolStripRow(
             Box(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 54.dp, minHeight = 52.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { onTapTab(tab) }
+                    .clickable { onTapTab(tab) }
                     .testTag("tab_${tab.name.lowercase()}"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -327,7 +325,7 @@ internal fun StudioChip(
 ) {
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 42.dp)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clickable(onClick = onClick)
             .let { if (tag != null) it.testTag(tag) else it },
         contentAlignment = Alignment.Center,

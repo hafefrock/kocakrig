@@ -154,7 +154,7 @@ object VideoExporter {
                             val primaryAnim = effectiveScene.characters.firstOrNull { it.lipSyncEnabled }?.anim
                                 ?: effectiveScene.characters.firstOrNull()?.anim ?: com.example.model.AnimPreset.IDLE
                             lipMouth = RigAnimator.solveLipSyncMouth(vol, zcr, primaryAnim)
-                            nodY = vol * 6f * kotlin.math.sin(timeSec * 9f)
+                            nodY = if (scene.headNodOnTalk) vol * 6f * kotlin.math.sin(timeSec * 9f) else 0f
                         }
 
                         val canvas: Canvas = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -226,8 +226,13 @@ object VideoExporter {
         }
         if (scene.background == BackgroundPreset.GALLERY && !scene.customBgUri.isNullOrBlank()) {
             return runCatching {
-                context.contentResolver.openInputStream(Uri.parse(scene.customBgUri))?.use {
-                    BitmapFactory.decodeStream(it)
+                val file = File(scene.customBgUri)
+                if (file.exists()) {
+                    BitmapFactory.decodeFile(file.absolutePath)
+                } else {
+                    context.contentResolver.openInputStream(Uri.parse(scene.customBgUri))?.use {
+                        BitmapFactory.decodeStream(it)
+                    }
                 }
             }.getOrNull()
         }

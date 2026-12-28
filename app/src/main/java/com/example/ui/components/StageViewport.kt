@@ -13,12 +13,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +56,8 @@ import com.example.rig.CharacterCanvasRenderer
 import com.example.rig.RigAnimator
 import com.example.ui.StudioUiState
 import com.example.ui.theme.ElectricCoral
+import com.example.ui.theme.OnSketchYellow
+import com.example.ui.theme.ScrimHeavy
 import com.example.ui.theme.SketchYellow
 import com.example.ui.theme.StudioBg
 import com.example.ui.theme.StudioOutline
@@ -64,6 +74,8 @@ fun StageViewport(
     onSelectSticker: (String?) -> Unit,
     onMoveSticker: (String, Float, Float) -> Unit,
     onTransformSticker: (String, Float, Float) -> Unit,
+    onAddCharacter: () -> Unit = {},
+    onOpenBackgrounds: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -84,7 +96,7 @@ fun StageViewport(
 
     val scene = uiState.effectiveSceneForStage
     val aspect = uiState.project.aspectMode
-    val selectedChar = scene.characters.firstOrNull { it.id == uiState.selectedCharId } ?: scene.characters.first()
+    val selectedChar = scene.characters.firstOrNull { it.id == uiState.selectedCharId } ?: scene.characters.firstOrNull()
 
     var activeHandle by remember { mutableStateOf<String?>(null) }
     var draggingBodyCharId by remember { mutableStateOf<String?>(null) }
@@ -103,7 +115,7 @@ fun StageViewport(
         val ratio = aspect.widthRatio / aspect.heightRatio
         val fitByWidth = (maxWidth / maxHeight) < ratio
 
-        val canvasModifier = (if (fitByWidth) {
+        val stageBoxModifier = (if (fitByWidth) {
             Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = false)
         } else {
             Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = true)
@@ -112,6 +124,9 @@ fun StageViewport(
             .border(1.5.dp, StudioOutline, RoundedCornerShape(14.dp))
             .testTag("stage_canvas")
             .semantics { contentDescription = stageCd }
+
+        val canvasGestureModifier = Modifier
+            .fillMaxSize()
             .pointerInput(Unit) {
                 detectTapGestures { tap ->
                     val currentScene = latestUiState.effectiveSceneForStage
@@ -145,7 +160,7 @@ fun StageViewport(
                         val st = latestUiState
                         val currentScene = st.effectiveSceneForStage
                         val currentSelected = currentScene.characters.firstOrNull { it.id == st.selectedCharId }
-                            ?: currentScene.characters.first()
+                            ?: currentScene.characters.firstOrNull()
                         val w = size.width.toFloat()
                         val h = size.height.toFloat()
                         val worldStart = CharacterCanvasRenderer.stageToWorldPoint(start.x, start.y, w, h, currentScene)
@@ -180,7 +195,7 @@ fun StageViewport(
                         }
 
                         // 3) Check character IK handles
-                        if (st.showHandles && st.selectedStickerId == null) {
+                        if (currentSelected != null && st.showHandles && st.selectedStickerId == null) {
                             val eval = RigAnimator.evaluate(
                                 currentSelected,
                                 st.animTimeSec * currentScene.animSpeed * currentSelected.animSpeed,
@@ -228,7 +243,7 @@ fun StageViewport(
                         val st = latestUiState
                         val currentScene = st.effectiveSceneForStage
                         val currentSelected = currentScene.characters.firstOrNull { it.id == st.selectedCharId }
-                            ?: currentScene.characters.first()
+                            ?: currentScene.characters.firstOrNull()
                         val w = size.width.toFloat()
                         val h = size.height.toFloat()
 
@@ -260,7 +275,7 @@ fun StageViewport(
                         }
 
                         val hId = activeHandle
-                        if (hId != null) {
+                        if (hId != null && currentSelected != null) {
                             val local = CharacterCanvasRenderer.stagePointToRigLocal(
                                 change.position.x,
                                 change.position.y,
@@ -271,7 +286,7 @@ fun StageViewport(
                             )
                             latestOnDragHandle(hId, local.x, local.y)
                         } else {
-                            val cId = draggingBodyCharId ?: currentSelected.id
+                            val cId = draggingBodyCharId ?: currentSelected?.id ?: return@detectDragGestures
                             val ch = currentScene.characters.firstOrNull { it.id == cId } ?: return@detectDragGestures
                             val prevWorld = CharacterCanvasRenderer.stageToWorldPoint(
                                 change.position.x - dragAmount.x,
@@ -297,8 +312,8 @@ fun StageViewport(
                 )
             }
 
-        Box(modifier = canvasModifier) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = stageBoxModifier) {
+            Canvas(modifier = canvasGestureModifier) {
                 drawIntoCanvas { canvas ->
                     CharacterCanvasRenderer.renderScene(
                         canvas = canvas.nativeCanvas,
@@ -309,7 +324,7 @@ fun StageViewport(
                         bgBitmap = uiState.bgBitmap,
                         audioMouth = uiState.liveMouth,
                         audioNodY = uiState.liveNodY,
-                        selectedCharId = selectedChar.id,
+                        selectedCharId = selectedChar?.id,
                         showHandles = uiState.showHandles,
                         boilSeed = uiState.boilSeed,
                         isExport = false,
@@ -319,32 +334,87 @@ fun StageViewport(
                 }
             }
 
-            // Compact floating HUD badge top-left
-            Surface(
-                color = Color(0xCC0E1016),
-                shape = RoundedCornerShape(999.dp),
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+            if (scene.characters.isEmpty() && scene.stickers.isEmpty()) {
+                Surface(
+                    color = ScrimHeavy,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 10.dp, vertical = 12.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(Color(selectedChar.bodyColorHex)),
-                    )
-                    Text(
-                        text = "${selectedChar.name} · ${selectedChar.anim.label}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Button(
+                            onClick = onAddCharacter,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SketchYellow,
+                                contentColor = OnSketchYellow,
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("stage_empty_add_character"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PersonAdd,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp),
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text("Tokoh", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenBackgrounds,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("stage_empty_pick_bg"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Wallpaper,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp),
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text("Latar", maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            // Compact floating HUD badge top-left
+            if (selectedChar != null) {
+                Surface(
+                    color = ScrimHeavy,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(Color(selectedChar.bodyColorHex)),
+                        )
+                        Text(
+                            text = "${selectedChar.name} · ${selectedChar.anim.label}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 
@@ -373,7 +443,7 @@ fun StageViewport(
                         Text(
                             text = if (uiState.isRecording) "REC" else "CAM %.1fx".format(scene.camZoom),
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (uiState.isRecording) Color.White else Color(0xFF14151B),
+                            color = if (uiState.isRecording) Color.White else OnSketchYellow,
                         )
                     }
                 }

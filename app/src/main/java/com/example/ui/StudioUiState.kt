@@ -1,0 +1,133 @@
+package com.example.ui
+
+import android.graphics.Bitmap
+import com.example.export.ExportResult
+import com.example.model.CharacterState
+import com.example.model.KeyframeEasing
+import com.example.model.MouthShape
+import com.example.model.ProjectData
+import com.example.model.SceneGroupSummary
+import com.example.model.SceneState
+import com.example.model.StudioTab
+import com.example.model.createStarterProject
+import com.example.rig.KeyframeEvaluator
+import kotlin.math.abs
+
+enum class AppScreen {
+    DASHBOARD,
+    STUDIO,
+}
+
+sealed interface ExportUiState {
+    data object Idle : ExportUiState
+    data class Running(val progress: Float) : ExportUiState
+    data class Success(val result: ExportResult) : ExportUiState
+    data class Error(val message: String) : ExportUiState
+}
+
+data class StudioUiState(
+    val currentScreen: AppScreen = AppScreen.DASHBOARD,
+    val projects: List<ProjectData> = emptyList(),
+    val project: ProjectData = createStarterProject(),
+    val activeSceneIndex: Int = 0,
+    val selectedCharId: String? = "char_budi",
+    val selectedStickerId: String? = null,
+    val activeTab: StudioTab = StudioTab.ANIM,
+    val isToolDrawerOpen: Boolean = false,
+    val showHandles: Boolean = true,
+    val autoKeyframe: Boolean = true,
+    val selectedEasing: KeyframeEasing = KeyframeEasing.EASE_IN_OUT,
+    val isPlaying: Boolean = false,
+    val playheadMs: Long = 0L,
+    val animTimeSec: Float = 0f,
+    val boilSeed: Int = 1,
+    val isRecording: Boolean = false,
+    val isPreviewingAudio: Boolean = false,
+    val liveMicLevel: Float = 0f,
+    val liveMouth: MouthShape? = null,
+    val liveNodY: Float = 0f,
+    val waveformBars: List<Float> = emptyList(),
+    val showProjectsSheet: Boolean = false,
+    val showGuideSheet: Boolean = false,
+    val exportState: ExportUiState = ExportUiState.Idle,
+    val statusToast: String? = null,
+    val bgBitmap: Bitmap? = null,
+    val savedBackgrounds: List<String> = emptyList(),
+) {
+    val activeScene: SceneState
+        get() = project.scenes.getOrNull(activeSceneIndex) ?: project.scenes.first()
+
+    val selectedCharacter: CharacterState?
+        get() = activeScene.characters.firstOrNull { it.id == selectedCharId }
+            ?: activeScene.characters.firstOrNull()
+
+    val effectiveSceneForStage: SceneState
+        get() = KeyframeEvaluator.evaluateSceneAtTime(activeScene, playheadMs)
+
+    val hasKeyframeAtPlayhead: Boolean
+        get() {
+            val charId = selectedCharacter?.id ?: return false
+            return activeScene.cues.any {
+                (it.characterId == null || it.characterId == charId) &&
+                    abs(it.timeMs - playheadMs) <= 160L
+            }
+        }
+
+    val totalProjectDurationMs: Long
+        get() = project.scenes.sumOf { it.durationMs.coerceAtLeast(500L) }
+
+    val globalPlayheadMs: Long
+        get() {
+            val safeIdx = activeSceneIndex.coerceIn(0, project.scenes.lastIndex)
+            val before = project.scenes.take(safeIdx).sumOf { it.durationMs.coerceAtLeast(500L) }
+            return before + playheadMs.coerceAtMost(activeScene.durationMs)
+        }
+
+    val sceneGroups: List<SceneGroupSummary>
+        get() {
+            val result = mutableListOf<SceneGroupSummary>()
+            project.scenes.forEachIndexed { idx, shot ->
+                val last = result.lastOrNull()
+                if (last != null && last.id == shot.sceneGroupId) {
+                    result[result.lastIndex] = last.copy(
+                        shotCount = last.shotCount + 1,
+                        totalDurationMs = last.totalDurationMs + shot.durationMs,
+                    )
+                } else {
+                    result.add(
+                        SceneGroupSummary(
+                            id = shot.sceneGroupId,
+                            name = shot.sceneGroupName,
+                            firstShotIndex = idx,
+                            shotCount = 1,
+                            totalDurationMs = shot.durationMs,
+                        ),
+                    )
+                }
+            }
+            return result
+        }
+
+    val activeSceneGroupId: String
+        get() = activeScene.sceneGroupId
+
+    val activeSceneGroupIndex: Int
+        get() = sceneGroups.indexOfFirst { it.id == activeSceneGroupId }.coerceAtLeast(0)
+
+    /** Pair of (globalShotIndex, SceneState) belonging to the active Scene group. */
+    val shotsInActiveGroup: List<Pair<Int, SceneState>>
+        get() = project.scenes.mapIndexedNotNull { idx, shot ->
+            if (shot.sceneGroupId == activeSceneGroupId) idx to shot else null
+        }
+
+    val localShotIndexInGroup: Int
+        get() = shotsInActiveGroup.indexOfFirst { it.first == activeSceneIndex }.coerceAtLeast(0)
+}
+
+fun formatTimeMs(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val min = totalSec / 60L
+    val sec = totalSec % 60L
+    val tenths = (ms % 1000L) / 100L
+    return "%02d:%02d.%d".format(min, sec, tenths)
+}

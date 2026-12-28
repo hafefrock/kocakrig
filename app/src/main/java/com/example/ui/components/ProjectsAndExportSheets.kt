@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -58,6 +60,7 @@ import com.example.ui.theme.StudioSurface
 import com.example.ui.theme.StudioSurfaceElevated
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.YellowTintCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,6 +74,7 @@ fun ProjectsBottomSheet(
     onDismiss: () -> Unit,
 ) {
     var newName by remember { mutableStateOf("") }
+    var pendingDeleteProject by remember { mutableStateOf<ProjectData?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -79,6 +83,7 @@ fun ProjectsBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -139,7 +144,7 @@ fun ProjectsBottomSheet(
                 val totalDur = proj.scenes.sumOf { it.durationMs }
                 val groupCount = proj.scenes.map { it.sceneGroupId }.distinct().size
                 Surface(
-                    color = if (isCurrent) Color(0xFF2A2E1A) else StudioSurfaceElevated,
+                    color = if (isCurrent) YellowTintCard else StudioSurfaceElevated,
                     shape = RoundedCornerShape(14.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, if (isCurrent) SketchYellow else StudioOutline),
                     modifier = Modifier.fillMaxWidth().clickable { onOpenProject(proj) },
@@ -167,7 +172,7 @@ fun ProjectsBottomSheet(
                             }
                         }
                         if (projects.size > 1) {
-                            IconButton(onClick = { onDeleteProject(proj.id) }) {
+                            IconButton(onClick = { pendingDeleteProject = proj }) {
                                 Icon(Icons.Rounded.Delete, contentDescription = "Hapus proyek", tint = ElectricCoral, modifier = Modifier.size(18.dp))
                             }
                         }
@@ -175,6 +180,39 @@ fun ProjectsBottomSheet(
                 }
             }
         }
+    }
+
+    pendingDeleteProject?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteProject = null },
+            containerColor = StudioSurface,
+            title = {
+                Text("Hapus \"${target.name}\"?", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+            },
+            text = {
+                Text(
+                    "Semua scene, shot, dan keyframe di proyek ini akan dihapus permanen.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteProject(target.id)
+                        pendingDeleteProject = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ElectricCoral, contentColor = Color.White),
+                ) {
+                    Text("Hapus")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteProject = null }) {
+                    Text("Batal", color = TextSecondary)
+                }
+            },
+        )
     }
 }
 

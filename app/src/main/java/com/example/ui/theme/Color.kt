@@ -27,6 +27,32 @@ val TextPrimary = Color(0xFFF4F6FA)
 val TextSecondary = Color(0xFF9EA7BE)
 val TextMuted = Color(0xFF6B738A)
 val OnSketchYellow = Color(0xFF14151B)
+val PlayIconDark = Color(0xFF12141A)
+
+// Semantic UI & overlay tokens
+val ScrimMedium = Color(0x660E1016)
+val ScrimDark = Color(0x990E1016)
+val ScrimOverlay = Color(0xAA0E1016)
+val ScrimHeavy = Color(0xCC0E1016)
+val YellowTintBg = Color(0xFF333114)
+val YellowTintCard = Color(0xFF2A2E1A)
+val LightTileBg = Color(0xFFE2E8F0)
+val GreenScreenPreview = Color(0xFF16A34A)
+val CaptionTrackBg = Color(0xFF2B2440)
+val CaptionTrackBorder = Color(0xFFA78BFA)
+val CaptionTrackIcon = Color(0xFFC4B5FD)
+val WaveformMuted = Color(0xFF475569)
+val WaveformEmpty = Color(0xFF2B3246)
+val MeterTrackBg = Color(0xFF2B2430)
+val TimelineBg = Color(0xFF0A0C11)
+val TimelineTrackBg = Color(0xFF141822)
+val TimelineRulerText = Color(0xFF7D87A0)
+val TimelineRulerTick = Color(0xFF3A4259)
+val AudioTrackBg = Color(0xFF11293B)
+val AudioTrackBorder = Color(0xFF38BDF8)
+val PlayheadWhite = Color(0xFFFFFFFF)
+val AddClipSurface = Color(0xFFF1F5F9)
+val AddClipIcon = Color(0xFF0E1016)
 
 // Character color swatches
 val SwatchPalette = listOf(
@@ -38,4 +64,15 @@ val SwatchPalette = listOf(
     Color(0xFFFB923C), // Oranye Jeruk
     Color(0xFFF8FAFC), // Putih Kapas
     Color(0xFFFDE68A), // Krem Hangat
+)
+
+val SwatchNames = listOf(
+    "Kuning",
+    "Biru Langit",
+    "Coral Pink",
+    "Hijau Mint",
+    "Ungu Pastel",
+    "Oranye Jeruk",
+    "Putih Kapas",
+    "Krem Hangat",
 )

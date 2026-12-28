@@ -125,8 +125,8 @@ fun QuickGuideBottomSheet(
                 step = "4",
                 icon = Icons.Rounded.AutoAwesome,
                 accent = MintPlay,
-                title = "7 Tab Fokus di Bawah",
-                desc = "Gunakan Animasi, Tokoh, Latar, Kamera, Efek, Stiker, dan Dialog — ketuk lagi atau tekan ↓ untuk menutup panel agar panggung kembali luas!",
+                title = "8 Tab Fokus di Bawah",
+                desc = "Gunakan Animasi, Tokoh, Aksesoris, Latar, Kamera, Efek, Stiker, dan Dialog — ketuk lagi atau tekan ↓ untuk menutup panel agar panggung kembali luas!",
             )
 
             Spacer(modifier = Modifier.height(4.dp))

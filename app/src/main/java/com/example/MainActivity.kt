@@ -10,6 +10,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,23 +37,30 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.MovieCreation
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -58,10 +71,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.model.StudioTab
+import com.example.ui.AppScreen
 import com.example.ui.StudioViewModel
+import com.example.ui.components.DashboardScreen
 import com.example.ui.components.ExportProgressDialog
 import com.example.ui.components.PlaybackTimelineBar
-import com.example.ui.components.ProjectsBottomSheet
 import com.example.ui.components.QuickGuideBottomSheet
 import com.example.ui.components.StageViewport
 import com.example.ui.components.StudioDock
@@ -74,6 +89,7 @@ import com.example.ui.theme.StudioSurface
 import com.example.ui.theme.StudioSurfaceElevated
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,6 +111,7 @@ fun KocakRigStudioApp(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    var showRenameDialog by remember { mutableStateOf(false) }
 
     val micDeniedMsg = stringResource(R.string.msg_mic_denied)
 
@@ -107,7 +124,12 @@ fun KocakRigStudioApp(
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
-        if (uri != null) viewModel.setCustomBackgroundUri(uri)
+        if (uri != null) {
+            viewModel.setCustomBackgroundUri(
+                uri = uri,
+                applyToActiveScene = uiState.currentScreen == AppScreen.STUDIO,
+            )
+        }
     }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
@@ -155,129 +177,184 @@ fun KocakRigStudioApp(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { innerPadding ->
-        Column(
+        AnimatedContent(
+            targetState = uiState.currentScreen,
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+            label = "app_screen_transition",
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .background(StudioBg),
-        ) {
-            // Top Studio Toolbar
-            TopStudioBar(
-                projectName = uiState.project.name,
-                aspectLabel = uiState.project.aspectMode.label,
-                onOpenProjects = { viewModel.setShowProjectsSheet(true) },
-                onOpenGuide = { viewModel.setShowGuideSheet(true) },
-                onCycleAspect = viewModel::cycleAspectMode,
-                onExport = viewModel::exportVideo,
-            )
-
-            // Adaptive Layout: side-by-side on tablets/landscape, CapCut full-screen stack on phones
-            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                val isWide = maxWidth >= 680.dp
-
-                BackHandler(enabled = !isWide && uiState.isToolDrawerOpen) {
-                    viewModel.closeToolDrawer()
+        ) { screen ->
+            when (screen) {
+                AppScreen.DASHBOARD -> {
+                    DashboardScreen(
+                        uiState = uiState,
+                        onOpenProject = viewModel::openProject,
+                        onCreateProject = viewModel::createNewProject,
+                        onDuplicateProject = viewModel::duplicateProject,
+                        onDeleteProject = viewModel::deleteProject,
+                        onPickGalleryBg = triggerPickGalleryBg,
+                        onDeleteSavedBg = viewModel::deleteSavedBackground,
+                        onOpenGuide = { viewModel.setShowGuideSheet(true) },
+                    )
                 }
 
-                if (isWide) {
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        Column(modifier = Modifier.weight(1.2f).fillMaxHeight()) {
-                            StageViewport(
-                                uiState = uiState,
-                                onSelectCharacter = viewModel::selectCharacter,
-                                onMoveCharacter = viewModel::moveCharacter,
-                                onDragHandle = viewModel::dragRigHandle,
-                                onSelectSticker = viewModel::selectSticker,
-                                onMoveSticker = viewModel::moveSticker,
-                                onTransformSticker = viewModel::transformSticker,
-                                modifier = Modifier.weight(1f),
-                            )
-                            PlaybackTimelineBar(
-                                uiState = uiState,
-                                onTogglePlay = viewModel::togglePlay,
-                                onStop = viewModel::stopPlayback,
-                                onSeek = viewModel::seekTo,
-                                onSelectSceneGroup = viewModel::selectSceneGroup,
-                                onAddSceneGroup = viewModel::addSceneGroup,
-                                onRenameSceneGroup = viewModel::renameActiveSceneGroup,
-                                onDeleteSceneGroup = viewModel::deleteActiveSceneGroup,
-                                onSelectShot = viewModel::selectScene,
-                                onAddShot = viewModel::addScene,
-                                onRenameShot = viewModel::renameActiveScene,
-                                onSetShotDuration = viewModel::setSceneDuration,
-                                onDuplicateShot = viewModel::duplicateActiveScene,
-                                onMoveShot = viewModel::moveActiveScene,
-                                onDeleteShot = viewModel::deleteScene,
-                                onJumpToTab = viewModel::setTab,
-                                onToggleKeyframe = viewModel::toggleKeyframeAtPlayhead,
-                                onToggleAutoKeyframe = viewModel::toggleAutoKeyframe,
-                            )
-                        }
-                        StudioDock(
-                            uiState = uiState,
-                            viewModel = viewModel,
-                            onPickGalleryBg = triggerPickGalleryBg,
-                            onUploadAudio = triggerUploadAudio,
-                            onToggleRecord = triggerRecord,
-                            alwaysExpanded = true,
-                            modifier = Modifier.weight(0.8f).fillMaxHeight(),
-                        )
-                    }
-                } else {
+                AppScreen.STUDIO -> {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        StageViewport(
-                            uiState = uiState,
-                            onSelectCharacter = viewModel::selectCharacter,
-                            onMoveCharacter = viewModel::moveCharacter,
-                            onDragHandle = viewModel::dragRigHandle,
-                            onSelectSticker = viewModel::selectSticker,
-                            onMoveSticker = viewModel::moveSticker,
-                            onTransformSticker = viewModel::transformSticker,
-                            modifier = Modifier.weight(1f),
+                        // Top Studio Toolbar with Back to Dashboard + tappable Rename title
+                        TopStudioBar(
+                            projectName = uiState.project.name,
+                            aspectLabel = uiState.project.aspectMode.label,
+                            onBackToDashboard = viewModel::openDashboard,
+                            onRenameProject = { showRenameDialog = true },
+                            onOpenGuide = { viewModel.setShowGuideSheet(true) },
+                            onCycleAspect = viewModel::cycleAspectMode,
+                            onExport = viewModel::exportVideo,
                         )
-                        PlaybackTimelineBar(
-                            uiState = uiState,
-                            onTogglePlay = viewModel::togglePlay,
-                            onStop = viewModel::stopPlayback,
-                            onSeek = viewModel::seekTo,
-                            onSelectSceneGroup = viewModel::selectSceneGroup,
-                            onAddSceneGroup = viewModel::addSceneGroup,
-                            onRenameSceneGroup = viewModel::renameActiveSceneGroup,
-                            onDeleteSceneGroup = viewModel::deleteActiveSceneGroup,
-                            onSelectShot = viewModel::selectScene,
-                            onAddShot = viewModel::addScene,
-                            onRenameShot = viewModel::renameActiveScene,
-                            onSetShotDuration = viewModel::setSceneDuration,
-                            onDuplicateShot = viewModel::duplicateActiveScene,
-                            onMoveShot = viewModel::moveActiveScene,
-                            onDeleteShot = viewModel::deleteScene,
-                            onJumpToTab = viewModel::setTab,
-                            onToggleKeyframe = viewModel::toggleKeyframeAtPlayhead,
-                            onToggleAutoKeyframe = viewModel::toggleAutoKeyframe,
-                        )
-                        StudioDock(
-                            uiState = uiState,
-                            viewModel = viewModel,
-                            onPickGalleryBg = triggerPickGalleryBg,
-                            onUploadAudio = triggerUploadAudio,
-                            onToggleRecord = triggerRecord,
-                            alwaysExpanded = false,
-                        )
+
+                        // Adaptive Layout: side-by-side on tablets/landscape, CapCut full-screen stack on phones
+                        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            val isWide = maxWidth >= 680.dp
+
+                            BackHandler(enabled = !isWide && uiState.isToolDrawerOpen) {
+                                viewModel.closeToolDrawer()
+                            }
+                            BackHandler(enabled = isWide || !uiState.isToolDrawerOpen) {
+                                viewModel.openDashboard()
+                            }
+
+                            if (isWide) {
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    Column(modifier = Modifier.weight(1.2f).fillMaxHeight()) {
+                                        StageViewport(
+                                            uiState = uiState,
+                                            onSelectCharacter = viewModel::selectCharacter,
+                                            onMoveCharacter = viewModel::moveCharacter,
+                                            onDragHandle = viewModel::dragRigHandle,
+                                            onSelectSticker = viewModel::selectSticker,
+                                            onMoveSticker = viewModel::moveSticker,
+                                            onTransformSticker = viewModel::transformSticker,
+                                            onAddCharacter = viewModel::addCharacter,
+                                            onOpenBackgrounds = { viewModel.setTab(StudioTab.BG) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        PlaybackTimelineBar(
+                                            uiState = uiState,
+                                            onTogglePlay = viewModel::togglePlay,
+                                            onStop = viewModel::stopPlayback,
+                                            onSeek = viewModel::seekTo,
+                                            onScrubInGroup = viewModel::seekToShotAndTime,
+                                            onSelectSceneGroup = viewModel::selectSceneGroup,
+                                            onAddSceneGroup = viewModel::addSceneGroup,
+                                            onRenameSceneGroup = viewModel::renameActiveSceneGroup,
+                                            onDeleteSceneGroup = viewModel::deleteActiveSceneGroup,
+                                            onSelectShot = viewModel::selectScene,
+                                            onAddShot = viewModel::addScene,
+                                            onRenameShot = viewModel::renameActiveScene,
+                                            onSetShotDuration = viewModel::setSceneDuration,
+                                            onDuplicateShot = viewModel::duplicateActiveScene,
+                                            onMoveShot = viewModel::moveActiveScene,
+                                            onDeleteShot = viewModel::deleteScene,
+                                            onJumpToTab = viewModel::setTab,
+                                            onToggleKeyframe = viewModel::toggleKeyframeAtPlayhead,
+                                            onToggleAutoKeyframe = viewModel::toggleAutoKeyframe,
+                                        )
+                                    }
+                                    StudioDock(
+                                        uiState = uiState,
+                                        viewModel = viewModel,
+                                        onPickGalleryBg = triggerPickGalleryBg,
+                                        onUploadAudio = triggerUploadAudio,
+                                        onToggleRecord = triggerRecord,
+                                        alwaysExpanded = true,
+                                        modifier = Modifier.weight(0.8f).fillMaxHeight(),
+                                    )
+                                }
+                            } else {
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    StageViewport(
+                                        uiState = uiState,
+                                        onSelectCharacter = viewModel::selectCharacter,
+                                        onMoveCharacter = viewModel::moveCharacter,
+                                        onDragHandle = viewModel::dragRigHandle,
+                                        onSelectSticker = viewModel::selectSticker,
+                                        onMoveSticker = viewModel::moveSticker,
+                                        onTransformSticker = viewModel::transformSticker,
+                                        onAddCharacter = viewModel::addCharacter,
+                                        onOpenBackgrounds = { viewModel.setTab(StudioTab.BG) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    PlaybackTimelineBar(
+                                        uiState = uiState,
+                                        onTogglePlay = viewModel::togglePlay,
+                                        onStop = viewModel::stopPlayback,
+                                        onSeek = viewModel::seekTo,
+                                        onScrubInGroup = viewModel::seekToShotAndTime,
+                                        onSelectSceneGroup = viewModel::selectSceneGroup,
+                                        onAddSceneGroup = viewModel::addSceneGroup,
+                                        onRenameSceneGroup = viewModel::renameActiveSceneGroup,
+                                        onDeleteSceneGroup = viewModel::deleteActiveSceneGroup,
+                                        onSelectShot = viewModel::selectScene,
+                                        onAddShot = viewModel::addScene,
+                                        onRenameShot = viewModel::renameActiveScene,
+                                        onSetShotDuration = viewModel::setSceneDuration,
+                                        onDuplicateShot = viewModel::duplicateActiveScene,
+                                        onMoveShot = viewModel::moveActiveScene,
+                                        onDeleteShot = viewModel::deleteScene,
+                                        onJumpToTab = viewModel::setTab,
+                                        onToggleKeyframe = viewModel::toggleKeyframeAtPlayhead,
+                                        onToggleAutoKeyframe = viewModel::toggleAutoKeyframe,
+                                    )
+                                    StudioDock(
+                                        uiState = uiState,
+                                        viewModel = viewModel,
+                                        onPickGalleryBg = triggerPickGalleryBg,
+                                        onUploadAudio = triggerUploadAudio,
+                                        onToggleRecord = triggerRecord,
+                                        alwaysExpanded = false,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
-    if (uiState.showProjectsSheet) {
-        ProjectsBottomSheet(
-            projects = uiState.projects,
-            currentProjectId = uiState.project.id,
-            onOpenProject = viewModel::openProject,
-            onCreateProject = viewModel::createNewProject,
-            onLoadSampleFilm = viewModel::loadSampleFilmProject,
-            onDeleteProject = viewModel::deleteProject,
-            onDismiss = { viewModel.setShowProjectsSheet(false) },
+    if (showRenameDialog) {
+        var draft by remember(uiState.project.name) { mutableStateOf(uiState.project.name) }
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            containerColor = StudioSurfaceElevated,
+            title = { Text("Ubah Nama Proyek", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("rename_project_input"),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.renameCurrentProject(draft)
+                        showRenameDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = SketchYellow, contentColor = OnSketchYellow),
+                    modifier = Modifier.testTag("rename_project_confirm"),
+                ) {
+                    Text("Simpan")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) {
+                    Text("Batal", color = TextSecondary)
+                }
+            },
         )
     }
 
@@ -288,7 +365,12 @@ fun KocakRigStudioApp(
 
     if (uiState.showGuideSheet) {
         QuickGuideBottomSheet(
-            onTryDemoMotion = viewModel::createDemoMotionKeyframes,
+            onTryDemoMotion = {
+                if (uiState.currentScreen == AppScreen.DASHBOARD && uiState.projects.isNotEmpty()) {
+                    viewModel.openProject(uiState.projects.first())
+                }
+                viewModel.createDemoMotionKeyframes()
+            },
             onDismiss = { viewModel.setShowGuideSheet(false) },
         )
     }
@@ -298,7 +380,8 @@ fun KocakRigStudioApp(
 private fun TopStudioBar(
     projectName: String,
     aspectLabel: String,
-    onOpenProjects: () -> Unit,
+    onBackToDashboard: () -> Unit,
+    onRenameProject: () -> Unit,
     onOpenGuide: () -> Unit,
     onCycleAspect: () -> Unit,
     onExport: () -> Unit,
@@ -313,23 +396,36 @@ private fun TopStudioBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            // Project Selector Pill (48dp touch height, sleek 36dp visual surface)
+            // Back to Dashboard button (full 48dp touch target)
+            IconButton(
+                onClick = onBackToDashboard,
+                modifier = Modifier.testTag("back_to_dashboard_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.cd_back_dashboard),
+                    tint = SketchYellow,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+
+            // Tappable Project Name pill (opens Rename dialog)
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
-                    .clickable(onClick = onOpenProjects)
+                    .clickable(onClick = onRenameProject)
                     .testTag("projects_button"),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Surface(
                     color = StudioSurfaceElevated,
                     shape = RoundedCornerShape(10.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, StudioOutline),
+                    border = BorderStroke(1.dp, StudioOutline),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(36.dp),
@@ -338,13 +434,6 @@ private fun TopStudioBar(
                         modifier = Modifier.padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FolderOpen,
-                            contentDescription = stringResource(R.string.cd_projects_button),
-                            tint = SketchYellow,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = projectName,
                             style = MaterialTheme.typography.titleMedium,
@@ -352,6 +441,13 @@ private fun TopStudioBar(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = stringResource(R.string.cd_rename_project),
+                            tint = TextSecondary,
+                            modifier = Modifier.size(14.dp),
                         )
                     }
                 }
@@ -381,7 +477,7 @@ private fun TopStudioBar(
                 Surface(
                     color = StudioSurfaceElevated,
                     shape = RoundedCornerShape(10.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, StudioOutline),
+                    border = BorderStroke(1.dp, StudioOutline),
                     modifier = Modifier.height(36.dp),
                 ) {
                     Box(
@@ -402,6 +498,7 @@ private fun TopStudioBar(
             Box(
                 modifier = Modifier
                     .height(48.dp)
+                    .padding(end = 4.dp)
                     .clickable(onClick = onExport)
                     .testTag("export_button"),
                 contentAlignment = Alignment.Center,

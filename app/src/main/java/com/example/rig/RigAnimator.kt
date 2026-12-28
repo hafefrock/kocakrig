@@ -1,6 +1,7 @@
 package com.example.rig
 
 import com.example.model.AnimPreset
+import com.example.model.BodyStyle
 import com.example.model.BrowMode
 import com.example.model.CharacterState
 import com.example.model.MouthShape
@@ -19,29 +20,55 @@ object RigAnimator {
         MouthShape.A, MouthShape.E, MouthShape.A, MouthShape.O, MouthShape.IDLE,
     )
 
-    fun restPose(view: RigView): RigPose = if (view.is34) {
-        RigPose(
-            lean = 0f,
-            squash = 0f,
-            bodyX = 0f,
-            bodyY = 0f,
-            armL = Vec2(168f, 294f),
-            armR = Vec2(484f, 256f),
-            legL = Vec2(274f, 550f),
-            legR = Vec2(340f, 532f),
-        )
-    } else {
-        RigPose(
-            lean = 0f,
-            squash = 0f,
-            bodyX = 0f,
-            bodyY = 0f,
-            armL = Vec2(44f, 256f),
-            armR = Vec2(556f, 256f),
-            legL = Vec2(246f, 548f),
-            legR = Vec2(354f, 548f),
-        )
-    }
+    fun restPose(view: RigView, bodyStyle: BodyStyle = BodyStyle.CLASSIC): RigPose =
+        when (bodyStyle) {
+            BodyStyle.ALIEN -> if (view.is34) {
+                RigPose(
+                    lean = 0f,
+                    squash = 0f,
+                    bodyX = 0f,
+                    bodyY = 0f,
+                    armL = Vec2(126f, 446f),
+                    armR = Vec2(496f, 424f),
+                    legL = Vec2(266f, 548f),
+                    legR = Vec2(354f, 526f),
+                )
+            } else {
+                RigPose(
+                    lean = 0f,
+                    squash = 0f,
+                    bodyX = 0f,
+                    bodyY = 0f,
+                    armL = Vec2(78f, 452f),
+                    armR = Vec2(522f, 434f),
+                    legL = Vec2(254f, 550f),
+                    legR = Vec2(348f, 530f),
+                )
+            }
+            BodyStyle.CLASSIC -> if (view.is34) {
+                RigPose(
+                    lean = 0f,
+                    squash = 0f,
+                    bodyX = 0f,
+                    bodyY = 0f,
+                    armL = Vec2(168f, 294f),
+                    armR = Vec2(484f, 256f),
+                    legL = Vec2(274f, 550f),
+                    legR = Vec2(340f, 532f),
+                )
+            } else {
+                RigPose(
+                    lean = 0f,
+                    squash = 0f,
+                    bodyX = 0f,
+                    bodyY = 0f,
+                    armL = Vec2(44f, 256f),
+                    armR = Vec2(556f, 256f),
+                    legL = Vec2(246f, 548f),
+                    legR = Vec2(354f, 548f),
+                )
+            }
+        }
 
     data class EvaluatedFrame(
         val pose: RigPose,
@@ -63,7 +90,7 @@ object RigAnimator {
     ): EvaluatedFrame {
         val t = timeSec
         val m34 = character.view.is34
-        val r = restPose(character.view)
+        val r = restPose(character.view, character.bodyStyle)
         val lipMouth = if (character.lipSyncEnabled) audioMouth else null
 
         var pose = character.pose

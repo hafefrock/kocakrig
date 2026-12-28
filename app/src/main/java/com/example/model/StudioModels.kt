@@ -12,6 +12,11 @@ enum class RigView(val label: String) {
     val isFlipped: Boolean get() = this == THREE_QUARTER_LEFT
 }
 
+enum class BodyStyle(val label: String) {
+    CLASSIC("Klasik"),
+    ALIEN("Alien"),
+}
+
 enum class AnimPreset(val label: String, val badge: String) {
     NONE("Manual", "MAN"),
     IDLE("Napas", "ZZZ"),
@@ -47,13 +52,13 @@ enum class MouthShape(val label: String) {
     SCREAM("Teriak"),
 }
 
-enum class AccessoryType(val label: String) {
-    NONE("Polos"),
-    CAP("Topi"),
-    GLASSES("Kacamata"),
-    PECI("Peci"),
-    HAIR("Jambul"),
-    MUSTACHE("Kumis"),
+enum class AccessoryType(val label: String, val isHeadSlot: Boolean = true) {
+    NONE("Polos", isHeadSlot = true),
+    CAP("Topi", isHeadSlot = true),
+    GLASSES("Kacamata", isHeadSlot = false),
+    PECI("Peci", isHeadSlot = true),
+    HAIR("Jambul", isHeadSlot = true),
+    MUSTACHE("Kumis", isHeadSlot = false),
 }
 
 enum class HandPropType(val label: String) {
@@ -136,6 +141,7 @@ enum class AspectMode(val label: String, val widthRatio: Float, val heightRatio:
 enum class StudioTab(val label: String) {
     ANIM("Animasi"),
     CHAR("Tokoh"),
+    ACCESSORIES("Aksesoris"),
     BG("Latar"),
     CAMERA("Kamera"),
     FX("Efek"),
@@ -165,6 +171,7 @@ data class CharacterState(
     val bodyColorHex: Long = 0xFFFFFE22,
     val lineColorHex: Long = 0xFF1A1A1A,
     val view: RigView = RigView.THREE_QUARTER_RIGHT,
+    val bodyStyle: BodyStyle = BodyStyle.CLASSIC,
     val anim: AnimPreset = AnimPreset.IDLE,
     val brow: BrowMode = BrowMode.NORMAL,
     val mouth: MouthShape = MouthShape.IDLE,
@@ -173,7 +180,9 @@ data class CharacterState(
     val pupilScale: Float = 1f,
     val eyeScaleY: Float = 1f,
     val accessory: AccessoryType = AccessoryType.NONE,
+    val extraAccessories: List<AccessoryType> = emptyList(),
     val handProp: HandPropType = HandPropType.NONE,
+    val propOnLeftHand: Boolean = false,
     val posX: Float = 0.5f,       // normalized 0..1 of stage width
     val posY: Float = 0.62f,      // normalized 0..1 of stage height (feet anchor)
     val scale: Float = 1.0f,
@@ -187,7 +196,17 @@ data class CharacterState(
     val animSpeed: Float = 1.0f,
     val headVfx: List<ComicVfx> = emptyList(),
     val pose: RigPose = RigPose(),
-)
+) {
+    val activeAccessories: List<AccessoryType>
+        get() = buildList {
+            if (accessory != AccessoryType.NONE) add(accessory)
+            extraAccessories.forEach { if (it != AccessoryType.NONE && !contains(it)) add(it) }
+        }
+
+    fun hasAccessory(acc: AccessoryType): Boolean =
+        if (acc == AccessoryType.NONE) activeAccessories.isEmpty()
+        else accessory == acc || extraAccessories.contains(acc)
+}
 
 enum class KeyframeEasing(val label: String) {
     EASE_IN_OUT("Halus"),

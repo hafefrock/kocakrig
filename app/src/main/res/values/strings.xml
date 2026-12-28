@@ -4,17 +4,7 @@
     <string name="action_play">Putar</string>
     <string name="action_pause">Jeda</string>
     <string name="action_stop">Berhenti</string>
-    <string name="action_record">Rekam</string>
-    <string name="action_upload_audio">Upload Audio</string>
     <string name="action_projects">Proyek</string>
-    <string name="action_new_scene">Scene Baru</string>
-    <string name="action_add_cue">Cue</string>
-    <string name="action_reset_pose">Reset Pose</string>
-    <string name="tab_animasi">Animasi</string>
-    <string name="tab_wajah">Wajah</string>
-    <string name="tab_karakter">Karakter</string>
-    <string name="tab_kamera">FX</string>
-    <string name="tab_scene">Scene</string>
     <string name="msg_mic_denied">Izin mikrofon diperlukan untuk merekam dubbing dan live lip-sync.</string>
     <string name="msg_export_success">Video berhasil disimpan!</string>
     <string name="msg_export_failed">Gagal export video. Coba lagi.</string>
@@ -25,7 +15,11 @@
     <string name="cd_export_button">Export video MP4</string>
     <string name="cd_projects_button">Buka daftar proyek</string>
     <string name="cd_close_dialog">Tutup dialog</string>
-    <string name="cd_delete_scene">Hapus scene</string>
-    <string name="cd_duplicate_scene">Duplikat scene</string>
     <string name="cd_bg_thumbnail">Pratinjau latar belakang</string>
+    <string name="cd_add_bg">Tambah foto latar belakang</string>
+    <string name="cd_delete_bg">Hapus latar belakang tersimpan</string>
+    <string name="cd_back_dashboard">Kembali ke Dashboard</string>
+    <string name="cd_duplicate_project">Duplikat proyek</string>
+    <string name="cd_rename_project">Ubah nama proyek</string>
+    <string name="cd_new_project">Buat proyek baru</string>
 </resources>

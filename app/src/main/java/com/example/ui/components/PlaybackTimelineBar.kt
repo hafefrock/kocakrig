@@ -5,14 +5,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,27 +24,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Diamond
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -54,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,12 +54,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -78,26 +71,53 @@ import com.example.model.StudioTab
 import com.example.rig.CharacterCanvasRenderer
 import com.example.ui.StudioUiState
 import com.example.ui.formatTimeMs
+import com.example.ui.theme.AddClipIcon
+import com.example.ui.theme.AddClipSurface
+import com.example.ui.theme.AudioTrackBg
+import com.example.ui.theme.AudioTrackBorder
+import com.example.ui.theme.CaptionTrackBg
+import com.example.ui.theme.CaptionTrackBorder
+import com.example.ui.theme.CaptionTrackIcon
 import com.example.ui.theme.ElectricCoral
 import com.example.ui.theme.HandleSky
-import com.example.ui.theme.MintPlay
+import com.example.ui.theme.LightTileBg
 import com.example.ui.theme.OnSketchYellow
+import com.example.ui.theme.PlayIconDark
+import com.example.ui.theme.PlayheadWhite
+import com.example.ui.theme.ScrimDark
+import com.example.ui.theme.ScrimMedium
 import com.example.ui.theme.SketchYellow
+import com.example.ui.theme.StagePink
+import com.example.ui.theme.StudioBg
 import com.example.ui.theme.StudioOutline
+import com.example.ui.theme.StudioOutlineSubtle
 import com.example.ui.theme.StudioSurface
 import com.example.ui.theme.StudioSurfaceElevated
 import com.example.ui.theme.StudioSurfaceHighest
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TimelineBg
+import com.example.ui.theme.TimelineRulerText
+import com.example.ui.theme.TimelineRulerTick
+import com.example.ui.theme.TimelineTrackBg
+import com.example.ui.theme.YellowTintBg
+import java.io.File
 import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private const val DP_PER_SECOND = 104f
+private val TRACK_RAIL_WIDTH = 38.dp
+private val RULER_HEIGHT = 22.dp
+private val SHOT_TRACK_HEIGHT = 44.dp
+private val OVERLAY_TRACK_HEIGHT = 24.dp
+private val AUDIO_TRACK_HEIGHT = 24.dp
 
 /**
- * Professional Film / CapCut-style Two-Level Scene -> Shots Timeline:
- * - Row 1: Compact transport + total film time + active Scene/Shot badge + Keyframe ◆
- * - Row 2: Track SCENE (Scene 1, Scene 2, ... + `+ Scene` button to create a new Scene)
- * - Row 3: Track SHOT (ONLY Shots inside the selected Scene + `+ Shot` button)
- * - Row 4: Track Dialog (T) & Track Audio/Scrubber (♫) synced to the active Shot
+ * CapCut / VN / Alight Motion-style multi-track video timeline:
+ * - Single sleek Transport Strip (Timecode, Scene dropdown, center Play/Stop, Keyframe ◆ & Auto)
+ * - Fixed left Track Icon Rail (Shot / Text+KF / Audio)
+ * - Horizontally scrollable proportional clip tracks aligned under a fixed center white playhead
  */
 @Composable
 fun PlaybackTimelineBar(
@@ -105,6 +125,7 @@ fun PlaybackTimelineBar(
     onTogglePlay: () -> Unit,
     onStop: () -> Unit,
     onSeek: (Long) -> Unit,
+    onScrubInGroup: (Int, Long) -> Unit = { _, ms -> onSeek(ms) },
     onSelectSceneGroup: (String) -> Unit,
     onAddSceneGroup: () -> Unit,
     onRenameSceneGroup: (String) -> Unit,
@@ -121,28 +142,67 @@ fun PlaybackTimelineBar(
     onToggleAutoKeyframe: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scene = uiState.activeScene
-    val dur = scene.durationMs.coerceAtLeast(500L)
-    val progress = (uiState.playheadMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
-    val hasKfHere = uiState.hasKeyframeAtPlayhead
-    val latestDur by rememberUpdatedState(dur)
-    val latestOnSeek by rememberUpdatedState(onSeek)
-    val sceneScrollState = rememberScrollState()
-    val shotScrollState = rememberScrollState()
     val activeShots = uiState.shotsInActiveGroup
+    val hasKfHere = uiState.hasKeyframeAtPlayhead
     var showEditSceneSheet by remember { mutableStateOf(false) }
     var showEditShotSheet by remember { mutableStateOf(false) }
 
-    // Keep the active Scene pill visible when playback crosses Scene boundaries
-    LaunchedEffect(uiState.activeSceneGroupIndex) {
-        val approxOffset = (uiState.activeSceneGroupIndex * 180).coerceAtLeast(0)
-        sceneScrollState.animateScrollTo(approxOffset.coerceAtMost(sceneScrollState.maxValue))
+    val totalGroupMs = remember(activeShots) {
+        activeShots.sumOf { it.second.durationMs.coerceAtLeast(500L) }.coerceAtLeast(500L)
+    }
+    val offsetBeforeActiveShotMs = remember(activeShots, uiState.activeSceneIndex) {
+        var sum = 0L
+        for ((gIdx, shot) in activeShots) {
+            if (gIdx == uiState.activeSceneIndex) break
+            sum += shot.durationMs.coerceAtLeast(500L)
+        }
+        sum
+    }
+    val currentGroupTimeMs = (offsetBeforeActiveShotMs + uiState.playheadMs).coerceIn(0L, totalGroupMs)
+
+    val density = LocalDensity.current
+    val pxPerSec = with(density) { DP_PER_SECOND.dp.toPx() }
+    val scrollState = rememberScrollState()
+
+    val latestShots by rememberUpdatedState(activeShots)
+    val latestTotalGroupMs by rememberUpdatedState(totalGroupMs)
+    val latestOnScrub by rememberUpdatedState(onScrubInGroup)
+    val latestPxPerSec by rememberUpdatedState(pxPerSec)
+
+    // User horizontal drag -> scrub smoothly across shots inside the active Scene
+    LaunchedEffect(scrollState) {
+        snapshotFlow { scrollState.value to scrollState.isScrollInProgress }
+            .collect { (scrollPx, dragging) ->
+                if (!dragging) return@collect
+                val shots = latestShots
+                if (shots.isEmpty()) return@collect
+                val targetMs = ((scrollPx / latestPxPerSec) * 1000f)
+                    .toLong()
+                    .coerceIn(0L, latestTotalGroupMs)
+                var cursor = 0L
+                var chosenGlobalIdx = shots.last().first
+                var localMs = shots.last().second.durationMs.coerceAtLeast(500L)
+                for ((gIdx, shot) in shots) {
+                    val d = shot.durationMs.coerceAtLeast(500L)
+                    if (targetMs <= cursor + d) {
+                        chosenGlobalIdx = gIdx
+                        localMs = (targetMs - cursor).coerceIn(0L, d)
+                        break
+                    }
+                    cursor += d
+                }
+                latestOnScrub(chosenGlobalIdx, localMs)
+            }
     }
 
-    // Keep the active Shot visible inside its Scene while switching Scenes or playing
-    LaunchedEffect(uiState.activeSceneGroupId, uiState.localShotIndexInGroup) {
-        val approxOffset = (uiState.localShotIndexInGroup * 220).coerceAtLeast(0)
-        shotScrollState.animateScrollTo(approxOffset.coerceAtMost(shotScrollState.maxValue))
+    // Playback / external seek / shot switch -> keep active timestamp centered under playhead
+    LaunchedEffect(currentGroupTimeMs, uiState.activeSceneGroupId) {
+        if (scrollState.isScrollInProgress) return@LaunchedEffect
+        val targetPx = ((currentGroupTimeMs / 1000f) * pxPerSec).roundToInt()
+            .coerceIn(0, scrollState.maxValue)
+        if (abs(scrollState.value - targetPx) > 2) {
+            scrollState.scrollTo(targetPx)
+        }
     }
 
     Surface(
@@ -151,45 +211,77 @@ fun PlaybackTimelineBar(
             .fillMaxWidth()
             .border(width = 1.dp, color = StudioOutline.copy(alpha = 0.45f)),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            // Row 1: Transport + Film Timecode + Active Shot Badge + Keyframe toggle
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // 1. Sleek Transport Strip (CapCut-style single bar)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(StudioSurface)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
+                // Left: Timecode + Scene dropdown pill
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Column(modifier = Modifier.padding(start = 2.dp)) {
+                        Text(
+                            text = formatTimeMs(currentGroupTimeMs),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = formatTimeMs(totalGroupMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                            maxLines = 1,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(StudioSurfaceElevated)
+                            .border(1.dp, StudioOutline, RoundedCornerShape(7.dp))
+                            .clickable { showEditSceneSheet = true }
+                            .padding(horizontal = 7.dp)
+                            .testTag("timeline_add_scene_button"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(1.dp),
+                        ) {
+                            Text(
+                                text = "S${uiState.activeSceneGroupIndex + 1}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = SketchYellow,
+                                maxLines = 1,
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Pilih atau kelola scene",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Center: Play/Pause + Stop/Rewind
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .size(width = 36.dp, height = 30.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (uiState.isPlaying) SketchYellow else MintPlay)
-                            .clickable(onClick = onTogglePlay)
-                            .testTag("play_button"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = stringResource(R.string.cd_play_button),
-                            tint = Color(0xFF12141A),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(7.dp))
+                            .size(30.dp)
+                            .clip(CircleShape)
                             .clickable(onClick = onStop)
                             .testTag("stop_button"),
                         contentAlignment = Alignment.Center,
@@ -198,53 +290,40 @@ fun PlaybackTimelineBar(
                             imageVector = Icons.Rounded.Stop,
                             contentDescription = stringResource(R.string.cd_stop_button),
                             tint = TextSecondary,
-                            modifier = Modifier.size(17.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
-
-                    Text(
-                        text = formatTimeMs(uiState.globalPlayheadMs),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextPrimary,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = "/ ${formatTimeMs(uiState.totalProjectDurationMs)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
-                        maxLines = 1,
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (uiState.isRecording) {
-                        Surface(color = ElectricCoral, shape = RoundedCornerShape(6.dp)) {
-                            Text(
-                                text = "REC",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = "S${uiState.activeSceneGroupIndex + 1} · ${uiState.localShotIndexInGroup + 1}/${activeShots.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = HandleSky,
-                            maxLines = 1,
-                        )
-                    }
-
                     Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(7.dp))
+                            .size(width = 44.dp, height = 34.dp)
+                            .clip(CircleShape)
+                            .background(if (uiState.isPlaying) SketchYellow else PlayheadWhite)
+                            .clickable(onClick = onTogglePlay)
+                            .testTag("play_button"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(R.string.cd_play_button),
+                            tint = PlayIconDark,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+
+                // Right: Keyframe ◆ + Auto/Man toggle
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
                             .background(if (hasKfHere) SketchYellow else StudioSurfaceHighest)
-                            .border(1.dp, if (hasKfHere) SketchYellow else ElectricCoral.copy(alpha = 0.8f), RoundedCornerShape(7.dp))
+                            .border(1.dp, if (hasKfHere) SketchYellow else ElectricCoral.copy(alpha = 0.75f), RoundedCornerShape(8.dp))
                             .clickable(onClick = onToggleKeyframe)
                             .testTag("keyframe_toggle_button"),
                         contentAlignment = Alignment.Center,
@@ -253,17 +332,16 @@ fun PlaybackTimelineBar(
                             imageVector = Icons.Rounded.Diamond,
                             contentDescription = if (hasKfHere) "Hapus keyframe" else "Tambah keyframe",
                             tint = if (hasKfHere) OnSketchYellow else ElectricCoral,
-                            modifier = Modifier.size(13.dp),
+                            modifier = Modifier.size(14.dp),
                         )
                     }
-
                     Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .height(26.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(if (uiState.autoKeyframe) Color(0xFF333114) else StudioSurfaceHighest)
-                            .border(1.dp, if (uiState.autoKeyframe) SketchYellow else StudioOutline, RoundedCornerShape(7.dp))
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (uiState.autoKeyframe) YellowTintBg else StudioSurfaceHighest)
+                            .border(1.dp, if (uiState.autoKeyframe) SketchYellow else StudioOutline, RoundedCornerShape(8.dp))
                             .clickable(onClick = onToggleAutoKeyframe)
                             .padding(horizontal = 6.dp)
                             .testTag("auto_kf_toggle"),
@@ -279,404 +357,404 @@ fun PlaybackTimelineBar(
                 }
             }
 
-            // Row 2: Track SCENE (Tap Scene 1 / Scene 2 to switch all Shots below; `+ Scene` makes a new Scene!)
+            // 2. Multi-Track Timeline Surface with Fixed Left Icon Rail & Fixed Center Playhead
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(sceneScrollState),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .background(TimelineBg)
+                    .border(width = 1.dp, color = StudioOutlineSubtle)
+                    .padding(bottom = 4.dp),
             ) {
-                uiState.sceneGroups.forEachIndexed { gIdx, group ->
-                    val isGroupSelected = group.id == uiState.activeSceneGroupId
-                    Surface(
-                        color = if (isGroupSelected) SketchYellow else StudioSurfaceElevated,
-                        shape = RoundedCornerShape(7.dp),
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (isGroupSelected) SketchYellow else StudioOutline,
-                        ),
-                        modifier = Modifier
-                            .height(26.dp)
-                            .clickable {
-                                if (isGroupSelected) showEditSceneSheet = true
-                                else onSelectSceneGroup(group.id)
-                            }
-                            .testTag("scene_group_$gIdx"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Text(
-                                text = "S${gIdx + 1} · ${group.name}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isGroupSelected) OnSketchYellow else TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "(${group.shotCount})",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (isGroupSelected) OnSketchYellow.copy(alpha = 0.78f) else TextMuted,
-                                maxLines = 1,
-                            )
-                            if (isGroupSelected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Edit,
-                                    contentDescription = "Edit scene",
-                                    tint = OnSketchYellow,
-                                    modifier = Modifier.size(11.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Surface(
-                    color = StudioSurfaceElevated,
-                    shape = RoundedCornerShape(7.dp),
-                    border = BorderStroke(1.dp, HandleSky.copy(alpha = 0.85f)),
+                // Fixed Left Track Icon Rail
+                Column(
                     modifier = Modifier
-                        .height(26.dp)
-                        .clickable(onClick = onAddSceneGroup)
-                        .testTag("timeline_add_scene_button"),
+                        .width(TRACK_RAIL_WIDTH)
+                        .background(StudioSurface),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = "Tambah scene baru",
-                            tint = HandleSky,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = "Scene",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = HandleSky,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-
-            // Row 3: Track SHOT (Only Shots belonging to the active Scene — `+ Shot` adds inside this Scene!)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(shotScrollState),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                activeShots.forEachIndexed { localIdx, (globalIdx, shot) ->
-                    val isSelected = globalIdx == uiState.activeSceneIndex
-                    val bgResId = CharacterCanvasRenderer.getBackgroundResId(shot.background)
-                    val bgFill = when (shot.background) {
-                        BackgroundPreset.PINK -> Color(0xFFFF79B9)
-                        BackgroundPreset.WHITE -> Color(0xFFE2E8F0)
-                        else -> Color(0xFF282E42)
-                    }
-
+                    Spacer(modifier = Modifier.height(RULER_HEIGHT))
                     Box(
                         modifier = Modifier
-                            .width(104.dp)
-                            .height(42.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .border(
-                                width = if (isSelected) 2.dp else 1.dp,
-                                color = if (isSelected) SketchYellow else StudioOutline,
-                                shape = RoundedCornerShape(8.dp),
-                            )
-                            .clickable {
-                                if (isSelected) showEditShotSheet = true
-                                else onSelectShot(globalIdx)
-                            }
-                            .testTag("shot_node_$globalIdx"),
-                    ) {
-                        if (bgResId != null) {
-                            val previewPainter = if (LocalInspectionMode.current) painterResource(bgResId) else null
-                            AsyncImage(
-                                model = bgResId,
-                                contentDescription = shot.title,
-                                placeholder = previewPainter,
-                                error = previewPainter,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.matchParentSize(),
-                            )
-                        } else {
-                            Box(modifier = Modifier.matchParentSize().background(bgFill))
-                        }
-
-                        // Dark readability scrim
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(if (isSelected) Color(0x660E1016) else Color(0x990E1016)),
-                        )
-
-                        // Progress fill along bottom edge of active Shot
-                        if (isSelected) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .fillMaxWidth(progress)
-                                    .height(3.dp)
-                                    .background(SketchYellow),
-                            )
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                            verticalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                // Tiny dots showing characters in this shot
-                                shot.characters.take(3).forEach { ch ->
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(ch.bodyColorHex)),
-                                    )
-                                }
-                                Spacer(modifier = Modifier.weight(1f))
-                                Text(
-                                    text = "%.1fs".format(shot.durationMs / 1000f),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSelected) SketchYellow else Color.White,
-                                    maxLines = 1,
-                                )
-                            }
-                            Text(
-                                text = "${localIdx + 1}. ${shot.title}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    if (localIdx < activeShots.lastIndex) {
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = TextMuted,
-                            modifier = Modifier.size(13.dp),
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(3.dp))
-
-                // Prominent `+ Shot` button adds a Shot inside the currently selected Scene
-                Surface(
-                    color = StudioSurfaceElevated,
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, SketchYellow),
-                    modifier = Modifier
-                        .height(42.dp)
-                        .clickable(onClick = onAddShot)
-                        .testTag("timeline_add_shot_button"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            .minimumInteractiveComponentSize()
+                            .size(width = TRACK_RAIL_WIDTH, height = SHOT_TRACK_HEIGHT)
+                            .clickable { showEditShotSheet = true }
+                            .testTag("timeline_edit_shot_button"),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = "Tambah shot baru",
-                            tint = SketchYellow,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = "Shot",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = SketchYellow,
-                            maxLines = 1,
-                        )
-                    }
-                }
-
-                // Explicit edit chip for the active Shot (duration, rename, duplicate, reorder, delete)
-                Surface(
-                    color = StudioSurfaceElevated,
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, StudioOutline),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(width = 40.dp, height = 42.dp)
-                        .clickable { showEditShotSheet = true }
-                        .testTag("timeline_edit_shot_button"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
+                            imageVector = Icons.Rounded.Videocam,
                             contentDescription = "Edit shot aktif",
-                            tint = HandleSky,
+                            tint = TextSecondary,
                             modifier = Modifier.size(16.dp),
                         )
                     }
-                }
-            }
-
-            // Row 3: Active Shot Mini Tracks (T Dialog chip + Scrubbable Audio/Keyframe Lane)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                // Quick Dialog / Subtitle Lane chip (tap jumps right to FX/Dialog!)
-                Surface(
-                    color = if (scene.caption.isNotBlank()) Color(0xFF2B2440) else StudioSurfaceElevated,
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (scene.caption.isNotBlank()) Color(0xFFA78BFA).copy(alpha = 0.7f) else StudioOutline.copy(alpha = 0.5f),
-                    ),
-                    modifier = Modifier
-                        .width(106.dp)
-                        .height(28.dp)
-                        .clickable { onJumpToTab(StudioTab.DIALOG) }
-                        .testTag("track_dialog_chip"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(width = TRACK_RAIL_WIDTH, height = OVERLAY_TRACK_HEIGHT)
+                            .clickable { onJumpToTab(StudioTab.DIALOG) }
+                            .testTag("track_dialog_chip"),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Subtitles,
                             contentDescription = "Edit dialog",
-                            tint = if (scene.caption.isNotBlank()) Color(0xFFC4B5FD) else TextMuted,
-                            modifier = Modifier.size(12.dp),
+                            tint = CaptionTrackIcon,
+                            modifier = Modifier.size(15.dp),
                         )
-                        Text(
-                            text = scene.caption.ifBlank { "+ Dialog" },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (scene.caption.isNotBlank()) TextPrimary else TextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(width = TRACK_RAIL_WIDTH, height = AUDIO_TRACK_HEIGHT)
+                            .clickable { onJumpToTab(StudioTab.DIALOG) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.GraphicEq,
+                            contentDescription = "Tambah suara dialog",
+                            tint = HandleSky,
+                            modifier = Modifier.size(15.dp),
                         )
                     }
                 }
 
-                // Scrubbable Audio Waveform & In-Shot Keyframe Track
-                Box(
+                // Horizontally Scrollable Multi-Track Lane with Fixed Center Playhead
+                BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
-                        .height(28.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(StudioSurfaceElevated)
-                        .border(1.dp, StudioOutline.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
-                        .pointerInput(Unit) {
-                            detectTapGestures { offset ->
-                                val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                latestOnSeek((frac * latestDur).toLong())
-                            }
-                        }
-                        .pointerInput(Unit) {
-                            detectHorizontalDragGestures { change, _ ->
-                                change.consume()
-                                val frac = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                latestOnSeek((frac * latestDur).toLong())
-                            }
-                        }
                         .testTag("timeline_scrubber"),
                 ) {
-                    Canvas(
+                    val halfViewportDp = maxWidth / 2
+                    val timelineWidthDp = ((totalGroupMs / 1000f) * DP_PER_SECOND).dp
+
+                    Row(
                         modifier = Modifier
-                            .matchParentSize()
-                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                            .fillMaxWidth()
+                            .horizontalScroll(scrollState),
                     ) {
-                        val bars = if (uiState.waveformBars.isNotEmpty()) {
-                            uiState.waveformBars
-                        } else {
-                            List(34) { i -> 0.16f + ((i * 19) % 7) * 0.05f }
-                        }
-                        val step = size.width / bars.size.toFloat()
-                        val barW = (step * 0.52f).coerceAtLeast(2f)
-                        bars.forEachIndexed { idx, amp ->
-                            val frac = idx.toFloat() / bars.size.toFloat()
-                            val h = (size.height * 0.72f * amp).coerceAtLeast(2f)
-                            val color = when {
-                                frac <= progress -> HandleSky.copy(alpha = if (uiState.waveformBars.isNotEmpty()) 0.92f else 0.5f)
-                                uiState.waveformBars.isNotEmpty() -> Color(0xFF475569)
-                                else -> Color(0xFF2B3246)
-                            }
-                            drawRoundRect(
-                                color = color,
-                                topLeft = Offset(idx * step + (step - barW) / 2f, size.height - h),
-                                size = Size(barW, h),
-                                cornerRadius = CornerRadius(2f, 2f),
+                        Spacer(modifier = Modifier.width(halfViewportDp))
+
+                        Column(modifier = Modifier.width(timelineWidthDp)) {
+                            // A. Time Ruler (0s, 1s, 2s... with 0.5s minor ticks)
+                            TimelineRuler(
+                                totalDurationMs = totalGroupMs,
+                                widthDp = timelineWidthDp,
                             )
+
+                            // B. Main Video / Shot Clip Strip (proportional width!)
+                            Row(
+                                modifier = Modifier
+                                    .width(timelineWidthDp)
+                                    .height(SHOT_TRACK_HEIGHT),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                activeShots.forEachIndexed { localIdx, (globalIdx, shot) ->
+                                    val shotDurMs = shot.durationMs.coerceAtLeast(500L)
+                                    val clipWidthDp = ((shotDurMs / 1000f) * DP_PER_SECOND).dp
+                                    val isSelected = globalIdx == uiState.activeSceneIndex
+                                    val bgResId = CharacterCanvasRenderer.getBackgroundResId(shot.background)
+                                    val bgFill = when (shot.background) {
+                                        BackgroundPreset.PINK -> StagePink
+                                        BackgroundPreset.WHITE -> LightTileBg
+                                        else -> StudioSurfaceHighest
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .width(clipWidthDp)
+                                            .fillMaxHeight()
+                                            .padding(horizontal = 1.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .border(
+                                                width = if (isSelected) 2.dp else 1.dp,
+                                                color = if (isSelected) PlayheadWhite else StudioOutline,
+                                                shape = RoundedCornerShape(6.dp),
+                                            )
+                                            .clickable {
+                                                if (isSelected) showEditShotSheet = true
+                                                else onSelectShot(globalIdx)
+                                            }
+                                            .testTag("shot_node_$globalIdx"),
+                                    ) {
+                                        when {
+                                            bgResId != null -> {
+                                                val previewPainter = if (LocalInspectionMode.current) painterResource(bgResId) else null
+                                                AsyncImage(
+                                                    model = bgResId,
+                                                    contentDescription = shot.title,
+                                                    placeholder = previewPainter,
+                                                    error = previewPainter,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            }
+                                            shot.background == BackgroundPreset.GALLERY && !shot.customBgUri.isNullOrBlank() -> {
+                                                AsyncImage(
+                                                    model = File(shot.customBgUri),
+                                                    contentDescription = shot.title,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            }
+                                            else -> {
+                                                Box(modifier = Modifier.fillMaxSize().background(bgFill))
+                                            }
+                                        }
+
+                                        // Readability scrim
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(if (isSelected) ScrimMedium else ScrimDark),
+                                        )
+
+                                        // CapCut-style white trim grip handles on active clip
+                                        if (isSelected) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.CenterStart)
+                                                    .width(6.dp)
+                                                    .fillMaxHeight()
+                                                    .background(PlayheadWhite),
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.CenterEnd)
+                                                    .width(6.dp)
+                                                    .fillMaxHeight()
+                                                    .background(PlayheadWhite),
+                                            )
+                                        }
+
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = if (isSelected) 9.dp else 5.dp, vertical = 3.dp),
+                                            verticalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                            ) {
+                                                shot.characters.take(3).forEach { ch ->
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(6.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color(ch.bodyColorHex)),
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.weight(1f))
+                                                Text(
+                                                    text = "%.1fs".format(shotDurMs / 1000f),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (isSelected) SketchYellow else Color.White,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                            Text(
+                                                text = "${localIdx + 1}. ${shot.title}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(3.dp))
+
+                            // C. Dialog & Keyframe Track (aligned pixel-for-pixel to ruler!)
+                            Row(
+                                modifier = Modifier
+                                    .width(timelineWidthDp)
+                                    .height(OVERLAY_TRACK_HEIGHT),
+                            ) {
+                                activeShots.forEach { (globalIdx, shot) ->
+                                    val shotDurMs = shot.durationMs.coerceAtLeast(500L)
+                                    val clipWidthDp = ((shotDurMs / 1000f) * DP_PER_SECOND).dp
+                                    val hasCaption = shot.caption.isNotBlank()
+                                    val isSelected = globalIdx == uiState.activeSceneIndex
+
+                                    Box(
+                                        modifier = Modifier
+                                            .width(clipWidthDp)
+                                            .fillMaxHeight()
+                                            .padding(horizontal = 1.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(if (hasCaption) CaptionTrackBg else TimelineTrackBg)
+                                            .border(
+                                                width = 1.dp,
+                                                color = if (hasCaption) CaptionTrackBorder.copy(alpha = 0.75f) else StudioOutlineSubtle,
+                                                shape = RoundedCornerShape(5.dp),
+                                            )
+                                            .clickable {
+                                                if (!isSelected) onSelectShot(globalIdx)
+                                                onJumpToTab(StudioTab.DIALOG)
+                                            },
+                                    ) {
+                                        if (hasCaption) {
+                                            Text(
+                                                text = shot.caption,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier
+                                                    .align(Alignment.CenterStart)
+                                                    .padding(horizontal = 6.dp),
+                                            )
+                                        }
+                                        // Draw keyframe ◆ diamonds at exact timestamp inside shot
+                                        if (shot.cues.isNotEmpty()) {
+                                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                                val r = 4.dp.toPx()
+                                                val cy = size.height / 2f
+                                                shot.cues.forEach { cue ->
+                                                    val cx = (cue.timeMs.toFloat() / shotDurMs.toFloat()).coerceIn(0f, 1f) * size.width
+                                                    val isAtHead = isSelected && abs(cue.timeMs - uiState.playheadMs) <= 160L
+                                                    val color = when {
+                                                        isAtHead -> PlayheadWhite
+                                                        cue.pose != null -> SketchYellow
+                                                        cue.camZoom != null || cue.camera != null -> HandleSky
+                                                        else -> ElectricCoral
+                                                    }
+                                                    val diamond = Path().apply {
+                                                        moveTo(cx, cy - r)
+                                                        lineTo(cx + r, cy)
+                                                        lineTo(cx, cy + r)
+                                                        lineTo(cx - r, cy)
+                                                        close()
+                                                    }
+                                                    drawPath(diamond, color = color)
+                                                    drawPath(diamond, color = TimelineBg, style = Stroke(width = 1.dp.toPx()))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(3.dp))
+
+                            // D. Audio / Voiceover Waveform Track (aligned to ruler!)
+                            Row(
+                                modifier = Modifier
+                                    .width(timelineWidthDp)
+                                    .height(AUDIO_TRACK_HEIGHT),
+                            ) {
+                                activeShots.forEach { (globalIdx, shot) ->
+                                    val shotDurMs = shot.durationMs.coerceAtLeast(500L)
+                                    val clipWidthDp = ((shotDurMs / 1000f) * DP_PER_SECOND).dp
+                                    val isSelected = globalIdx == uiState.activeSceneIndex
+                                    val hasAudio = !shot.audioPath.isNullOrBlank()
+                                    val bars = if (isSelected && uiState.waveformBars.isNotEmpty()) {
+                                        uiState.waveformBars
+                                    } else {
+                                        emptyList()
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .width(clipWidthDp)
+                                            .fillMaxHeight()
+                                            .padding(horizontal = 1.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(if (hasAudio) AudioTrackBg else TimelineTrackBg)
+                                            .border(
+                                                width = 1.dp,
+                                                color = if (hasAudio) AudioTrackBorder.copy(alpha = 0.65f) else StudioOutlineSubtle,
+                                                shape = RoundedCornerShape(5.dp),
+                                            )
+                                            .clickable {
+                                                if (!isSelected) onSelectShot(globalIdx)
+                                                onJumpToTab(StudioTab.DIALOG)
+                                            },
+                                    ) {
+                                        if (hasAudio) {
+                                            Canvas(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .padding(horizontal = 4.dp, vertical = 3.dp),
+                                            ) {
+                                                val drawBars = bars.ifEmpty {
+                                                    List(20) { i -> 0.25f + ((i * 17) % 6) * 0.11f }
+                                                }
+                                                val step = size.width / drawBars.size.toFloat()
+                                                val barW = (step * 0.55f).coerceAtLeast(2f)
+                                                drawBars.forEachIndexed { idx, amp ->
+                                                    val h = (size.height * amp.coerceIn(0.16f, 1f)).coerceAtLeast(2f)
+                                                    drawRoundRect(
+                                                        color = AudioTrackBorder.copy(alpha = 0.85f),
+                                                        topLeft = Offset(idx * step + (step - barW) / 2f, size.height - h),
+                                                        size = Size(barW, h),
+                                                        cornerRadius = CornerRadius(1.5f, 1.5f),
+                                                    )
+                                                }
+                                            }
+                                        } else if (isSelected) {
+                                            Text(
+                                                text = "+ Audio",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = TextMuted,
+                                                maxLines = 1,
+                                                modifier = Modifier
+                                                    .align(Alignment.CenterStart)
+                                                    .padding(horizontal = 6.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
 
-                        // Optional in-shot ◆ keyframes
-                        val r = 4.dp.toPx()
-                        val cy = size.height * 0.36f
-                        scene.cues.forEach { cue ->
-                            val cx = (cue.timeMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f) * size.width
-                            val isAtHead = abs(cue.timeMs - uiState.playheadMs) <= 160L
-                            val color = when {
-                                isAtHead -> Color.White
-                                cue.pose != null -> SketchYellow
-                                cue.camZoom != null || cue.camera != null -> HandleSky
-                                else -> ElectricCoral
-                            }
-                            val diamond = Path().apply {
-                                moveTo(cx, cy - r)
-                                lineTo(cx + r, cy)
-                                lineTo(cx, cy + r)
-                                lineTo(cx - r, cy)
-                                close()
-                            }
-                            drawPath(diamond, color = color)
-                            drawPath(diamond, color = Color(0xFF0E1016), style = Stroke(width = 1.dp.toPx()))
-                        }
-
-                        // Playhead needle
-                        val px = progress * size.width
-                        drawLine(
-                            color = SketchYellow,
-                            start = Offset(px, 0f),
-                            end = Offset(px, size.height),
-                            strokeWidth = 1.8.dp.toPx(),
-                        )
-                    }
-
-                    if (scene.audioPath == null && uiState.waveformBars.isEmpty()) {
-                        Row(
+                        // Docked CapCut-style white `+` Add Shot square right after the last clip
+                        Box(
                             modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .padding(horizontal = 6.dp)
-                                .clickable { onJumpToTab(StudioTab.DIALOG) },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                .padding(start = 6.dp, top = RULER_HEIGHT + 6.dp)
+                                .minimumInteractiveComponentSize()
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(AddClipSurface)
+                                .clickable(onClick = onAddShot)
+                                .testTag("timeline_add_shot_button"),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.GraphicEq,
-                                contentDescription = "Tambah suara dialog",
-                                tint = TextMuted,
-                                modifier = Modifier.size(11.dp),
-                            )
-                            Text(
-                                text = "Geser / + Suara",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextMuted,
-                                maxLines = 1,
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Tambah shot baru",
+                                tint = AddClipIcon,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
+
+                        // Trailing spacer so the very end of the last clip can scroll under center playhead
+                        Spacer(modifier = Modifier.width((halfViewportDp - 38.dp).coerceAtLeast(16.dp)))
+                    }
+
+                    // Fixed Center Vertical Playhead Line + Diamond Cap (CapCut signature!)
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val cx = size.width / 2f
+                        val capR = 4.dp.toPx()
+                        val lineTop = 4.dp.toPx()
+                        val cap = Path().apply {
+                            moveTo(cx - capR, lineTop - capR)
+                            lineTo(cx + capR, lineTop - capR)
+                            lineTo(cx, lineTop + capR)
+                            close()
+                        }
+                        drawPath(cap, color = PlayheadWhite)
+                        drawLine(
+                            color = PlayheadWhite,
+                            start = Offset(cx, lineTop),
+                            end = Offset(cx, size.height),
+                            strokeWidth = 2.dp.toPx(),
+                        )
                     }
                 }
             }
@@ -686,6 +764,7 @@ fun PlaybackTimelineBar(
     if (showEditSceneSheet) {
         EditSceneBottomSheet(
             uiState = uiState,
+            onSelectSceneGroup = onSelectSceneGroup,
             onRename = onRenameSceneGroup,
             onAddSceneGroup = {
                 onAddSceneGroup()
@@ -722,236 +801,53 @@ fun PlaybackTimelineBar(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EditSceneBottomSheet(
-    uiState: StudioUiState,
-    onRename: (String) -> Unit,
-    onAddSceneGroup: () -> Unit,
-    onDeleteSceneGroup: () -> Unit,
-    onDismiss: () -> Unit,
+private fun TimelineRuler(
+    totalDurationMs: Long,
+    widthDp: androidx.compose.ui.unit.Dp,
 ) {
-    val scene = uiState.activeScene
-    val groupIdx = uiState.activeSceneGroupIndex
-    val activeGroup = uiState.sceneGroups.getOrNull(groupIdx)
-    val groupShots = uiState.shotsInActiveGroup
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = StudioSurface,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = "Edit Scene ${groupIdx + 1}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                    )
-                    Text(
-                        text = "${groupShots.size} Shot · total %.1fs".format((activeGroup?.totalDurationMs ?: scene.durationMs) / 1000f),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                    )
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Tutup", tint = TextSecondary)
-                }
-            }
-
-            OutlinedTextField(
-                value = scene.sceneGroupName,
-                onValueChange = onRename,
-                label = { Text("Nama Scene", style = MaterialTheme.typography.bodySmall) },
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
-                singleLine = true,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("scene_group_title_input"),
+    val totalSec = (totalDurationMs / 1000f).coerceAtLeast(0.5f)
+    val tickColor = TimelineRulerTick
+    val labelColor = TimelineRulerText
+    val density = LocalDensity.current
+    val textSizePx = with(density) { 9.5.dp.toPx() }
+    val paint = remember(labelColor, textSizePx) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(
+                (labelColor.alpha * 255).toInt(),
+                (labelColor.red * 255).toInt(),
+                (labelColor.green * 255).toInt(),
+                (labelColor.blue * 255).toInt(),
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Button(
-                    onClick = onAddSceneGroup,
-                    colors = ButtonDefaults.buttonColors(containerColor = HandleSky, contentColor = Color(0xFF0E1016)),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("add_scene_group_button"),
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Scene Baru", maxLines = 1)
-                }
-                if (uiState.sceneGroups.size > 1) {
-                    Button(
-                        onClick = onDeleteSceneGroup,
-                        colors = ButtonDefaults.buttonColors(containerColor = ElectricCoral.copy(alpha = 0.2f), contentColor = ElectricCoral),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f).height(48.dp).testTag("delete_scene_group_button"),
-                    ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Hapus Scene", maxLines = 1)
-                    }
-                }
-            }
+            textSize = textSizePx
+            textAlign = android.graphics.Paint.Align.LEFT
         }
     }
-}
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun EditShotBottomSheet(
-    uiState: StudioUiState,
-    onRename: (String) -> Unit,
-    onSetDuration: (Long) -> Unit,
-    onAddShot: () -> Unit,
-    onDuplicateShot: () -> Unit,
-    onMoveShot: (Int) -> Unit,
-    onDeleteShot: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val scene = uiState.activeScene
-    val localIdx = uiState.localShotIndexInGroup
-    val groupShots = uiState.shotsInActiveGroup
-    val totalShots = uiState.project.scenes.size
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = StudioSurface,
+    Canvas(
+        modifier = Modifier
+            .width(widthDp)
+            .height(RULER_HEIGHT),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = "Edit Shot ${localIdx + 1}/${groupShots.size}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                    )
-                    Text(
-                        text = scene.sceneGroupName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                    )
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Tutup", tint = TextSecondary)
-                }
-            }
-
-            OutlinedTextField(
-                value = scene.title,
-                onValueChange = onRename,
-                label = { Text("Nama Shot", style = MaterialTheme.typography.bodySmall) },
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
-                singleLine = true,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("shot_title_input"),
+        val pxPerSec = with(density) { DP_PER_SECOND.dp.toPx() }
+        val maxHalfSec = (totalSec * 2f).toInt()
+        for (i in 0..maxHalfSec) {
+            val sec = i * 0.5f
+            val x = sec * pxPerSec
+            if (x > size.width + 2f) break
+            val isMajor = i % 2 == 0
+            val tickTop = if (isMajor) size.height * 0.55f else size.height * 0.72f
+            drawLine(
+                color = tickColor,
+                start = Offset(x, tickTop),
+                end = Offset(x, size.height),
+                strokeWidth = if (isMajor) 1.2.dp.toPx() else 0.8.dp.toPx(),
             )
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Durasi Shot", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                    Text("%.1f detik".format(scene.durationMs / 1000f), style = MaterialTheme.typography.labelLarge, color = SketchYellow)
-                }
-                Slider(
-                    value = scene.durationMs / 1000f,
-                    onValueChange = { onSetDuration((it * 1000f).toLong()) },
-                    valueRange = 0.8f..20f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = SketchYellow,
-                        activeTrackColor = SketchYellow,
-                    ),
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Button(
-                    onClick = onAddShot,
-                    colors = ButtonDefaults.buttonColors(containerColor = SketchYellow, contentColor = OnSketchYellow),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("add_scene_button"),
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Shot Baru", maxLines = 1)
-                }
-                Button(
-                    onClick = onDuplicateShot,
-                    colors = ButtonDefaults.buttonColors(containerColor = StudioSurfaceElevated, contentColor = HandleSky),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f).height(48.dp),
-                ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Duplikat", maxLines = 1)
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Button(
-                    onClick = { onMoveShot(-1) },
-                    enabled = localIdx > 0,
-                    colors = ButtonDefaults.buttonColors(containerColor = StudioSurfaceElevated, contentColor = TextPrimary),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f).height(48.dp),
-                ) {
-                    Text("◀ Geser", maxLines = 1)
-                }
-                Button(
-                    onClick = { onMoveShot(1) },
-                    enabled = localIdx < groupShots.lastIndex,
-                    colors = ButtonDefaults.buttonColors(containerColor = StudioSurfaceElevated, contentColor = TextPrimary),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f).height(48.dp),
-                ) {
-                    Text("Geser ▶", maxLines = 1)
-                }
-                if (totalShots > 1) {
-                    Button(
-                        onClick = onDeleteShot,
-                        colors = ButtonDefaults.buttonColors(containerColor = ElectricCoral.copy(alpha = 0.2f), contentColor = ElectricCoral),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f).height(48.dp),
-                    ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "Hapus shot", modifier = Modifier.size(18.dp))
-                    }
-                }
+            if (isMajor) {
+                val whole = i / 2
+                val label = "00:%02d".format(whole)
+                val ctx = drawContext.canvas
+                ctx.nativeCanvas.drawText(label, x + 2.dp.toPx(), size.height * 0.44f, paint)
             }
         }
     }
