@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -48,17 +50,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.model.AccessoryType
 import com.example.model.BodyStyle
+import com.example.model.CharacterState
 import com.example.model.HandPropType
 import com.example.model.RigView
 import com.example.model.StudioTab
+import com.example.rig.CharacterCanvasRenderer
 import com.example.ui.StudioUiState
 import com.example.ui.StudioViewModel
 import com.example.ui.theme.ElectricCoral
@@ -67,11 +74,9 @@ import com.example.ui.theme.OnSketchYellow
 import com.example.ui.theme.SketchYellow
 import com.example.ui.theme.StudioBg
 import com.example.ui.theme.StudioOutline
-import com.example.ui.theme.StudioSurface
 import com.example.ui.theme.StudioSurfaceElevated
 import com.example.ui.theme.SwatchNames
 import com.example.ui.theme.SwatchPalette
-import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
@@ -82,128 +87,236 @@ fun CharacterTabContent(
 ) {
     val scene = uiState.activeScene
     val ch = uiState.selectedCharacter
-    if (ch == null) {
-        EmptyCharacterPrompt(onAddCharacter = viewModel::addCharacter)
+
+    if (!uiState.isEditingCharacter || ch == null) {
+        CharacterGalleryView(
+            charactersOnStage = scene.characters,
+            customCharacters = uiState.customCharacters,
+            selectedCharId = ch?.id,
+            onAddByStyle = { style -> viewModel.addCharacter(style) },
+            onAddFromTemplate = { tpl -> viewModel.addCharacterFromTemplate(tpl) },
+            onEditCharacter = { id -> viewModel.openCharacterEditor(id) },
+        )
         return
     }
+
+    CharacterEditView(
+        uiState = uiState,
+        ch = ch,
+        viewModel = viewModel,
+    )
+}
+
+@Composable
+private fun CharacterGalleryView(
+    charactersOnStage: List<CharacterState>,
+    customCharacters: List<com.example.model.CustomCharacterTemplate>,
+    selectedCharId: String?,
+    onAddByStyle: (BodyStyle) -> Unit,
+    onAddFromTemplate: (com.example.model.CustomCharacterTemplate) -> Unit,
+    onEditCharacter: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // 1. Plain mini-preview picker (Classic & Alien, no text labels on cards)
+        SectionLabel("Tambah Karakter")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BodyStyle.entries.forEach { style ->
+                val plainPreview = remember(style) {
+                    CharacterState(
+                        id = "preview_${style.name}",
+                        name = style.label,
+                        bodyColorHex = 0xFFFFFE22L,
+                        bodyStyle = style,
+                        view = RigView.FRONT,
+                        accessory = AccessoryType.NONE,
+                        extraAccessories = emptyList(),
+                        handProp = HandPropType.NONE,
+                    )
+                }
+                CharacterMiniPreviewCard(
+                    previewChar = plainPreview,
+                    selected = false,
+                    accent = SketchYellow,
+                    onAccent = OnSketchYellow,
+                    contentDescription = "Tambah karakter polos ${style.label}",
+                    tag = "gallery_add_${style.name.lowercase()}",
+                    onClick = { onAddByStyle(style) },
+                    showAddBadge = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(86.dp),
+                )
+            }
+        }
+
+        // 1b. Saved custom characters created from Dashboard
+        if (customCharacters.isNotEmpty()) {
+            SectionLabel("Karakter Kustom (${customCharacters.size})")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                customCharacters.forEach { tpl ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .width(74.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onAddFromTemplate(tpl) }
+                            .testTag("gallery_custom_${tpl.id}"),
+                    ) {
+                        CharacterMiniPreviewCard(
+                            previewChar = tpl.character,
+                            selected = false,
+                            accent = HandleSky,
+                            onAccent = StudioBg,
+                            contentDescription = "Tambah ${tpl.name}",
+                            tag = "gallery_custom_card_${tpl.id}",
+                            onClick = { onAddFromTemplate(tpl) },
+                            showAddBadge = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(70.dp),
+                        )
+                        Text(
+                            text = tpl.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. Characters currently on stage — tap any card to open Edit mode
+        if (charactersOnStage.isNotEmpty()) {
+            SectionLabel("Di Panggung (${charactersOnStage.size}) · Ketuk untuk edit")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                charactersOnStage.forEach { item ->
+                    val isSelected = item.id == selectedCharId
+                    val itemColor = Color(item.bodyColorHex)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .width(74.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onEditCharacter(item.id) }
+                            .testTag("stage_char_card_${item.id}"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(72.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (isSelected) SketchYellow.copy(alpha = 0.14f) else StudioSurfaceElevated,
+                                )
+                                .border(
+                                    width = if (isSelected) 2.dp else 1.dp,
+                                    color = if (isSelected) SketchYellow else StudioOutline,
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                                .padding(horizontal = 4.dp, vertical = 3.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Canvas(modifier = Modifier.matchParentSize()) {
+                                drawIntoCanvas { canvas ->
+                                    CharacterCanvasRenderer.drawCharacterPreview(
+                                        canvas = canvas.nativeCanvas,
+                                        char = item,
+                                        width = size.width,
+                                        height = size.height,
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(itemColor)
+                                    .border(1.dp, Color.Black.copy(alpha = 0.35f), CircleShape),
+                            )
+                        }
+                        Text(
+                            text = item.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSelected) SketchYellow else TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CharacterEditView(
+    uiState: StudioUiState,
+    ch: CharacterState,
+    viewModel: StudioViewModel,
+) {
+    val scene = uiState.activeScene
     val effectiveChar = uiState.effectiveSceneForStage.characters
         .firstOrNull { it.id == ch.id } ?: ch
     val hasScaleKf = scene.cues.any { it.characterId == ch.id && it.scale != null }
 
     var subTab by remember { mutableIntStateOf(0) }
     var showRenameDialog by remember { mutableStateOf(false) }
-    var renameDraft by remember { mutableStateOf(ch.name) }
+    var renameDraft by remember(ch.id) { mutableStateOf(ch.name) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        // Persistent character switcher header (always visible in both Gaya & Detail)
+        // Edit mode header: Back to gallery + character name + Rename + Delete
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            IconButton(
+                onClick = viewModel::closeCharacterEditor,
+                modifier = Modifier.testTag("char_edit_back_button"),
             ) {
-                scene.characters.forEach { item ->
-                    val chipColor = Color(item.bodyColorHex)
-                    val isSelected = item.id == ch.id
-                    val textOnAccent = if (chipColor.luminance() > 0.45f) OnSketchYellow else Color.White
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .height(48.dp)
-                            .clickable { viewModel.selectCharacter(item.id) }
-                            .testTag("select_char_${item.id}"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Surface(
-                            color = if (isSelected) chipColor else StudioSurfaceElevated,
-                            shape = RoundedCornerShape(9.dp),
-                            border = BorderStroke(
-                                width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) Color.White else StudioOutline,
-                            ),
-                            modifier = Modifier.height(34.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(9.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isSelected) textOnAccent.copy(alpha = 0.25f) else chipColor)
-                                        .border(1.dp, Color.Black.copy(alpha = 0.2f), CircleShape),
-                                )
-                                Text(
-                                    text = item.name,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (isSelected) textOnAccent else TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (scene.characters.size < 3) {
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .height(48.dp)
-                            .clickable(onClick = viewModel::addCharacter)
-                            .testTag("add_char_button"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Surface(
-                            color = SketchYellow.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(9.dp),
-                            border = BorderStroke(1.dp, SketchYellow.copy(alpha = 0.65f)),
-                            modifier = Modifier.height(34.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = null,
-                                    tint = SketchYellow,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                                Text(
-                                    text = "Tokoh",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = SketchYellow,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    Surface(
-                        color = StudioSurface,
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, StudioOutline.copy(alpha = 0.6f)),
-                    ) {
-                        Text(
-                            text = "Maks 3",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                        )
-                    }
-                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Kembali ke daftar tokoh",
+                    tint = SketchYellow,
+                    modifier = Modifier.size(20.dp),
+                )
             }
+
+            Box(
+                modifier = Modifier
+                    .size(11.dp)
+                    .clip(CircleShape)
+                    .background(Color(ch.bodyColorHex))
+                    .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+            )
+            Spacer(modifier = Modifier.width(2.dp))
+            Text(
+                text = ch.name,
+                style = MaterialTheme.typography.titleSmall,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
 
             IconButton(
                 onClick = {
@@ -220,18 +333,16 @@ fun CharacterTabContent(
                 )
             }
 
-            if (scene.characters.isNotEmpty()) {
-                IconButton(
-                    onClick = { showDeleteDialog = true },
-                    modifier = Modifier.testTag("delete_char_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Delete,
-                        contentDescription = "Hapus tokoh",
-                        tint = ElectricCoral,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+            IconButton(
+                onClick = { showDeleteDialog = true },
+                modifier = Modifier.testTag("delete_char_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Delete,
+                    contentDescription = "Hapus tokoh",
+                    tint = ElectricCoral,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
 
@@ -242,27 +353,7 @@ fun CharacterTabContent(
         )
 
         if (subTab == 0) {
-            // 1. Bentuk tubuh (Klasik | Alien)
-            LabeledTokohRow(label = "Bentuk") {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    BodyStyle.entries.forEach { style ->
-                        StudioChip(
-                            label = style.label,
-                            selected = ch.bodyStyle == style,
-                            onClick = { viewModel.setBodyStyle(style) },
-                            modifier = Modifier.weight(1f),
-                            accent = SketchYellow,
-                            onAccent = OnSketchYellow,
-                            tag = "body_style_${style.name.lowercase()}",
-                        )
-                    }
-                }
-            }
-
-            // 2. Arah hadap
+            // 1. Arah hadap (text chips)
             LabeledTokohRow(label = "Arah") {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -282,7 +373,7 @@ fun CharacterTabContent(
                 }
             }
 
-            // 2. Warna badan
+            // 3. Warna badan
             LabeledTokohRow(label = "Warna") {
                 Row(
                     modifier = Modifier
@@ -332,7 +423,7 @@ fun CharacterTabContent(
                 }
             }
 
-            // 3. Shortcut bar to dedicated Aksesoris tab with live summary
+            // 4. Shortcut bar to dedicated Aksesoris tab
             val equippedList = buildList {
                 ch.activeAccessories.forEach { add(it.label) }
                 if (ch.handProp != HandPropType.NONE) add(ch.handProp.label)
@@ -389,7 +480,7 @@ fun CharacterTabContent(
                 }
             }
         } else {
-            // Sub-tab 2: Detail (synced Ukuran + Outline/Roughness + separated Kaki/Bayang + Editor/Dialog links)
+            // Sub-tab 2: Detail
             CompactSliderRow(
                 label = if (hasScaleKf) "Ukuran ◆" else "Ukuran",
                 value = effectiveChar.scale,
@@ -448,7 +539,28 @@ fun CharacterTabContent(
                 )
             }
 
-            // Editor-global & Dialog shortcut clearly separated from character properties
+            if (scene.characters.size > 1) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    StudioChip(
+                        label = "Layer Mundur",
+                        selected = false,
+                        onClick = { viewModel.moveCharacterLayer(ch.id, -1) },
+                        modifier = Modifier.weight(1f),
+                        tag = "char_layer_back",
+                    )
+                    StudioChip(
+                        label = "Layer Maju",
+                        selected = false,
+                        onClick = { viewModel.moveCharacterLayer(ch.id, +1) },
+                        modifier = Modifier.weight(1f),
+                        tag = "char_layer_front",
+                    )
+                }
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -457,54 +569,41 @@ fun CharacterTabContent(
                     .background(StudioOutline.copy(alpha = 0.55f)),
             )
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clickable { viewModel.setTab(StudioTab.DIALOG) }
+                    .testTag("goto_dialog_from_char"),
+                contentAlignment = Alignment.Center,
             ) {
-                ToggleOptionChip(
-                    label = "Titik IK (Editor)",
-                    checked = uiState.showHandles,
-                    onToggle = viewModel::setShowHandles,
-                    modifier = Modifier.weight(1f),
-                    tag = "toggle_ik_handles",
-                )
-                Box(
+                Surface(
+                    color = StudioSurfaceElevated,
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, if (ch.lipSyncEnabled) SketchYellow.copy(alpha = 0.7f) else StudioOutline),
                     modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .clickable { viewModel.setTab(StudioTab.DIALOG) }
-                        .testTag("goto_dialog_from_char"),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxWidth()
+                        .height(34.dp),
                 ) {
-                    Surface(
-                        color = StudioSurfaceElevated,
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, if (ch.lipSyncEnabled) SketchYellow.copy(alpha = 0.7f) else StudioOutline),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(32.dp),
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 8.dp),
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.RecordVoiceOver,
-                                contentDescription = null,
-                                tint = if (ch.lipSyncEnabled) SketchYellow else TextSecondary,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (ch.lipSyncEnabled) "Bicara: Aktif" else "Atur Dialog",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (ch.lipSyncEnabled) SketchYellow else TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.RecordVoiceOver,
+                            contentDescription = null,
+                            tint = if (ch.lipSyncEnabled) SketchYellow else TextSecondary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (ch.lipSyncEnabled) "Bicara: Aktif" else "Atur Dialog",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (ch.lipSyncEnabled) SketchYellow else TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -514,7 +613,7 @@ fun CharacterTabContent(
     if (showRenameDialog) {
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
-            containerColor = StudioSurface,
+            containerColor = com.example.ui.theme.StudioSurface,
             title = {
                 Text(
                     text = "Ganti Nama Tokoh",
@@ -562,7 +661,7 @@ fun CharacterTabContent(
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            containerColor = StudioSurface,
+            containerColor = com.example.ui.theme.StudioSurface,
             title = {
                 Text(
                     text = "Hapus ${ch.name}?",
@@ -641,4 +740,81 @@ private fun ToggleOptionChip(
         onAccent = StudioBg,
         tag = tag,
     )
+}
+
+@Composable
+private fun CharacterMiniPreviewCard(
+    previewChar: CharacterState,
+    selected: Boolean,
+    accent: Color,
+    onAccent: Color,
+    contentDescription: String,
+    tag: String,
+    onClick: () -> Unit,
+    showAddBadge: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = if (selected) accent.copy(alpha = 0.16f) else StudioSurfaceElevated,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = if (selected) accent else StudioOutline,
+        ),
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .semantics { this.contentDescription = contentDescription }
+            .testTag(tag),
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawIntoCanvas { canvas ->
+                    CharacterCanvasRenderer.drawCharacterPreview(
+                        canvas = canvas.nativeCanvas,
+                        char = previewChar,
+                        width = size.width,
+                        height = size.height,
+                    )
+                }
+            }
+            if (showAddBadge) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(SketchYellow),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = OnSketchYellow,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            } else if (selected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(accent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = onAccent,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+        }
+    }
 }

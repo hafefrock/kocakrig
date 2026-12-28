@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.MovieCreation
@@ -71,7 +73,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.model.StudioTab
 import com.example.ui.AppScreen
 import com.example.ui.StudioViewModel
 import com.example.ui.components.DashboardScreen
@@ -121,6 +122,18 @@ fun KocakRigStudioApp(
         if (uri != null) viewModel.importAudioUri(uri)
     }
 
+    val bgmPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) viewModel.importBgmUri(uri)
+    }
+
+    val sfxPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) viewModel.importCustomSfxUri(uri)
+    }
+
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
@@ -130,6 +143,27 @@ fun KocakRigStudioApp(
                 applyToActiveScene = uiState.currentScreen == AppScreen.STUDIO,
             )
         }
+    }
+
+    val stickerPhotoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) viewModel.importCustomImageStickerUri(uri)
+    }
+
+    var pendingBackupProject by remember { mutableStateOf<com.example.model.ProjectData?>(null) }
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri ->
+        val target = pendingBackupProject ?: uiState.project
+        if (uri != null) viewModel.exportProjectBackup(uri, target)
+        pendingBackupProject = null
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) viewModel.importProjectBackup(uri)
     }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
@@ -160,8 +194,30 @@ fun KocakRigStudioApp(
         audioPicker.launch(arrayOf("audio/*"))
     }
 
+    val triggerImportBgm = {
+        bgmPicker.launch(arrayOf("audio/*"))
+    }
+
+    val triggerImportSfx = {
+        sfxPicker.launch(arrayOf("audio/*"))
+    }
+
     val triggerPickGalleryBg = {
         photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    val triggerPickCustomSticker = {
+        stickerPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    val triggerExportBackup: (com.example.model.ProjectData) -> Unit = { proj ->
+        pendingBackupProject = proj
+        val safe = proj.name.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "proyek" }
+        exportBackupLauncher.launch("$safe.kocak")
+    }
+
+    val triggerImportBackup = {
+        importBackupLauncher.launch(arrayOf("*/*"))
     }
 
     LaunchedEffect(uiState.statusToast) {
@@ -194,6 +250,11 @@ fun KocakRigStudioApp(
                         onCreateProject = viewModel::createNewProject,
                         onDuplicateProject = viewModel::duplicateProject,
                         onDeleteProject = viewModel::deleteProject,
+                        onExportBackup = triggerExportBackup,
+                        onImportBackup = triggerImportBackup,
+                        onSaveCustomCharacter = viewModel::saveCustomCharacterTemplate,
+                        onDuplicateCustomCharacter = viewModel::duplicateCustomCharacterTemplate,
+                        onDeleteCustomCharacter = viewModel::deleteCustomCharacterTemplate,
                         onPickGalleryBg = triggerPickGalleryBg,
                         onDeleteSavedBg = viewModel::deleteSavedBackground,
                         onOpenGuide = { viewModel.setShowGuideSheet(true) },
@@ -202,10 +263,14 @@ fun KocakRigStudioApp(
 
                 AppScreen.STUDIO -> {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        // Top Studio Toolbar with Back to Dashboard + tappable Rename title
+                        // Top Studio Toolbar with Back to Dashboard + tappable Rename title + Undo/Redo
                         TopStudioBar(
                             projectName = uiState.project.name,
                             aspectLabel = uiState.project.aspectMode.label,
+                            canUndo = uiState.canUndo,
+                            canRedo = uiState.canRedo,
+                            onUndo = viewModel::undo,
+                            onRedo = viewModel::redo,
                             onBackToDashboard = viewModel::openDashboard,
                             onRenameProject = { showRenameDialog = true },
                             onOpenGuide = { viewModel.setShowGuideSheet(true) },
@@ -229,14 +294,13 @@ fun KocakRigStudioApp(
                                     Column(modifier = Modifier.weight(1.2f).fillMaxHeight()) {
                                         StageViewport(
                                             uiState = uiState,
-                                            onSelectCharacter = viewModel::selectCharacter,
+                                            onSelectCharacter = viewModel::selectCharacterFromStage,
                                             onMoveCharacter = viewModel::moveCharacter,
                                             onDragHandle = viewModel::dragRigHandle,
                                             onSelectSticker = viewModel::selectSticker,
                                             onMoveSticker = viewModel::moveSticker,
                                             onTransformSticker = viewModel::transformSticker,
-                                            onAddCharacter = viewModel::addCharacter,
-                                            onOpenBackgrounds = { viewModel.setTab(StudioTab.BG) },
+                                            onTapEmpty = viewModel::clearStageSelection,
                                             modifier = Modifier.weight(1f),
                                         )
                                         PlaybackTimelineBar(
@@ -267,6 +331,9 @@ fun KocakRigStudioApp(
                                         onPickGalleryBg = triggerPickGalleryBg,
                                         onUploadAudio = triggerUploadAudio,
                                         onToggleRecord = triggerRecord,
+                                        onImportBgm = triggerImportBgm,
+                                        onImportSfx = triggerImportSfx,
+                                        onPickCustomSticker = triggerPickCustomSticker,
                                         alwaysExpanded = true,
                                         modifier = Modifier.weight(0.8f).fillMaxHeight(),
                                     )
@@ -275,14 +342,13 @@ fun KocakRigStudioApp(
                                 Column(modifier = Modifier.fillMaxSize()) {
                                     StageViewport(
                                         uiState = uiState,
-                                        onSelectCharacter = viewModel::selectCharacter,
+                                        onSelectCharacter = viewModel::selectCharacterFromStage,
                                         onMoveCharacter = viewModel::moveCharacter,
                                         onDragHandle = viewModel::dragRigHandle,
                                         onSelectSticker = viewModel::selectSticker,
                                         onMoveSticker = viewModel::moveSticker,
                                         onTransformSticker = viewModel::transformSticker,
-                                        onAddCharacter = viewModel::addCharacter,
-                                        onOpenBackgrounds = { viewModel.setTab(StudioTab.BG) },
+                                        onTapEmpty = viewModel::clearStageSelection,
                                         modifier = Modifier.weight(1f),
                                     )
                                     PlaybackTimelineBar(
@@ -312,6 +378,9 @@ fun KocakRigStudioApp(
                                         onPickGalleryBg = triggerPickGalleryBg,
                                         onUploadAudio = triggerUploadAudio,
                                         onToggleRecord = triggerRecord,
+                                        onImportBgm = triggerImportBgm,
+                                        onImportSfx = triggerImportSfx,
+                                        onPickCustomSticker = triggerPickCustomSticker,
                                         alwaysExpanded = false,
                                     )
                                 }
@@ -380,6 +449,10 @@ fun KocakRigStudioApp(
 private fun TopStudioBar(
     projectName: String,
     aspectLabel: String,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
     onBackToDashboard: () -> Unit,
     onRenameProject: () -> Unit,
     onOpenGuide: () -> Unit,
@@ -453,16 +526,29 @@ private fun TopStudioBar(
                 }
             }
 
-            // Compact Help / Quick Guide button
+            // Undo / Redo compact buttons (full 48dp touch targets)
             IconButton(
-                onClick = onOpenGuide,
-                modifier = Modifier.testTag("guide_button"),
+                onClick = onUndo,
+                enabled = canUndo,
+                modifier = Modifier.testTag("undo_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.HelpOutline,
-                    contentDescription = "Panduan cara edit",
-                    tint = TextSecondary,
-                    modifier = Modifier.size(20.dp),
+                    imageVector = Icons.AutoMirrored.Rounded.Undo,
+                    contentDescription = "Undo",
+                    tint = if (canUndo) TextPrimary else TextSecondary.copy(alpha = 0.35f),
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+            IconButton(
+                onClick = onRedo,
+                enabled = canRedo,
+                modifier = Modifier.testTag("redo_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Redo,
+                    contentDescription = "Redo",
+                    tint = if (canRedo) TextPrimary else TextSecondary.copy(alpha = 0.35f),
+                    modifier = Modifier.size(19.dp),
                 )
             }
 

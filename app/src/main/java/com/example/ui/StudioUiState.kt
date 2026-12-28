@@ -8,6 +8,7 @@ import com.example.model.MouthShape
 import com.example.model.ProjectData
 import com.example.model.SceneGroupSummary
 import com.example.model.SceneState
+import com.example.model.SfxPreset
 import com.example.model.StudioTab
 import com.example.model.createStarterProject
 import com.example.rig.KeyframeEvaluator
@@ -34,7 +35,8 @@ data class StudioUiState(
     val selectedStickerId: String? = null,
     val activeTab: StudioTab = StudioTab.ANIM,
     val isToolDrawerOpen: Boolean = false,
-    val showHandles: Boolean = true,
+    val isEditingCharacter: Boolean = false,
+    val showHandles: Boolean = false,
     val autoKeyframe: Boolean = true,
     val selectedEasing: KeyframeEasing = KeyframeEasing.EASE_IN_OUT,
     val isPlaying: Boolean = false,
@@ -43,10 +45,16 @@ data class StudioUiState(
     val boilSeed: Int = 1,
     val isRecording: Boolean = false,
     val isPreviewingAudio: Boolean = false,
+    val isPreviewingBgm: Boolean = false,
+    val lastPlayedSfxPreset: SfxPreset? = null,
     val liveMicLevel: Float = 0f,
     val liveMouth: MouthShape? = null,
     val liveNodY: Float = 0f,
     val waveformBars: List<Float> = emptyList(),
+    val waveformMap: Map<String, List<Float>> = emptyMap(),
+    val customCharacters: List<com.example.model.CustomCharacterTemplate> = emptyList(),
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
     val showProjectsSheet: Boolean = false,
     val showGuideSheet: Boolean = false,
     val exportState: ExportUiState = ExportUiState.Idle,

@@ -19,11 +19,14 @@ import android.provider.MediaStore
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.audio.AudioEnvelope
+import com.example.audio.SoundSynthesizer
 import com.example.model.AspectMode
 import com.example.model.BackgroundPreset
+import com.example.model.BgmPreset
 import com.example.model.MouthShape
 import com.example.model.ProjectData
 import com.example.model.SceneState
+import com.example.model.SfxPreset
 import com.example.rig.CharacterCanvasRenderer
 import com.example.rig.RigAnimator
 import kotlinx.coroutines.Dispatchers
@@ -85,8 +88,8 @@ object VideoExporter {
             val inputSurface = encoder.createInputSurface()
             encoder.start()
 
-            // Pre-encode scene audio tracks to AAC packets so MediaMuxer can add both tracks before start()
-            val encodedAudio = encodeProjectAudioTrack(project.scenes)
+            // Pre-encode mixed dialog + SFX + looping BGM audio track to AAC packets
+            val encodedAudio = encodeProjectAudioTrack(context, project)
 
             val muxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             var videoTrackIndex = -1
@@ -265,9 +268,47 @@ object VideoExporter {
     private const val EXPORT_SAMPLE_RATE = 44_100
     private const val EXPORT_AUDIO_BITRATE = 96_000
 
-    private fun encodeProjectAudioTrack(scenes: List<SceneState>): EncodedAudioTrack? {
-        val hasAudio = scenes.any { !it.audioPath.isNullOrBlank() && File(it.audioPath).exists() }
-        if (!hasAudio) return null
+    private suspend fun encodeProjectAudioTrack(context: Context, project: ProjectData): EncodedAudioTrack? {
+        val scenes = project.scenes
+        val hasVoice = scenes.any { !it.audioPath.isNullOrBlank() && File(it.audioPath).exists() }
+        val hasSfx = scenes.any { it.sfxEvents.isNotEmpty() && it.sfxVolume > 0.001f }
+        val hasBgm = project.bgmPreset != BgmPreset.NONE && project.bgmVolume > 0.001f
+        if (!hasVoice && !hasSfx && !hasBgm) return null
+
+        // Resolve looping BGM PCM once for the whole project
+        val bgmFile: File? = when (project.bgmPreset) {
+            BgmPreset.NONE -> null
+            BgmPreset.CUSTOM -> project.bgmPath?.let(::File)?.takeIf { it.exists() }
+            else -> SoundSynthesizer.ensureBgmFile(context, project.bgmPreset)
+        }
+        val bgmPcm: ShortArray? = if (hasBgm && bgmFile != null && bgmFile.exists()) {
+            runCatching { decodeFullAudioToMono44k(bgmFile.absolutePath) }.getOrNull()?.takeIf { it.isNotEmpty() }
+        } else null
+
+        // Pre-resolve all used SFX PCM arrays (small cartoon sounds, very fast!)
+        val sfxPcmCache = mutableMapOf<String, ShortArray>()
+        if (hasSfx) {
+            for (scene in scenes) {
+                for (ev in scene.sfxEvents) {
+                    val key = if (ev.preset == SfxPreset.CUSTOM) ev.customPath ?: continue else "preset:${ev.preset.name}"
+                    if (key in sfxPcmCache) continue
+                    val f: File? = if (ev.preset == SfxPreset.CUSTOM) {
+                        ev.customPath?.let(::File)?.takeIf { it.exists() }
+                    } else {
+                        SoundSynthesizer.ensureSfxFile(context, ev.preset)
+                    }
+                    if (f != null && f.exists()) {
+                        val decoded = runCatching { decodeFullAudioToMono44k(f.absolutePath) }.getOrNull()
+                        if (decoded != null && decoded.isNotEmpty()) {
+                            sfxPcmCache[key] = decoded
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!hasVoice && bgmPcm == null && sfxPcmCache.isEmpty()) return null
+
         return runCatching {
             val format = MediaFormat.createAudioFormat(
                 MediaFormat.MIMETYPE_AUDIO_AAC,
@@ -287,6 +328,7 @@ object VideoExporter {
             var outputFormat: MediaFormat? = null
             val info = MediaCodec.BufferInfo()
             var totalSamplesFed = 0L
+            var bgmCursor = 0
 
             fun drainAudio(eos: Boolean) {
                 while (true) {
@@ -318,10 +360,62 @@ object VideoExporter {
                 for (scene in scenes) {
                     val sceneDurMs = scene.durationMs.coerceAtLeast(1000L)
                     val targetSamples = ((sceneDurMs * EXPORT_SAMPLE_RATE) / 1000L).toInt().coerceAtLeast(1)
-                    val pcm = scene.audioPath
-                        ?.takeIf { File(it).exists() }
-                        ?.let { runCatching { decodeAudioToMono44k(it, targetSamples) }.getOrNull() }
-                        ?: ShortArray(targetSamples)
+                    val voiceVol = scene.voiceVolume.coerceIn(0f, 1f)
+                    val voicePcm = if (voiceVol > 0.001f) {
+                        scene.audioPath
+                            ?.takeIf { File(it).exists() }
+                            ?.let { runCatching { decodeAudioToMono44k(it, targetSamples) }.getOrNull() }
+                    } else null
+
+                    val mix = FloatArray(targetSamples)
+
+                    // 1) Dialog voice
+                    if (voicePcm != null) {
+                        val n = min(targetSamples, voicePcm.size)
+                        for (i in 0 until n) {
+                            mix[i] += voicePcm[i] * voiceVol
+                        }
+                    }
+
+                    // 2) Timed SFX events on this shot
+                    val sceneSfxVol = scene.sfxVolume.coerceIn(0f, 1f)
+                    if (sceneSfxVol > 0.001f) {
+                        for (ev in scene.sfxEvents) {
+                            val key = if (ev.preset == SfxPreset.CUSTOM) ev.customPath ?: continue else "preset:${ev.preset.name}"
+                            val sfxPcm = sfxPcmCache[key] ?: continue
+                            val startIdx = ((ev.timeMs.coerceAtLeast(0L) * EXPORT_SAMPLE_RATE) / 1000L).toInt()
+                            if (startIdx >= targetSamples) continue
+                            val gain = (ev.volume * sceneSfxVol).coerceIn(0f, 1f)
+                            val count = min(sfxPcm.size, targetSamples - startIdx)
+                            for (j in 0 until count) {
+                                mix[startIdx + j] += sfxPcm[j] * gain
+                            }
+                        }
+                    }
+
+                    // 3) Looping project BGM seamlessly across scene boundaries (with optional Auto-Ducking!)
+                    if (bgmPcm != null && bgmPcm.isNotEmpty()) {
+                        val bVol = project.bgmVolume.coerceIn(0f, 1f)
+                        val autoDuck = project.bgmAutoDuck && voicePcm != null && voiceVol > 0.01f
+                        var duckFactor = 1.0f
+                        val voiceLen = voicePcm?.size ?: 0
+                        for (i in 0 until targetSamples) {
+                            if (autoDuck && voicePcm != null) {
+                                val sampleAbs = if (i < voiceLen) kotlin.math.abs(voicePcm[i].toFloat()) / 32768f * voiceVol else 0f
+                                val targetDuck = if (sampleAbs > 0.045f) 0.25f else 1.0f
+                                val coeff = if (targetDuck < duckFactor) 0.008f else 0.00025f
+                                duckFactor += (targetDuck - duckFactor) * coeff
+                            }
+                            mix[i] += bgmPcm[bgmCursor] * (bVol * duckFactor)
+                            bgmCursor++
+                            if (bgmCursor >= bgmPcm.size) bgmCursor = 0
+                        }
+                    }
+
+                    // Clamp safely to signed 16-bit PCM
+                    val pcm = ShortArray(targetSamples) { i ->
+                        mix[i].toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                    }
 
                     var offset = 0
                     val chunkSamples = 1024
@@ -365,6 +459,30 @@ object VideoExporter {
             if (packets.isEmpty()) return@runCatching null
             EncodedAudioTrack(finalFmt, packets)
         }.getOrNull()
+    }
+
+    private fun decodeFullAudioToMono44k(path: String): ShortArray {
+        val file = File(path)
+        val (monoSrc, srcRate) = if (file.extension.equals("wav", ignoreCase = true)) {
+            decodeWavMono(file)
+        } else {
+            decodeWithCodecMono(file)
+        }
+        if (monoSrc.isEmpty() || srcRate <= 0) return ShortArray(0)
+        if (srcRate == EXPORT_SAMPLE_RATE) return monoSrc
+        val targetSamples = ((monoSrc.size.toLong() * EXPORT_SAMPLE_RATE) / srcRate).toInt().coerceAtLeast(1)
+        val out = ShortArray(targetSamples)
+        val ratio = srcRate.toDouble() / EXPORT_SAMPLE_RATE.toDouble()
+        for (i in 0 until targetSamples) {
+            val srcPos = i * ratio
+            val idx0 = srcPos.toInt()
+            if (idx0 >= monoSrc.size) break
+            val idx1 = min(idx0 + 1, monoSrc.lastIndex)
+            val frac = (srcPos - idx0).toFloat()
+            val sample = monoSrc[idx0] * (1f - frac) + monoSrc[idx1] * frac
+            out[i] = sample.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+        }
+        return out
     }
 
     private fun decodeAudioToMono44k(path: String, targetSamples: Int): ShortArray {

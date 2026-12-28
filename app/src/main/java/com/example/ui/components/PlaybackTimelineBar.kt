@@ -409,12 +409,12 @@ fun PlaybackTimelineBar(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .size(width = TRACK_RAIL_WIDTH, height = AUDIO_TRACK_HEIGHT)
-                            .clickable { onJumpToTab(StudioTab.DIALOG) },
+                            .clickable { onJumpToTab(StudioTab.AUDIO) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.GraphicEq,
-                            contentDescription = "Tambah suara dialog",
+                            contentDescription = "Buka tab Audio & SFX",
                             tint = HandleSky,
                             modifier = Modifier.size(15.dp),
                         )
@@ -653,11 +653,9 @@ fun PlaybackTimelineBar(
                                     val clipWidthDp = ((shotDurMs / 1000f) * DP_PER_SECOND).dp
                                     val isSelected = globalIdx == uiState.activeSceneIndex
                                     val hasAudio = !shot.audioPath.isNullOrBlank()
-                                    val bars = if (isSelected && uiState.waveformBars.isNotEmpty()) {
-                                        uiState.waveformBars
-                                    } else {
-                                        emptyList()
-                                    }
+                                    val hasSfx = shot.sfxEvents.isNotEmpty()
+                                    val bars = uiState.waveformMap[shot.id]
+                                        ?: if (isSelected) uiState.waveformBars else emptyList()
 
                                     Box(
                                         modifier = Modifier
@@ -665,15 +663,19 @@ fun PlaybackTimelineBar(
                                             .fillMaxHeight()
                                             .padding(horizontal = 1.dp)
                                             .clip(RoundedCornerShape(5.dp))
-                                            .background(if (hasAudio) AudioTrackBg else TimelineTrackBg)
+                                            .background(if (hasAudio || hasSfx) AudioTrackBg else TimelineTrackBg)
                                             .border(
                                                 width = 1.dp,
-                                                color = if (hasAudio) AudioTrackBorder.copy(alpha = 0.65f) else StudioOutlineSubtle,
+                                                color = when {
+                                                    hasAudio -> AudioTrackBorder.copy(alpha = 0.65f)
+                                                    hasSfx -> SketchYellow.copy(alpha = 0.55f)
+                                                    else -> StudioOutlineSubtle
+                                                },
                                                 shape = RoundedCornerShape(5.dp),
                                             )
                                             .clickable {
                                                 if (!isSelected) onSelectShot(globalIdx)
-                                                onJumpToTab(StudioTab.DIALOG)
+                                                onJumpToTab(StudioTab.AUDIO)
                                             },
                                     ) {
                                         if (hasAudio) {
@@ -697,9 +699,9 @@ fun PlaybackTimelineBar(
                                                     )
                                                 }
                                             }
-                                        } else if (isSelected) {
+                                        } else if (isSelected && !hasSfx) {
                                             Text(
-                                                text = "+ Audio",
+                                                text = "+ Audio / SFX",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = TextMuted,
                                                 maxLines = 1,
@@ -707,6 +709,18 @@ fun PlaybackTimelineBar(
                                                     .align(Alignment.CenterStart)
                                                     .padding(horizontal = 6.dp),
                                             )
+                                        }
+                                        // Draw SFX event markers right on top of the audio track at exact timestamps!
+                                        if (hasSfx) {
+                                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                                val r = 3.5.dp.toPx()
+                                                shot.sfxEvents.forEach { ev ->
+                                                    val cx = (ev.timeMs.toFloat() / shotDurMs.toFloat()).coerceIn(0f, 1f) * size.width
+                                                    val cy = r + 2.dp.toPx()
+                                                    drawCircle(color = TimelineBg, radius = r + 1.dp.toPx(), center = Offset(cx, cy))
+                                                    drawCircle(color = SketchYellow, radius = r, center = Offset(cx, cy))
+                                                }
+                                            }
                                         }
                                     }
                                 }

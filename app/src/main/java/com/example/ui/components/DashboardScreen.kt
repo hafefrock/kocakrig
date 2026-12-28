@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,8 +35,12 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.MovieCreation
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -66,8 +71,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import com.example.model.AspectMode
+import com.example.model.CustomCharacterTemplate
 import com.example.model.ProjectData
+import com.example.rig.CharacterCanvasRenderer
 import com.example.ui.StudioUiState
 import com.example.ui.formatTimeMs
 import com.example.ui.theme.ElectricCoral
@@ -96,13 +106,22 @@ fun DashboardScreen(
     onCreateProject: (String, AspectMode) -> Unit,
     onDuplicateProject: (ProjectData) -> Unit,
     onDeleteProject: (String) -> Unit,
+    onExportBackup: (ProjectData) -> Unit = {},
+    onImportBackup: () -> Unit = {},
+    onSaveCustomCharacter: (CustomCharacterTemplate) -> Unit = {},
+    onDuplicateCustomCharacter: (CustomCharacterTemplate) -> Unit = {},
+    onDeleteCustomCharacter: (String) -> Unit = {},
     onPickGalleryBg: () -> Unit,
     onDeleteSavedBg: (String) -> Unit,
     onOpenGuide: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var activeDashTab by remember { mutableIntStateOf(0) } // 0 = Proyek, 1 = Karakter
     var showNewProjectDialog by remember { mutableStateOf(false) }
+    var showCustomCharDialog by remember { mutableStateOf(false) }
+    var editingCustomChar by remember { mutableStateOf<CustomCharacterTemplate?>(null) }
     var pendingDeleteProject by remember { mutableStateOf<ProjectData?>(null) }
+    var pendingDeleteCustomChar by remember { mutableStateOf<CustomCharacterTemplate?>(null) }
     var pendingDeleteBgPath by remember { mutableStateOf<String?>(null) }
 
     val sortedProjects = remember(uiState.projects) {
@@ -140,63 +159,203 @@ fun DashboardScreen(
                     onOpenGuide = onOpenGuide,
                 )
 
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                // Dashboard Hub Switcher: Proyek | Karakter Kustom
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    // Hero Create New Project Card
-                    item(key = "hero_new_project") {
-                        NewProjectHeroCard(
-                            onClick = { showNewProjectDialog = true },
-                        )
-                    }
+                    SubToggleBar(
+                        options = listOf(
+                            "Proyek (${sortedProjects.size})",
+                            "Karakter (${uiState.customCharacters.size})",
+                        ),
+                        selectedIndex = activeDashTab,
+                        onSelect = { activeDashTab = it },
+                    )
+                }
 
-                    // Projects Section Header
-                    item(key = "projects_header") {
-                        SectionHeaderRow(
-                            title = "Proyek Saya",
-                            badgeText = "${sortedProjects.size}",
-                        )
-                    }
-
-                    // Projects Grid (with real mini-stage thumbnails)
-                    if (sortedProjects.isEmpty()) {
-                        item(key = "projects_empty") {
-                            EmptyProjectsCard(onCreateClick = { showNewProjectDialog = true })
+                if (activeDashTab == 0) {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        // Hero Create New Project Card
+                        item(key = "hero_new_project") {
+                            NewProjectHeroCard(
+                                onClick = { showNewProjectDialog = true },
+                            )
                         }
-                    } else {
-                        val rows = sortedProjects.chunked(columns)
-                        items(count = rows.size, key = { "row_${rows[it].first().id}" }) { rowIdx ->
-                            val rowItems = rows[rowIdx]
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                rowItems.forEach { proj ->
-                                    DashboardProjectCard(
-                                        project = proj,
-                                        isRecent = proj.id == uiState.project.id,
-                                        onOpen = { onOpenProject(proj) },
-                                        onDuplicate = { onDuplicateProject(proj) },
-                                        onDelete = { pendingDeleteProject = proj },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                repeat(columns - rowItems.size) {
-                                    Spacer(modifier = Modifier.weight(1f))
+
+                        // Projects Section Header + Import .kocak Backup button
+                        item(key = "projects_header") {
+                            SectionHeaderRow(
+                                title = "Proyek Saya",
+                                badgeText = "${sortedProjects.size}",
+                                trailing = {
+                                    Surface(
+                                        color = StudioSurfaceElevated,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, HandleSky.copy(alpha = 0.6f)),
+                                        modifier = Modifier
+                                            .height(36.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable(onClick = onImportBackup)
+                                            .testTag("dashboard_import_backup_button"),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.FileUpload,
+                                                contentDescription = "Impor backup proyek",
+                                                tint = HandleSky,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Text(
+                                                text = "Impor .kocak",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = HandleSky,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                        }
+
+                        // Projects Grid (with real mini-stage thumbnails)
+                        if (sortedProjects.isEmpty()) {
+                            item(key = "projects_empty") {
+                                EmptyProjectsCard(onCreateClick = { showNewProjectDialog = true })
+                            }
+                        } else {
+                            val rows = sortedProjects.chunked(columns)
+                            items(count = rows.size, key = { "row_${rows[it].first().id}" }) { rowIdx ->
+                                val rowItems = rows[rowIdx]
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    rowItems.forEach { proj ->
+                                        DashboardProjectCard(
+                                            project = proj,
+                                            isRecent = proj.id == uiState.project.id,
+                                            onOpen = { onOpenProject(proj) },
+                                            onBackup = { onExportBackup(proj) },
+                                            onDuplicate = { onDuplicateProject(proj) },
+                                            onDelete = { pendingDeleteProject = proj },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    repeat(columns - rowItems.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    // Saved Backgrounds Library Section
-                    item(key = "backgrounds_section") {
-                        SavedBackgroundsSection(
-                            savedPaths = uiState.savedBackgrounds,
-                            onAddBg = onPickGalleryBg,
-                            onSelectBgToManage = { pendingDeleteBgPath = it },
-                        )
+                        // Saved Backgrounds Library Section
+                        item(key = "backgrounds_section") {
+                            SavedBackgroundsSection(
+                                savedPaths = uiState.savedBackgrounds,
+                                onAddBg = onPickGalleryBg,
+                                onSelectBgToManage = { pendingDeleteBgPath = it },
+                            )
+                        }
+                    }
+                } else {
+                    // Dedicated Karakter Kustom Library Tab
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        item(key = "hero_new_custom_char") {
+                            NewCustomCharacterHeroCard(
+                                onClick = {
+                                    editingCustomChar = null
+                                    showCustomCharDialog = true
+                                },
+                            )
+                        }
+
+                        item(key = "custom_char_header") {
+                            SectionHeaderRow(
+                                title = "Karakter Kustom Tersimpan",
+                                badgeText = "${uiState.customCharacters.size}",
+                            )
+                        }
+
+                        if (uiState.customCharacters.isEmpty()) {
+                            item(key = "custom_char_empty") {
+                                Surface(
+                                    color = StudioSurfaceElevated,
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = BorderStroke(1.dp, StudioOutlineSubtle),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            editingCustomChar = null
+                                            showCustomCharDialog = true
+                                        },
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 28.dp, horizontal = 20.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Person,
+                                            contentDescription = null,
+                                            tint = TextMuted,
+                                            modifier = Modifier.size(36.dp),
+                                        )
+                                        Text(
+                                            text = "Belum ada karakter kustom",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = TextPrimary,
+                                        )
+                                        Text(
+                                            text = "Rakit tokoh unikmu di sini agar langsung siap dipakai ulang di semua proyek.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextSecondary,
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            val rows = uiState.customCharacters.chunked(columns)
+                            items(count = rows.size, key = { "cc_row_${rows[it].first().id}" }) { rowIdx ->
+                                val rowItems = rows[rowIdx]
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    rowItems.forEach { tpl ->
+                                        CustomCharacterCard(
+                                            template = tpl,
+                                            onEdit = {
+                                                editingCustomChar = tpl
+                                                showCustomCharDialog = true
+                                            },
+                                            onDuplicate = { onDuplicateCustomCharacter(tpl) },
+                                            onDelete = { pendingDeleteCustomChar = tpl },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    repeat(columns - rowItems.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -211,6 +370,54 @@ fun DashboardScreen(
                 onCreateProject(name, aspect)
             },
             onDismiss = { showNewProjectDialog = false },
+        )
+    }
+
+    if (showCustomCharDialog) {
+        CustomCharacterEditorDialog(
+            initial = editingCustomChar,
+            onSave = { tpl ->
+                onSaveCustomCharacter(tpl)
+                showCustomCharDialog = false
+                editingCustomChar = null
+            },
+            onDismiss = {
+                showCustomCharDialog = false
+                editingCustomChar = null
+            },
+        )
+    }
+
+    pendingDeleteCustomChar?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteCustomChar = null },
+            containerColor = StudioSurfaceElevated,
+            title = {
+                Text("Hapus \"${target.name}\"?", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+            },
+            text = {
+                Text(
+                    "Karakter ini akan dihapus dari koleksi Dashboard.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteCustomCharacter(target.id)
+                        pendingDeleteCustomChar = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ElectricCoral, contentColor = Color.White),
+                ) {
+                    Text("Hapus")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteCustomChar = null }) {
+                    Text("Batal", color = TextSecondary)
+                }
+            },
         )
     }
 
@@ -465,6 +672,7 @@ private fun DashboardProjectCard(
     project: ProjectData,
     isRecent: Boolean,
     onOpen: () -> Unit,
+    onBackup: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -557,6 +765,17 @@ private fun DashboardProjectCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(
+                    onClick = onBackup,
+                    modifier = Modifier.testTag("dashboard_backup_${project.id}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Download,
+                        contentDescription = "Simpan backup .kocak",
+                        tint = HandleSky,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                IconButton(
                     onClick = onDuplicate,
                     modifier = Modifier.testTag("dashboard_duplicate_${project.id}"),
                 ) {
@@ -577,6 +796,140 @@ private fun DashboardProjectCard(
                         tint = ElectricCoral,
                         modifier = Modifier.size(19.dp),
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewCustomCharacterHeroCard(
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = HandleSky,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .testTag("dashboard_new_custom_char_card"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Buat Karakter Kustom",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = StudioBg,
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = "Rakit warna, bentuk, aksesoris & properti untuk semua proyek",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StudioBg.copy(alpha = 0.85f),
+                    maxLines = 2,
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(StudioBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = "Buat karakter kustom",
+                    tint = HandleSky,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomCharacterCard(
+    template: CustomCharacterTemplate,
+    onEdit: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = StudioSurfaceElevated,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, StudioOutline),
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onEdit)
+            .testTag("custom_char_card_${template.id}"),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1.05f)
+                    .background(StudioSurfaceHighest)
+                    .padding(8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawIntoCanvas { canvas ->
+                        CharacterCanvasRenderer.drawCharacterPreview(
+                            canvas = canvas.nativeCanvas,
+                            char = template.character,
+                            width = size.width,
+                            height = size.height,
+                        )
+                    }
+                }
+                Surface(
+                    color = ScrimHeavy,
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.align(Alignment.TopStart),
+                ) {
+                    Text(
+                        text = template.character.bodyStyle.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = 10.dp, top = 8.dp),
+            ) {
+                Text(
+                    text = template.name,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onEdit) {
+                    Icon(Icons.Rounded.Edit, contentDescription = "Edit karakter", tint = SketchYellow, modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = onDuplicate) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplikat karakter", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Hapus karakter", tint = ElectricCoral, modifier = Modifier.size(18.dp))
                 }
             }
         }

@@ -30,6 +30,11 @@ data class AudioEnvelope(
 
 class AudioEngine(private val context: Context) {
     private var mediaPlayer: MediaPlayer? = null
+    private var bgmPlayer: MediaPlayer? = null
+    private var bgmCurrentPath: String? = null
+    private var voiceVolume: Float = 1.0f
+    private var bgmVolume: Float = 0.45f
+    private val sfxPlayers = mutableListOf<MediaPlayer>()
     private var audioRecord: AudioRecord? = null
     @Volatile
     private var isRecordingFlag = false
@@ -40,7 +45,24 @@ class AudioEngine(private val context: Context) {
         File(context.filesDir, "recordings").apply { mkdirs() }
     }
 
-    suspend fun copyAudioUriToInternal(uri: Uri, sceneId: String): Pair<File, String>? = withContext(Dispatchers.IO) {
+    private val bgmDir: File by lazy {
+        File(context.filesDir, "bgm").apply { mkdirs() }
+    }
+
+    private val sfxDir: File by lazy {
+        File(context.filesDir, "custom_sfx").apply { mkdirs() }
+    }
+
+    suspend fun copyAudioUriToInternal(uri: Uri, sceneId: String): Pair<File, String>? =
+        copyUriToDir(uri, recordingsDir, "scene_${sceneId}")
+
+    suspend fun copyBgmUriToInternal(uri: Uri): Pair<File, String>? =
+        copyUriToDir(uri, bgmDir, "bgm")
+
+    suspend fun copySfxUriToInternal(uri: Uri): Pair<File, String>? =
+        copyUriToDir(uri, sfxDir, "sfx")
+
+    private suspend fun copyUriToDir(uri: Uri, targetDir: File, prefix: String): Pair<File, String>? = withContext(Dispatchers.IO) {
         runCatching {
             val resolver = context.contentResolver
             var displayName = "audio_${System.currentTimeMillis()}"
@@ -51,7 +73,7 @@ class AudioEngine(private val context: Context) {
                 }
             }
             val ext = displayName.substringAfterLast('.', "m4a").lowercase()
-            val outFile = File(recordingsDir, "scene_${sceneId}_${System.currentTimeMillis()}.$ext")
+            val outFile = File(targetDir, "${prefix}_${System.currentTimeMillis()}.$ext")
             resolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(outFile).use { output -> input.copyTo(output) }
             } ?: return@runCatching null
@@ -260,14 +282,21 @@ class AudioEngine(private val context: Context) {
         )
     }
 
-    // ---- Playback ----
+    // ---- Playback (Dialog voice + looping BGM + concurrent SFX) ----
 
-    fun playFile(path: String, startMs: Long = 0L, onCompletion: () -> Unit = {}) {
+    fun setVoiceVolume(volume: Float) {
+        voiceVolume = volume.coerceIn(0f, 1f)
+        runCatching { mediaPlayer?.setVolume(voiceVolume, voiceVolume) }
+    }
+
+    fun playFile(path: String, startMs: Long = 0L, volume: Float = voiceVolume, onCompletion: () -> Unit = {}) {
         stopPlayback()
+        voiceVolume = volume.coerceIn(0f, 1f)
         runCatching {
             val mp = MediaPlayer()
             mp.setDataSource(path)
             mp.prepare()
+            mp.setVolume(voiceVolume, voiceVolume)
             if (startMs > 0L && startMs < mp.duration) mp.seekTo(startMs.toInt())
             mp.setOnCompletionListener { onCompletion() }
             mp.start()
@@ -291,6 +320,101 @@ class AudioEngine(private val context: Context) {
             mediaPlayer?.release()
         }
         mediaPlayer = null
+    }
+
+    fun setBgmVolume(volume: Float) {
+        bgmVolume = volume.coerceIn(0f, 1f)
+        runCatching { bgmPlayer?.setVolume(bgmVolume, bgmVolume) }
+    }
+
+    fun playBgm(path: String, startMs: Long = 0L, volume: Float = bgmVolume, loop: Boolean = true) {
+        bgmVolume = volume.coerceIn(0f, 1f)
+        val existing = bgmPlayer
+        if (existing != null && bgmCurrentPath == path) {
+            runCatching {
+                existing.setVolume(bgmVolume, bgmVolume)
+                existing.isLooping = loop
+                val dur = existing.duration.coerceAtLeast(1)
+                val target = if (loop) (startMs % dur).toInt() else startMs.coerceIn(0L, dur.toLong()).toInt()
+                existing.seekTo(target)
+                if (!existing.isPlaying) existing.start()
+            }
+            return
+        }
+        stopBgm()
+        runCatching {
+            val mp = MediaPlayer()
+            mp.setDataSource(path)
+            mp.prepare()
+            mp.isLooping = loop
+            mp.setVolume(bgmVolume, bgmVolume)
+            val dur = mp.duration.coerceAtLeast(1)
+            if (startMs > 0L) {
+                val target = if (loop) (startMs % dur).toInt() else startMs.coerceIn(0L, dur.toLong()).toInt()
+                mp.seekTo(target)
+            }
+            mp.start()
+            bgmPlayer = mp
+            bgmCurrentPath = path
+        }
+    }
+
+    fun isBgmPlaying(): Boolean = runCatching { bgmPlayer?.isPlaying == true }.getOrDefault(false)
+
+    fun pauseBgm() {
+        runCatching { bgmPlayer?.pause() }
+    }
+
+    fun stopBgm() {
+        runCatching {
+            bgmPlayer?.stop()
+            bgmPlayer?.release()
+        }
+        bgmPlayer = null
+        bgmCurrentPath = null
+    }
+
+    fun playSfx(path: String, volume: Float = 0.85f) {
+        val v = volume.coerceIn(0f, 1f)
+        if (v <= 0.001f) return
+        runCatching {
+            if (sfxPlayers.size >= 6) {
+                val oldest = sfxPlayers.removeAt(0)
+                runCatching {
+                    oldest.stop()
+                    oldest.release()
+                }
+            }
+            val mp = MediaPlayer()
+            mp.setDataSource(path)
+            mp.prepare()
+            mp.setVolume(v, v)
+            mp.setOnCompletionListener { finished ->
+                synchronized(sfxPlayers) { sfxPlayers.remove(finished) }
+                runCatching { finished.release() }
+            }
+            mp.setOnErrorListener { failed, _, _ ->
+                synchronized(sfxPlayers) { sfxPlayers.remove(failed) }
+                runCatching { failed.release() }
+                true
+            }
+            synchronized(sfxPlayers) { sfxPlayers.add(mp) }
+            mp.start()
+        }
+    }
+
+    fun stopAllSfx() {
+        val copy = synchronized(sfxPlayers) {
+            val list = sfxPlayers.toList()
+            sfxPlayers.clear()
+            list
+        }
+        copy.forEach { mp ->
+            runCatching {
+                mp.stop()
+                mp.release()
+            }
+        }
     }
 
     // ---- Live Mic Recording (WAV PCM 16kHz mono + real-time RMS/ZCR) ----
@@ -416,6 +540,8 @@ class AudioEngine(private val context: Context) {
 
     fun release() {
         stopPlayback()
+        stopBgm()
+        stopAllSfx()
         stopRecording()
     }
 }

@@ -110,6 +110,7 @@ enum class StickerType(val label: String) {
     SPARKLE("Kilau"),
     HEART("Hati"),
     IDEA("Ide"),
+    CUSTOM_IMAGE("Foto"),
 }
 
 @JsonClass(generateAdapter = true)
@@ -120,6 +121,7 @@ data class StickerOverlay(
     val posY: Float = 0.30f,
     val scale: Float = 1.0f,
     val rotation: Float = 0f,
+    val customImagePath: String? = null,
 )
 
 enum class BackgroundPreset(val label: String) {
@@ -147,7 +149,44 @@ enum class StudioTab(val label: String) {
     FX("Efek"),
     STICKER("Stiker"),
     DIALOG("Dialog"),
+    AUDIO("Audio"),
 }
+
+enum class SfxPreset(val label: String, val tag: String) {
+    BOING("Mantul", "sfx_boing"),
+    BONK("Plek!", "sfx_bonk"),
+    WHOOSH("Wussh", "sfx_whoosh"),
+    POP("Plop", "sfx_pop"),
+    DING("Ting!", "sfx_ding"),
+    RIMSHOT("Ba-Dum", "sfx_rimshot"),
+    BOOM("DUAR!", "sfx_boom"),
+    SLIP("Kepleset", "sfx_slip"),
+    ERROR("Salah!", "sfx_error"),
+    SPARKLE("Kilau", "sfx_sparkle"),
+    DRAMA("Ngeri!", "sfx_drama"),
+    CRICKET("Jangkrik", "sfx_cricket"),
+    CUSTOM("File", "sfx_custom"),
+}
+
+enum class BgmPreset(val label: String, val mood: String) {
+    NONE("Tanpa Musik", "Sunyi"),
+    SANTAI("Santai", "Ukulele warung"),
+    KEPO("Kepo Lucu", "Komedi ringan"),
+    DRAMA("Tegang", "Misteri & plot twist"),
+    HEBOH("Heboh!", "Cepat & seru"),
+    GALAU("Galau", "Piano sedih"),
+    CUSTOM("File Musik", "MP3 / WAV / M4A"),
+}
+
+@JsonClass(generateAdapter = true)
+data class SfxEvent(
+    val id: String = UUID.randomUUID().toString(),
+    val preset: SfxPreset = SfxPreset.BOING,
+    val label: String = preset.label,
+    val timeMs: Long = 0L,
+    val customPath: String? = null,
+    val volume: Float = 1.0f,
+)
 
 @JsonClass(generateAdapter = true)
 data class Vec2(val x: Float = 0f, val y: Float = 0f)
@@ -210,6 +249,9 @@ data class CharacterState(
 
 enum class KeyframeEasing(val label: String) {
     EASE_IN_OUT("Halus"),
+    EASE_IN("Cepat"),
+    EASE_OUT("Lambat"),
+    OVERSHOOT("Pegas"),
     BOUNCE("Mantul"),
     LINEAR("Lurus"),
     SNAP("Patah"),
@@ -274,6 +316,9 @@ data class SceneState(
     val animSpeed: Float = 1.0f,
     val lipSensitivity: Float = 1.2f,
     val headNodOnTalk: Boolean = true,
+    val sfxEvents: List<SfxEvent> = emptyList(),
+    val voiceVolume: Float = 1.0f,
+    val sfxVolume: Float = 0.85f,
 ) {
     val isCameraDefault: Boolean
         get() = kotlin.math.abs(camZoom - 1.0f) < 0.02f &&
@@ -289,6 +334,19 @@ data class ProjectData(
     val aspectMode: AspectMode = AspectMode.PORTRAIT_9_16,
     val scenes: List<SceneState> = listOf(SceneState()),
     val updatedAt: Long = System.currentTimeMillis(),
+    val bgmPreset: BgmPreset = BgmPreset.NONE,
+    val bgmPath: String? = null,
+    val bgmName: String? = null,
+    val bgmVolume: Float = 0.45f,
+    val bgmAutoDuck: Boolean = true,
+)
+
+@JsonClass(generateAdapter = true)
+data class CustomCharacterTemplate(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String = "Karakter Kustom",
+    val character: CharacterState = CharacterState(name = "Karakter Kustom"),
+    val createdAt: Long = System.currentTimeMillis(),
 )
 
 fun createStarterProject(): ProjectData {

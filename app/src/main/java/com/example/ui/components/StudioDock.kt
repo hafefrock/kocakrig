@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -81,6 +82,9 @@ fun StudioDock(
     onPickGalleryBg: () -> Unit,
     onUploadAudio: () -> Unit,
     onToggleRecord: () -> Unit,
+    onImportBgm: () -> Unit,
+    onImportSfx: () -> Unit,
+    onPickCustomSticker: () -> Unit = {},
     alwaysExpanded: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -172,8 +176,9 @@ fun StudioDock(
                                 StudioTab.BG -> BgTabContent(uiState, viewModel, onPickGalleryBg)
                                 StudioTab.CAMERA -> CameraTabContent(uiState, viewModel)
                                 StudioTab.FX -> FxTabContent(uiState, viewModel)
-                                StudioTab.STICKER -> StickerTabContent(uiState, viewModel)
+                                StudioTab.STICKER -> StickerTabContent(uiState, viewModel, onPickCustomSticker)
                                 StudioTab.DIALOG -> DialogTabContent(uiState, viewModel, onUploadAudio, onToggleRecord)
+                                StudioTab.AUDIO -> AudioTabContent(uiState, viewModel, onImportBgm, onImportSfx)
                             }
                         }
                     }
@@ -219,6 +224,7 @@ private fun ToolStripRow(
                 StudioTab.FX -> Icons.Rounded.AutoAwesome
                 StudioTab.STICKER -> Icons.Rounded.EmojiEmotions
                 StudioTab.DIALOG -> Icons.Rounded.RecordVoiceOver
+                StudioTab.AUDIO -> Icons.Rounded.MusicNote
             }
             Box(
                 modifier = Modifier

@@ -22,6 +22,8 @@ object KeyframeEvaluator {
         return when (easing) {
             KeyframeEasing.SNAP -> if (t >= 1f) 1f else 0f
             KeyframeEasing.LINEAR -> t
+            KeyframeEasing.EASE_IN -> t * t * t
+            KeyframeEasing.EASE_OUT -> 1f - (1f - t).pow(3)
             KeyframeEasing.EASE_IN_OUT -> {
                 if (t < 0.5f) {
                     2f * t * t
@@ -29,11 +31,31 @@ object KeyframeEvaluator {
                     1f - (-2f * t + 2f).pow(2) / 2f
                 }
             }
-            KeyframeEasing.BOUNCE -> {
+            KeyframeEasing.OVERSHOOT -> {
                 // Playful cartoon overshoot (easeOutBack)
                 val c1 = 1.70158f
                 val c3 = c1 + 1f
                 1f + c3 * (t - 1f).pow(3) + c1 * (t - 1f).pow(2)
+            }
+            KeyframeEasing.BOUNCE -> {
+                // Classic easeOutBounce
+                val n1 = 7.5625f
+                val d1 = 2.75f
+                when {
+                    t < 1f / d1 -> n1 * t * t
+                    t < 2f / d1 -> {
+                        val u1 = t - 1.5f / d1
+                        n1 * u1 * u1 + 0.75f
+                    }
+                    t < 2.5f / d1 -> {
+                        val u2 = t - 2.25f / d1
+                        n1 * u2 * u2 + 0.9375f
+                    }
+                    else -> {
+                        val u3 = t - 2.625f / d1
+                        n1 * u3 * u3 + 0.984375f
+                    }
+                }
             }
         }
     }

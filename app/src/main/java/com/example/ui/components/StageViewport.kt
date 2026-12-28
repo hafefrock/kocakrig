@@ -13,20 +13,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.Wallpaper
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,8 +66,7 @@ fun StageViewport(
     onSelectSticker: (String?) -> Unit,
     onMoveSticker: (String, Float, Float) -> Unit,
     onTransformSticker: (String, Float, Float) -> Unit,
-    onAddCharacter: () -> Unit = {},
-    onOpenBackgrounds: () -> Unit = {},
+    onTapEmpty: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -93,6 +84,7 @@ fun StageViewport(
     val latestOnSelectSticker by rememberUpdatedState(onSelectSticker)
     val latestOnMoveSticker by rememberUpdatedState(onMoveSticker)
     val latestOnTransformSticker by rememberUpdatedState(onTransformSticker)
+    val latestOnTapEmpty by rememberUpdatedState(onTapEmpty)
 
     val scene = uiState.effectiveSceneForStage
     val aspect = uiState.project.aspectMode
@@ -144,13 +136,19 @@ fun StageViewport(
                         return@detectTapGestures
                     }
                     latestOnSelectSticker(null)
-                    val hit = currentScene.characters.minByOrNull { ch ->
+                    val baseRigH = minOf(w * 0.92f, h * 0.72f)
+                    val hit = currentScene.characters.asReversed().firstOrNull { ch ->
+                        val drawScale = (baseRigH / CharacterCanvasRenderer.RIG_VIEW_H) * ch.scale
                         val cx = ch.posX * w
-                        val cy = (ch.posY - 0.25f) * h
-                        hypot(worldTap.x - cx, worldTap.y - cy)
+                        val cy = ch.posY * h - 275f * drawScale
+                        val rx = 185f * drawScale
+                        val ry = 310f * drawScale
+                        kotlin.math.abs(worldTap.x - cx) <= rx && kotlin.math.abs(worldTap.y - cy) <= ry
                     }
                     if (hit != null) {
                         latestOnSelect(hit.id)
+                    } else {
+                        latestOnTapEmpty()
                     }
                 }
             }
@@ -172,9 +170,11 @@ fun StageViewport(
                         transformingStickerId = null
 
                         // 1) Check selected sticker's corner scale+rotate handle first!
-                        val selSticker = st.selectedStickerId?.let { id ->
-                            currentScene.stickers.firstOrNull { it.id == id }
-                        }
+                        val selSticker = if (!st.isPlaying) {
+                            st.selectedStickerId?.let { id ->
+                                currentScene.stickers.firstOrNull { it.id == id }
+                            }
+                        } else null
                         if (selSticker != null) {
                             val hPos = CharacterCanvasRenderer.getStickerHandleInStage(w, h, selSticker, currentScene)
                             if (hypot(start.x - hPos.x, start.y - hPos.y) <= handleHitRadiusPx) {
@@ -184,10 +184,12 @@ fun StageViewport(
                         }
 
                         // 2) Check sticker body (top-most first)
-                        val hitSticker = currentScene.stickers.asReversed().firstOrNull { stk ->
-                            val hitR = (baseSize * stk.scale * 0.68f).coerceAtLeast(28f)
-                            hypot(worldStart.x - stk.posX * w, worldStart.y - stk.posY * h) <= hitR
-                        }
+                        val hitSticker = if (!st.isPlaying) {
+                            currentScene.stickers.asReversed().firstOrNull { stk ->
+                                val hitR = (baseSize * stk.scale * 0.68f).coerceAtLeast(28f)
+                                hypot(worldStart.x - stk.posX * w, worldStart.y - stk.posY * h) <= hitR
+                            }
+                        } else null
                         if (hitSticker != null) {
                             latestOnSelectSticker(hitSticker.id)
                             draggingStickerId = hitSticker.id
@@ -195,7 +197,7 @@ fun StageViewport(
                         }
 
                         // 3) Check character IK handles
-                        if (currentSelected != null && st.showHandles && st.selectedStickerId == null) {
+                        if (currentSelected != null && st.showHandles && !st.isPlaying && st.selectedStickerId == null) {
                             val eval = RigAnimator.evaluate(
                                 currentSelected,
                                 st.animTimeSec * currentScene.animSpeed * currentSelected.animSpeed,
@@ -216,12 +218,18 @@ fun StageViewport(
                             }
                         }
 
-                        // 4) Move character body
-                        latestOnSelectSticker(null)
-                        val hitChar = currentScene.characters.minByOrNull { ch ->
-                            hypot(worldStart.x - ch.posX * w, worldStart.y - (ch.posY - 0.22f) * h)
+                        // 4) Move character body (bounding-box hit-test so empty drag won't grab distant characters)
+                        val baseRigH = minOf(w * 0.92f, h * 0.72f)
+                        val hitChar = currentScene.characters.asReversed().firstOrNull { ch ->
+                            val drawScale = (baseRigH / CharacterCanvasRenderer.RIG_VIEW_H) * ch.scale
+                            val cx = ch.posX * w
+                            val cy = ch.posY * h - 275f * drawScale
+                            val rx = 185f * drawScale
+                            val ry = 310f * drawScale
+                            kotlin.math.abs(worldStart.x - cx) <= rx && kotlin.math.abs(worldStart.y - cy) <= ry
                         }
                         if (hitChar != null) {
+                            latestOnSelectSticker(null)
                             latestOnSelect(hitChar.id)
                             draggingBodyCharId = hitChar.id
                         }
@@ -325,70 +333,17 @@ fun StageViewport(
                         audioMouth = uiState.liveMouth,
                         audioNodY = uiState.liveNodY,
                         selectedCharId = selectedChar?.id,
-                        showHandles = uiState.showHandles,
+                        showHandles = uiState.showHandles && !uiState.isPlaying,
                         boilSeed = uiState.boilSeed,
                         isExport = false,
                         titleTypeface = titleTypeface,
-                        selectedStickerId = uiState.selectedStickerId,
+                        selectedStickerId = if (uiState.isPlaying) null else uiState.selectedStickerId,
                     )
                 }
             }
 
-            if (scene.characters.isEmpty() && scene.stickers.isEmpty()) {
-                Surface(
-                    color = ScrimHeavy,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 10.dp, vertical = 12.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    ) {
-                        Button(
-                            onClick = onAddCharacter,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = SketchYellow,
-                                contentColor = OnSketchYellow,
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("stage_empty_add_character"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PersonAdd,
-                                contentDescription = null,
-                                modifier = Modifier.size(17.dp),
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text("Tokoh", maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = onOpenBackgrounds,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.5f)),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("stage_empty_pick_bg"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Wallpaper,
-                                contentDescription = null,
-                                modifier = Modifier.size(17.dp),
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text("Latar", maxLines = 1)
-                        }
-                    }
-                }
-            }
-
-            // Compact floating HUD badge top-left
-            if (selectedChar != null) {
+            // Compact floating HUD badge top-left (auto-hides during playback or when nothing is selected)
+            if (selectedChar != null && uiState.showHandles && !uiState.isPlaying && uiState.selectedStickerId == null) {
                 Surface(
                     color = ScrimHeavy,
                     shape = RoundedCornerShape(999.dp),

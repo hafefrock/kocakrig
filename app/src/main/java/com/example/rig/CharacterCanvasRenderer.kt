@@ -165,14 +165,25 @@ object CharacterCanvasRenderer {
             canvas.save()
             canvas.translate(sx, sy)
             canvas.rotate(sticker.rotation)
-            drawStickerGraphic(
-                canvas = canvas,
-                type = sticker.type,
-                cx = 0f,
-                cy = 0f,
-                size = drawSize,
-                timeSec = timeSec,
-            )
+            if (sticker.type == StickerType.CUSTOM_IMAGE) {
+                drawCustomStickerImageInternal(
+                    canvas = canvas,
+                    imagePath = sticker.customImagePath,
+                    cx = 0f,
+                    cy = 0f,
+                    size = drawSize,
+                    timeSec = timeSec,
+                )
+            } else {
+                drawStickerGraphic(
+                    canvas = canvas,
+                    type = sticker.type,
+                    cx = 0f,
+                    cy = 0f,
+                    size = drawSize,
+                    timeSec = timeSec,
+                )
+            }
             if (!isExport && sticker.id == selectedStickerId) {
                 val p = rendererPaints()
                 val half = drawSize * 0.62f
@@ -353,6 +364,50 @@ object CharacterCanvasRenderer {
         width: Float,
         height: Float,
     ) = drawHandPropPreviewInternal(canvas, prop, width, height)
+
+    /**
+     * Renders a clean, centered mini preview of a character (no handles, no boil, no VFX)
+     * for visual selection cards in CharacterTab (body style, facing direction, etc.).
+     */
+    fun drawCharacterPreview(
+        canvas: Canvas,
+        char: CharacterState,
+        width: Float,
+        height: Float,
+    ) {
+        val previewChar = char.copy(
+            anim = com.example.model.AnimPreset.NONE,
+            pose = RigAnimator.restPose(char.view, char.bodyStyle),
+            lineBoil = false,
+            showShadow = true,
+            headVfx = emptyList(),
+        )
+        val eval = RigAnimator.evaluate(
+            character = previewChar,
+            timeSec = 0f,
+            audioMouth = null,
+            audioNodY = 0f,
+            isBlinking = false,
+        )
+        // Frame bounds cover Classic + Alien (including antennae/hats) with clean margin
+        val drawScale = min(width / 460f, height / 620f) * 0.94f
+        val offsetX = width * 0.5f - 300f * drawScale
+        val offsetY = height * 0.5f - 295f * drawScale
+        canvas.save()
+        canvas.translate(offsetX, offsetY)
+        canvas.scale(drawScale, drawScale)
+        drawCharacter(
+            canvas = canvas,
+            char = previewChar,
+            eval = eval,
+            timeSec = 0f,
+            boilSeed = 1,
+            showHandles = false,
+            showSelectionRing = false,
+            activeVfx = emptyList(),
+        )
+        canvas.restore()
+    }
 
     private fun drawCharacter(
         canvas: Canvas,

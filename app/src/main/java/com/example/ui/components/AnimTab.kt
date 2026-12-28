@@ -1,17 +1,37 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import com.example.rig.KeyframeEvaluator
+import com.example.ui.theme.StudioOutline
+import com.example.ui.theme.StudioSurface
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
@@ -235,14 +255,24 @@ fun AnimTabContent(
             }
 
             else -> {
-                SectionLabel("Kurva Gerak (${ch.name})")
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                SectionLabel("Graph Editor · Kurva Gerak (${ch.name})")
+                EasingGraphPreview(
+                    easing = uiState.selectedEasing,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(68.dp),
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                ) {
                     KeyframeEasing.entries.forEach { easing ->
                         StudioChip(
                             label = easing.label,
                             selected = uiState.selectedEasing == easing,
                             onClick = { viewModel.setSelectedEasing(easing) },
-                            modifier = Modifier.weight(1f),
                             accent = HandleSky,
                             onAccent = StudioBg,
                             tag = "easing_${easing.name.lowercase()}",
@@ -308,6 +338,77 @@ fun AnimTabContent(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun EasingGraphPreview(
+    easing: KeyframeEasing,
+    modifier: Modifier = Modifier,
+) {
+    val transition = rememberInfiniteTransition(label = "easing_preview_dot")
+    val u by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "easing_u",
+    )
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(StudioSurface)
+            .border(1.dp, StudioOutline, RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .testTag("easing_graph_preview"),
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            val padTop = h * 0.18f
+            val padBottom = h * 0.16f
+            val usableH = (h - padTop - padBottom).coerceAtLeast(10f)
+
+            // Subtle reference grid lines
+            val gridColor = StudioOutline.copy(alpha = 0.45f)
+            drawLine(gridColor, Offset(0f, padTop), Offset(w, padTop), strokeWidth = 1f)
+            drawLine(gridColor, Offset(0f, h - padBottom), Offset(w, h - padBottom), strokeWidth = 1f)
+            drawLine(gridColor, Offset(w * 0.5f, 0f), Offset(w * 0.5f, h), strokeWidth = 1f)
+
+            // Linear reference diagonal
+            drawLine(
+                color = TextSecondary.copy(alpha = 0.25f),
+                start = Offset(0f, h - padBottom),
+                end = Offset(w, padTop),
+                strokeWidth = 1.5f,
+            )
+
+            // Real easing curve matching KeyframeEvaluator!
+            val path = Path()
+            val steps = 48
+            for (i in 0..steps) {
+                val t = i.toFloat() / steps.toFloat()
+                val v = KeyframeEvaluator.applyEasing(t, easing)
+                val x = t * w
+                val y = (h - padBottom) - v * usableH
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawPath(
+                path = path,
+                color = HandleSky,
+                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
+            )
+
+            // Animated dot gliding along the curve
+            val curV = KeyframeEvaluator.applyEasing(u, easing)
+            val dx = u * w
+            val dy = (h - padBottom) - curV * usableH
+            drawCircle(color = SketchYellow, radius = 4.5.dp.toPx(), center = Offset(dx, dy))
+            drawCircle(color = StudioBg, radius = 1.8.dp.toPx(), center = Offset(dx, dy))
         }
     }
 }

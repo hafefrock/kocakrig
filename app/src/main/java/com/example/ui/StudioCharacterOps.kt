@@ -2,7 +2,9 @@ package com.example.ui
 
 import com.example.model.AccessoryType
 import com.example.model.AnimPreset
+import com.example.model.BodyStyle
 import com.example.model.CharacterState
+import com.example.model.HandPropType
 import com.example.model.RigPose
 import com.example.model.RigView
 import com.example.model.SceneState
@@ -66,24 +68,30 @@ internal fun computeDraggedPose(
     }
 }
 
-internal fun buildNewCharacter(existingCount: Int): CharacterState {
-    val names = listOf("Budi", "Asep", "Udin")
-    val colors = listOf(0xFFFFFE22L, 0xFF38BDF8L, 0xFFFB7185L)
-    val view = if (existingCount % 2 == 1) RigView.THREE_QUARTER_LEFT else RigView.THREE_QUARTER_RIGHT
+internal fun buildNewCharacter(
+    existingCharacters: List<CharacterState>,
+    bodyStyle: BodyStyle = BodyStyle.CLASSIC,
+): CharacterState {
+    val existingNames = existingCharacters.map { it.name }.toSet()
+    var num = 1
+    while ("Tokoh $num" in existingNames) num++
+    val colors = listOf(0xFFFFFE22L, 0xFF38BDF8L, 0xFFFB7185L, 0xFF4ADE80L, 0xFFC084FCL, 0xFFFB923CL, 0xFFF8FAFCL, 0xFFFDE68AL)
+    val spawnPositions = listOf(0.50f, 0.28f, 0.72f, 0.38f, 0.62f, 0.20f, 0.80f)
+    val count = existingCharacters.size
+    val view = if (count % 2 == 1) RigView.THREE_QUARTER_LEFT else RigView.THREE_QUARTER_RIGHT
     return CharacterState(
         id = UUID.randomUUID().toString(),
-        name = names.getOrElse(existingCount) { "Tokoh ${existingCount + 1}" },
-        bodyColorHex = colors.getOrElse(existingCount) { 0xFF4ADE80L },
+        name = "Tokoh $num",
+        bodyColorHex = colors[count % colors.size],
+        bodyStyle = bodyStyle,
         view = view,
-        posX = when (existingCount) {
-            0 -> 0.50f
-            1 -> 0.72f
-            else -> 0.50f
-        },
+        posX = spawnPositions[count % spawnPositions.size],
         posY = 0.85f,
         scale = 0.88f,
-        accessory = if (existingCount == 2) AccessoryType.HAIR else AccessoryType.NONE,
-        pose = RigAnimator.restPose(view),
+        accessory = AccessoryType.NONE,
+        extraAccessories = emptyList(),
+        handProp = HandPropType.NONE,
+        pose = RigAnimator.restPose(view, bodyStyle),
     )
 }
 

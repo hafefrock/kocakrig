@@ -125,6 +125,66 @@ internal fun drawStickerGraphicInternal(
             canvas.drawRoundRect(base, s * 0.10f, s * 0.10f, pc.resetFill(RendererPalette.SLATE))
             canvas.drawRoundRect(base, s * 0.10f, s * 0.10f, pc.resetStroke(ink, outlineStroke * 0.85f))
         }
+
+        StickerType.CUSTOM_IMAGE -> {
+            // Fallback placeholder when drawn without a custom path (e.g., picker icon)
+            val card = RectF(-s * 0.72f, -s * 0.72f, s * 0.72f, s * 0.72f)
+            canvas.drawRoundRect(card, s * 0.18f, s * 0.18f, pc.resetFill(RendererPalette.SKY_LIGHT))
+            canvas.drawRoundRect(card, s * 0.18f, s * 0.18f, pc.resetStroke(ink, outlineStroke))
+            canvas.drawCircle(-s * 0.24f, -s * 0.22f, s * 0.16f, pc.resetFillAlt(RendererPalette.GOLD))
+            val mountain = Path().apply {
+                moveTo(-s * 0.56f, s * 0.52f)
+                lineTo(-s * 0.12f, -s * 0.04f)
+                lineTo(s * 0.18f, s * 0.28f)
+                lineTo(s * 0.38f, s * 0.06f)
+                lineTo(s * 0.58f, s * 0.52f)
+                close()
+            }
+            canvas.drawPath(mountain, pc.resetFillAlt(RendererPalette.SKY))
+        }
     }
     canvas.restore()
+}
+
+private val stickerBitmapCache = android.util.LruCache<String, android.graphics.Bitmap>(24)
+
+internal fun drawCustomStickerImageInternal(
+    canvas: Canvas,
+    imagePath: String?,
+    cx: Float,
+    cy: Float,
+    size: Float,
+    timeSec: Float = 0f,
+) {
+    if (imagePath.isNullOrBlank()) {
+        drawStickerGraphicInternal(canvas, StickerType.CUSTOM_IMAGE, cx, cy, size, timeSec)
+        return
+    }
+    val bmp = stickerBitmapCache.get(imagePath) ?: run {
+        val file = java.io.File(imagePath)
+        if (!file.exists()) null
+        else runCatching {
+            val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(file.absolutePath, opts)
+            val maxDim = maxOf(opts.outWidth, opts.outHeight)
+            var sample = 1
+            while (maxDim / sample > 640) sample *= 2
+            android.graphics.BitmapFactory.decodeFile(
+                file.absolutePath,
+                android.graphics.BitmapFactory.Options().apply { inSampleSize = sample },
+            )
+        }.getOrNull()?.also { stickerBitmapCache.put(imagePath, it) }
+    }
+    if (bmp == null || bmp.isRecycled) {
+        drawStickerGraphicInternal(canvas, StickerType.CUSTOM_IMAGE, cx, cy, size, timeSec)
+        return
+    }
+    val bw = bmp.width.toFloat().coerceAtLeast(1f)
+    val bh = bmp.height.toFloat().coerceAtLeast(1f)
+    val scale = (size * 1.15f) / maxOf(bw, bh)
+    val drawW = bw * scale
+    val drawH = bh * scale
+    val dest = RectF(cx - drawW * 0.5f, cy - drawH * 0.5f, cx + drawW * 0.5f, cy + drawH * 0.5f)
+    val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    canvas.drawBitmap(bmp, null, dest, p)
 }

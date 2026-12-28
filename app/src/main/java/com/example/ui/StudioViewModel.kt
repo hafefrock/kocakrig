@@ -8,13 +8,18 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.audio.AudioEngine
 import com.example.audio.AudioEnvelope
+import com.example.audio.SoundSynthesizer
 import com.example.data.AppDatabase
+import com.example.data.CustomCharacterStore
+import com.example.data.ProjectBackupManager
 import com.example.data.ProjectRepository
 import com.example.export.VideoExporter
+import com.example.model.CustomCharacterTemplate
 import com.example.model.AccessoryType
 import com.example.model.AnimPreset
 import com.example.model.AspectMode
 import com.example.model.BackgroundPreset
+import com.example.model.BgmPreset
 import com.example.model.BodyStyle
 import com.example.model.BrowMode
 import com.example.model.CameraPreset
@@ -26,6 +31,8 @@ import com.example.model.MouthShape
 import com.example.model.ProjectData
 import com.example.model.RigView
 import com.example.model.SceneState
+import com.example.model.SfxEvent
+import com.example.model.SfxPreset
 import com.example.model.StickerType
 import com.example.model.StudioTab
 import com.example.model.createStarterProject
@@ -60,6 +67,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     val uiState: StateFlow<StudioUiState> = _uiState.asStateFlow()
 
     private val audioEnvelopes = mutableMapOf<String, AudioEnvelope>()
+    private val sfxFileCache = mutableMapOf<SfxPreset, String>()
+    private val firedSfxIds = mutableSetOf<String>()
+    private val undoStack = ArrayDeque<ProjectData>()
+    private val redoStack = ArrayDeque<ProjectData>()
+    private var lastUndoPushMs = 0L
+    private var currentDuckFactor = 1.0f
     private var tickJob: Job? = null
     private var saveJob: Job? = null
     private var presetPreviewJob: Job? = null
@@ -84,6 +97,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         refreshSavedBackgrounds()
+        viewModelScope.launch {
+            val loaded = CustomCharacterStore.loadAll(getApplication())
+            _uiState.update { it.copy(customCharacters = loaded) }
+        }
         startIdleAnimationLoop()
     }
 
@@ -99,6 +116,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 val nowMs = System.currentTimeMillis()
 
                 var transitionScene: SceneState? = null
+                val sfxToFire = mutableListOf<Pair<SfxEvent, Float>>()
                 _uiState.update { state ->
                     if (!state.isPlaying) {
                         // Paused: keep character, VFX, camera shake, blinking & line boil completely frozen!
@@ -124,6 +142,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     var newNodY = state.liveNodY
                     var newLevel = state.liveMicLevel
 
+                    // Trigger timed SFX events on the current shot
+                    scene.sfxEvents.forEach { ev ->
+                        if (ev.id !in firedSfxIds && newPlayhead >= ev.timeMs) {
+                            firedSfxIds.add(ev.id)
+                            sfxToFire.add(ev to scene.sfxVolume)
+                        }
+                    }
+
                     // Decode lip-sync mouth from envelope
                     val env = audioEnvelopes[scene.id]
                     if (env != null && env.rms.isNotEmpty()) {
@@ -146,6 +172,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     if (newPlayhead >= scene.durationMs) {
                         newSceneIdx = if (newSceneIdx < state.project.scenes.lastIndex) newSceneIdx + 1 else 0
                         newPlayhead = 0L
+                        firedSfxIds.clear()
                         val targetScene = state.project.scenes[newSceneIdx]
                         targetSceneForBoil = targetScene
                         transitionScene = targetScene
@@ -175,11 +202,35 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 }
 
                 // Trigger I/O & audio side-effects safely outside StateFlow.update
+                val curState = _uiState.value
+                if (curState.isPlaying && curState.project.bgmPreset != BgmPreset.NONE && curState.project.bgmVolume > 0.001f) {
+                    val targetDuck = if (curState.project.bgmAutoDuck && curState.activeScene.audioPath != null && curState.liveMicLevel > 0.09f) {
+                        0.28f
+                    } else {
+                        1.0f
+                    }
+                    val coeff = if (targetDuck < currentDuckFactor) 0.25f else 0.06f
+                    currentDuckFactor += (targetDuck - currentDuckFactor) * coeff
+                    audioEngine.setBgmVolume((curState.project.bgmVolume * currentDuckFactor).coerceIn(0f, 1f))
+                } else {
+                    currentDuckFactor = 1.0f
+                }
+                if (sfxToFire.isNotEmpty()) {
+                    sfxToFire.forEach { (ev, masterVol) ->
+                        launch {
+                            val path = resolveSfxEventPath(ev) ?: return@launch
+                            audioEngine.playSfx(path, ev.volume * masterVol)
+                        }
+                    }
+                }
                 transitionScene?.let { nextScene ->
                     loadBgForScene(nextScene)
                     nextScene.audioPath?.let { p ->
-                        audioEngine.playFile(p, 0L)
+                        audioEngine.playFile(p, 0L, nextScene.voiceVolume)
                     } ?: audioEngine.stopPlayback()
+                    if (_uiState.value.activeSceneIndex == 0) {
+                        startBgmForPlayback(0L)
+                    }
                 }
             }
         }
@@ -200,6 +251,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 boilSeed = 1,
                 isPlaying = false,
                 isPreviewingAudio = false,
+                isPreviewingBgm = false,
                 liveMouth = null,
                 liveNodY = 0f,
                 liveMicLevel = 0f,
@@ -207,14 +259,24 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 waveformBars = audioEnvelopes[safeScene.id]?.waveformBars ?: emptyList(),
             )
         }
+        firedSfxIds.clear()
+        undoStack.clear()
+        redoStack.clear()
+        currentDuckFactor = 1.0f
+        _uiState.update { it.copy(canUndo = false, canRedo = false) }
+        audioEngine.stopBgm()
+        audioEngine.stopAllSfx()
         loadBgForScene(safeScene)
         viewModelScope.launch {
             for (sc in project.scenes) {
                 sc.audioPath?.let { p ->
                     val env = audioEngine.analyzeAudioFile(p)
                     audioEnvelopes[sc.id] = env
-                    if (sc.id == _uiState.value.activeScene.id) {
-                        _uiState.update { st -> st.copy(waveformBars = env.waveformBars) }
+                    _uiState.update { st ->
+                        st.copy(
+                            waveformMap = st.waveformMap + (sc.id to env.waveformBars),
+                            waveformBars = if (sc.id == st.activeScene.id) env.waveformBars else st.waveformBars,
+                        )
                     }
                 }
             }
@@ -257,7 +319,66 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun recordUndoSnapshot(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastUndoPushMs < 380L) return
+        lastUndoPushMs = now
+        val snap = _uiState.value.project
+        if (undoStack.lastOrNull() == snap) return
+        undoStack.addLast(snap)
+        while (undoStack.size > 25) undoStack.removeFirst()
+        redoStack.clear()
+        _uiState.update { it.copy(canUndo = undoStack.isNotEmpty(), canRedo = false) }
+    }
+
+    fun undo() {
+        val prev = undoStack.removeLastOrNull() ?: return
+        cancelPresetPreview()
+        val current = _uiState.value.project
+        redoStack.addLast(current)
+        val safeIdx = _uiState.value.activeSceneIndex.coerceIn(0, prev.scenes.lastIndex.coerceAtLeast(0))
+        val targetScene = prev.scenes.getOrNull(safeIdx)
+        _uiState.update {
+            it.copy(
+                project = prev,
+                activeSceneIndex = safeIdx,
+                selectedCharId = targetScene?.characters?.firstOrNull { c -> c.id == it.selectedCharId }?.id
+                    ?: targetScene?.characters?.firstOrNull()?.id,
+                selectedStickerId = targetScene?.stickers?.firstOrNull { s -> s.id == it.selectedStickerId }?.id,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+                statusToast = "Undo",
+            )
+        }
+        targetScene?.let(::loadBgForScene)
+        scheduleAutoSave()
+    }
+
+    fun redo() {
+        val next = redoStack.removeLastOrNull() ?: return
+        cancelPresetPreview()
+        val current = _uiState.value.project
+        undoStack.addLast(current)
+        val safeIdx = _uiState.value.activeSceneIndex.coerceIn(0, next.scenes.lastIndex.coerceAtLeast(0))
+        val targetScene = next.scenes.getOrNull(safeIdx)
+        _uiState.update {
+            it.copy(
+                project = next,
+                activeSceneIndex = safeIdx,
+                selectedCharId = targetScene?.characters?.firstOrNull { c -> c.id == it.selectedCharId }?.id
+                    ?: targetScene?.characters?.firstOrNull()?.id,
+                selectedStickerId = targetScene?.stickers?.firstOrNull { s -> s.id == it.selectedStickerId }?.id,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+                statusToast = "Redo",
+            )
+        }
+        targetScene?.let(::loadBgForScene)
+        scheduleAutoSave()
+    }
+
     private fun updateActiveScene(transform: (SceneState) -> SceneState) {
+        recordUndoSnapshot()
         _uiState.update { state ->
             val scenes = state.project.scenes.toMutableList()
             if (scenes.isEmpty()) return@update state
@@ -278,15 +399,45 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     // ---- Top bar & navigation ----
 
-    fun setTab(tab: StudioTab) = _uiState.update { it.copy(activeTab = tab, isToolDrawerOpen = true) }
+    fun setTab(tab: StudioTab) = _uiState.update {
+        it.copy(
+            activeTab = tab,
+            isToolDrawerOpen = true,
+            isEditingCharacter = if (tab == StudioTab.CHAR) false else it.isEditingCharacter,
+        )
+    }
     fun toggleTab(tab: StudioTab) = _uiState.update {
         if (it.activeTab == tab && it.isToolDrawerOpen) {
-            it.copy(isToolDrawerOpen = false)
+            it.copy(isToolDrawerOpen = false, isEditingCharacter = false)
         } else {
-            it.copy(activeTab = tab, isToolDrawerOpen = true)
+            it.copy(
+                activeTab = tab,
+                isToolDrawerOpen = true,
+                isEditingCharacter = if (tab == StudioTab.CHAR) false else it.isEditingCharacter,
+            )
         }
     }
-    fun closeToolDrawer() = _uiState.update { it.copy(isToolDrawerOpen = false) }
+    fun closeToolDrawer() = _uiState.update { it.copy(isToolDrawerOpen = false, isEditingCharacter = false) }
+    fun openCharacterEditor(id: String) = _uiState.update {
+        it.copy(selectedCharId = id, selectedStickerId = null, isEditingCharacter = true, showHandles = true)
+    }
+    fun closeCharacterEditor() = _uiState.update { it.copy(isEditingCharacter = false) }
+    fun selectCharacterFromStage(id: String) = _uiState.update {
+        it.copy(
+            selectedCharId = id,
+            selectedStickerId = null,
+            showHandles = true,
+            isEditingCharacter = if (it.activeTab == StudioTab.CHAR && it.isToolDrawerOpen) true else it.isEditingCharacter,
+        )
+    }
+    fun clearStageSelection() = _uiState.update {
+        it.copy(
+            selectedStickerId = null,
+            showHandles = false,
+            isEditingCharacter = false,
+            isToolDrawerOpen = false,
+        )
+    }
     fun setShowHandles(show: Boolean) = _uiState.update { it.copy(showHandles = show) }
     fun setShowProjectsSheet(show: Boolean) = _uiState.update { it.copy(showProjectsSheet = show) }
     fun setShowGuideSheet(show: Boolean) = _uiState.update { it.copy(showGuideSheet = show) }
@@ -331,22 +482,51 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         if (state.isRecording) stopRecording()
         if (state.isPlaying) {
             audioEngine.pausePlayback()
-            _uiState.update { it.copy(isPlaying = false, isPreviewingAudio = false, liveMouth = null, liveNodY = 0f, liveMicLevel = 0f) }
-        } else {
-            state.activeScene.audioPath?.let { path ->
-                audioEngine.playFile(path, state.playheadMs)
+            audioEngine.pauseBgm()
+            audioEngine.stopAllSfx()
+            _uiState.update {
+                it.copy(
+                    isPlaying = false,
+                    isPreviewingAudio = false,
+                    isPreviewingBgm = false,
+                    liveMouth = null,
+                    liveNodY = 0f,
+                    liveMicLevel = 0f,
+                )
             }
-            _uiState.update { it.copy(isPlaying = true, isPreviewingAudio = false, animTimeSec = state.playheadMs / 1000f) }
+        } else {
+            firedSfxIds.clear()
+            state.activeScene.sfxEvents.forEach { ev ->
+                if (ev.timeMs < state.playheadMs) firedSfxIds.add(ev.id)
+            }
+            state.activeScene.audioPath?.let { path ->
+                audioEngine.playFile(path, state.playheadMs, state.activeScene.voiceVolume)
+            }
+            startBgmForPlayback(state.globalPlayheadMs)
+            _uiState.update {
+                it.copy(
+                    isPlaying = true,
+                    isToolDrawerOpen = false,
+                    isEditingCharacter = false,
+                    isPreviewingAudio = false,
+                    isPreviewingBgm = false,
+                    animTimeSec = state.playheadMs / 1000f,
+                )
+            }
         }
     }
 
     fun stopPlayback() {
         cancelPresetPreview()
+        firedSfxIds.clear()
         audioEngine.stopPlayback()
+        audioEngine.stopBgm()
+        audioEngine.stopAllSfx()
         _uiState.update {
             it.copy(
                 isPlaying = false,
                 isPreviewingAudio = false,
+                isPreviewingBgm = false,
                 playheadMs = 0L,
                 animTimeSec = 0f,
                 boilSeed = 1,
@@ -360,6 +540,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun seekTo(ms: Long) {
         cancelPresetPreview()
         val clamped = ms.coerceIn(0L, _uiState.value.activeScene.durationMs)
+        firedSfxIds.clear()
+        _uiState.value.activeScene.sfxEvents.forEach { ev ->
+            if (ev.timeMs < clamped) firedSfxIds.add(ev.id)
+        }
         _uiState.update {
             it.copy(
                 playheadMs = clamped,
@@ -368,9 +552,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         if (_uiState.value.isPlaying) {
-            _uiState.value.activeScene.audioPath?.let { path ->
-                audioEngine.playFile(path, clamped)
+            val st = _uiState.value
+            st.activeScene.audioPath?.let { path ->
+                audioEngine.playFile(path, clamped, st.activeScene.voiceVolume)
             }
+            startBgmForPlayback(st.globalPlayheadMs)
         }
     }
 
@@ -383,8 +569,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val clamped = localMs.coerceIn(0L, targetScene.durationMs.coerceAtLeast(500L))
         val shotChanged = safeIdx != st.activeSceneIndex
         cancelPresetPreview()
-        if (shotChanged && (st.isPlaying || st.isPreviewingAudio)) {
+        firedSfxIds.clear()
+        targetScene.sfxEvents.forEach { ev ->
+            if (ev.timeMs < clamped) firedSfxIds.add(ev.id)
+        }
+        if (shotChanged && (st.isPlaying || st.isPreviewingAudio || st.isPreviewingBgm)) {
             audioEngine.stopPlayback()
+            audioEngine.stopBgm()
+            audioEngine.stopAllSfx()
         }
         _uiState.update {
             it.copy(
@@ -401,6 +593,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 boilSeed = ((clamped / 160L).toInt() % 5) + 1,
                 isPlaying = if (shotChanged) false else it.isPlaying,
                 isPreviewingAudio = if (shotChanged) false else it.isPreviewingAudio,
+                isPreviewingBgm = if (shotChanged) false else it.isPreviewingBgm,
                 waveformBars = if (shotChanged) audioEnvelopes[targetScene.id]?.waveformBars ?: emptyList() else it.waveformBars,
             )
         }
@@ -509,7 +702,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
             _uiState.update {
-                it.copy(waveformBars = env.waveformBars, playheadMs = 0L, statusToast = "Audio siap! ($name)")
+                it.copy(
+                    waveformBars = env.waveformBars,
+                    waveformMap = it.waveformMap + (sceneId to env.waveformBars),
+                    playheadMs = 0L,
+                    statusToast = "Audio siap! ($name)",
+                )
             }
         }
     }
@@ -519,7 +717,15 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         audioEngine.stopPlayback()
         audioEnvelopes.remove(sceneId)
         updateActiveScene { sc -> sc.copy(audioPath = null, audioName = null, audioDurationMs = 0L) }
-        _uiState.update { it.copy(waveformBars = emptyList(), isPreviewingAudio = false, liveMouth = null, liveMicLevel = 0f) }
+        _uiState.update {
+            it.copy(
+                waveformBars = emptyList(),
+                waveformMap = it.waveformMap - sceneId,
+                isPreviewingAudio = false,
+                liveMouth = null,
+                liveMicLevel = 0f,
+            )
+        }
     }
 
     fun toggleAudioPreview() {
@@ -588,8 +794,233 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         durationMs = env.durationMs.coerceIn(1500L, 120_000L),
                     )
                 }
-                _uiState.update { it.copy(waveformBars = env.waveformBars, statusToast = "Rekaman tersimpan! Tekan Putar.") }
+                _uiState.update {
+                    it.copy(
+                        waveformBars = env.waveformBars,
+                        waveformMap = it.waveformMap + (sceneId to env.waveformBars),
+                        statusToast = "Rekaman tersimpan! Tekan Putar.",
+                    )
+                }
             }
+        }
+    }
+
+    // ---- Audio Tab: SFX, BGM (Musik Latar), & Mixer ----
+
+    private suspend fun resolveSfxPresetPath(preset: SfxPreset): String? {
+        if (preset == SfxPreset.CUSTOM) return null
+        sfxFileCache[preset]?.let { cached ->
+            if (File(cached).exists()) return cached
+        }
+        val file = SoundSynthesizer.ensureSfxFile(getApplication(), preset) ?: return null
+        sfxFileCache[preset] = file.absolutePath
+        return file.absolutePath
+    }
+
+    private suspend fun resolveSfxEventPath(event: SfxEvent): String? {
+        if (event.preset == SfxPreset.CUSTOM) {
+            return event.customPath?.takeIf { File(it).exists() }
+        }
+        return resolveSfxPresetPath(event.preset)
+    }
+
+    private suspend fun resolveBgmPath(project: ProjectData): String? {
+        return when (project.bgmPreset) {
+            BgmPreset.NONE -> null
+            BgmPreset.CUSTOM -> project.bgmPath?.takeIf { File(it).exists() }
+            else -> SoundSynthesizer.ensureBgmFile(getApplication(), project.bgmPreset)?.absolutePath
+        }
+    }
+
+    private fun startBgmForPlayback(globalStartMs: Long) {
+        val proj = _uiState.value.project
+        if (proj.bgmPreset == BgmPreset.NONE || proj.bgmVolume <= 0.001f) {
+            audioEngine.stopBgm()
+            return
+        }
+        viewModelScope.launch {
+            val path = resolveBgmPath(proj) ?: return@launch
+            if (_uiState.value.isPlaying || _uiState.value.isPreviewingBgm) {
+                audioEngine.playBgm(path, globalStartMs, proj.bgmVolume, loop = true)
+            }
+        }
+    }
+
+    fun previewSfx(preset: SfxPreset) {
+        viewModelScope.launch {
+            val path = resolveSfxPresetPath(preset) ?: return@launch
+            _uiState.update { it.copy(lastPlayedSfxPreset = preset) }
+            audioEngine.playSfx(path, _uiState.value.activeScene.sfxVolume)
+        }
+    }
+
+    fun addSfxAtPlayhead(preset: SfxPreset) {
+        val st = _uiState.value
+        val ev = SfxEvent(
+            id = UUID.randomUUID().toString(),
+            preset = preset,
+            label = preset.label,
+            timeMs = st.playheadMs.coerceIn(0L, st.activeScene.durationMs),
+            volume = 1.0f,
+        )
+        updateActiveScene { sc ->
+            sc.copy(sfxEvents = (sc.sfxEvents + ev).sortedBy { it.timeMs })
+        }
+        firedSfxIds.add(ev.id)
+        viewModelScope.launch {
+            val path = resolveSfxPresetPath(preset) ?: return@launch
+            _uiState.update {
+                it.copy(
+                    lastPlayedSfxPreset = preset,
+                    statusToast = "SFX '${preset.label}' dipasang di ${formatTimeMs(ev.timeMs)}",
+                )
+            }
+            audioEngine.playSfx(path, _uiState.value.activeScene.sfxVolume)
+        }
+    }
+
+    fun previewSfxEvent(event: SfxEvent) {
+        viewModelScope.launch {
+            val path = resolveSfxEventPath(event) ?: return@launch
+            audioEngine.playSfx(path, event.volume * _uiState.value.activeScene.sfxVolume)
+        }
+    }
+
+    fun importCustomSfxUri(uri: Uri) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(statusToast = "Mengimpor file SFX...") }
+            val copied = audioEngine.copySfxUriToInternal(uri)
+            if (copied == null) {
+                _uiState.update { it.copy(statusToast = "Gagal mengimpor file SFX.") }
+                return@launch
+            }
+            val (file, name) = copied
+            val cleanLabel = name.substringBeforeLast('.').take(18).ifBlank { "SFX" }
+            val st = _uiState.value
+            val ev = SfxEvent(
+                id = UUID.randomUUID().toString(),
+                preset = SfxPreset.CUSTOM,
+                label = cleanLabel,
+                timeMs = st.playheadMs.coerceIn(0L, st.activeScene.durationMs),
+                customPath = file.absolutePath,
+                volume = 1.0f,
+            )
+            updateActiveScene { sc ->
+                sc.copy(sfxEvents = (sc.sfxEvents + ev).sortedBy { it.timeMs })
+            }
+            firedSfxIds.add(ev.id)
+            audioEngine.playSfx(file.absolutePath, st.activeScene.sfxVolume)
+            _uiState.update { it.copy(statusToast = "SFX '$cleanLabel' ditambahkan!") }
+        }
+    }
+
+    fun removeSfxEvent(eventId: String) {
+        firedSfxIds.remove(eventId)
+        updateActiveScene { sc -> sc.copy(sfxEvents = sc.sfxEvents.filterNot { it.id == eventId }) }
+    }
+
+    fun setVoiceVolume(volume: Float) {
+        val v = volume.coerceIn(0f, 1f)
+        audioEngine.setVoiceVolume(v)
+        updateActiveScene { it.copy(voiceVolume = v) }
+    }
+
+    fun setSfxVolume(volume: Float) {
+        val v = volume.coerceIn(0f, 1f)
+        updateActiveScene { it.copy(sfxVolume = v) }
+    }
+
+    fun setBgmPreset(preset: BgmPreset) {
+        _uiState.update { st ->
+            val updatedProj = st.project.copy(
+                bgmPreset = preset,
+                bgmName = if (preset == BgmPreset.CUSTOM) st.project.bgmName else preset.label,
+            )
+            st.copy(project = updatedProj)
+        }
+        scheduleAutoSave()
+        if (preset == BgmPreset.NONE) {
+            audioEngine.stopBgm()
+            _uiState.update { it.copy(isPreviewingBgm = false) }
+            return
+        }
+        val st = _uiState.value
+        viewModelScope.launch {
+            val path = resolveBgmPath(st.project) ?: return@launch
+            audioEngine.playBgm(path, if (st.isPlaying) st.globalPlayheadMs else 0L, st.project.bgmVolume, loop = true)
+            if (!st.isPlaying) {
+                _uiState.update { it.copy(isPreviewingBgm = true) }
+            }
+        }
+    }
+
+    fun importBgmUri(uri: Uri) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(statusToast = "Mengimpor musik latar...") }
+            val copied = audioEngine.copyBgmUriToInternal(uri)
+            if (copied == null) {
+                _uiState.update { it.copy(statusToast = "Gagal membuka file musik.") }
+                return@launch
+            }
+            val (file, name) = copied
+            val cleanName = name.substringBeforeLast('.').take(26).ifBlank { "Musik" }
+            _uiState.update { st ->
+                val proj = st.project.copy(
+                    bgmPreset = BgmPreset.CUSTOM,
+                    bgmPath = file.absolutePath,
+                    bgmName = cleanName,
+                )
+                st.copy(project = proj, isPreviewingBgm = true, statusToast = "Musik '$cleanName' dipasang!")
+            }
+            scheduleAutoSave()
+            audioEngine.playBgm(file.absolutePath, 0L, _uiState.value.project.bgmVolume, loop = true)
+        }
+    }
+
+    fun clearBgm() {
+        audioEngine.stopBgm()
+        _uiState.update { st ->
+            st.copy(
+                project = st.project.copy(bgmPreset = BgmPreset.NONE, bgmPath = null, bgmName = null),
+                isPreviewingBgm = false,
+            )
+        }
+        scheduleAutoSave()
+    }
+
+    fun setBgmVolume(volume: Float) {
+        val v = volume.coerceIn(0f, 1f)
+        audioEngine.setBgmVolume(v)
+        _uiState.update { st -> st.copy(project = st.project.copy(bgmVolume = v)) }
+        scheduleAutoSave()
+    }
+
+    fun setBgmAutoDuck(enabled: Boolean) {
+        _uiState.update { st ->
+            st.copy(
+                project = st.project.copy(bgmAutoDuck = enabled),
+                statusToast = if (enabled) "Auto-Ducking aktif (musik mengecil saat dialog)" else "Auto-Ducking nonaktif",
+            )
+        }
+        scheduleAutoSave()
+    }
+
+    fun toggleBgmPreview() {
+        val st = _uiState.value
+        if (st.project.bgmPreset == BgmPreset.NONE) return
+        if (st.isPreviewingBgm) {
+            audioEngine.stopBgm()
+            _uiState.update { it.copy(isPreviewingBgm = false) }
+            return
+        }
+        if (st.isPlaying) {
+            audioEngine.pausePlayback()
+            _uiState.update { it.copy(isPlaying = false) }
+        }
+        viewModelScope.launch {
+            val path = resolveBgmPath(st.project) ?: return@launch
+            _uiState.update { it.copy(isPreviewingBgm = true) }
+            audioEngine.playBgm(path, 0L, _uiState.value.project.bgmVolume, loop = true)
         }
     }
 
@@ -764,27 +1195,80 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addCharacter() {
+    fun addCharacter() = addCharacter(BodyStyle.CLASSIC)
+
+    fun addCharacter(bodyStyle: BodyStyle) {
         var added: CharacterState? = null
         _uiState.update { state ->
             val scenes = state.project.scenes.toMutableList()
             if (scenes.isEmpty()) return@update state
             val idx = state.activeSceneIndex.coerceIn(0, scenes.lastIndex)
             val current = scenes[idx].characters
-            if (current.size >= 3) {
-                return@update state.copy(statusToast = "Maksimal 3 karakter per scene")
-            }
-            val newChar = buildNewCharacter(current.size)
+            val newChar = buildNewCharacter(current, bodyStyle)
             added = newChar
             scenes[idx] = scenes[idx].copy(characters = current + newChar)
             state.copy(
                 project = state.project.copy(scenes = scenes),
                 selectedCharId = newChar.id,
                 selectedStickerId = null,
+                showHandles = true,
+                statusToast = "${newChar.name} ditambahkan!",
             )
         }
         if (added != null) {
             scheduleAutoSave()
+        }
+    }
+
+    fun addCharacterFromTemplate(template: CustomCharacterTemplate) {
+        recordUndoSnapshot(force = true)
+        val sc = _uiState.value.activeScene
+        val count = sc.characters.size
+        val spawnPositions = listOf(0.50f, 0.28f, 0.72f, 0.38f, 0.62f, 0.20f, 0.80f)
+        val newChar = template.character.copy(
+            id = UUID.randomUUID().toString(),
+            name = template.name.ifBlank { template.character.name },
+            posX = spawnPositions[count % spawnPositions.size],
+            posY = 0.85f,
+            pose = RigAnimator.restPose(template.character.view, template.character.bodyStyle),
+        )
+        _uiState.update { state ->
+            val scenes = state.project.scenes.toMutableList()
+            if (scenes.isEmpty()) return@update state
+            val idx = state.activeSceneIndex.coerceIn(0, scenes.lastIndex)
+            scenes[idx] = scenes[idx].copy(characters = scenes[idx].characters + newChar)
+            state.copy(
+                project = state.project.copy(scenes = scenes),
+                selectedCharId = newChar.id,
+                selectedStickerId = null,
+                showHandles = true,
+                statusToast = "${newChar.name} ditambahkan ke panggung!",
+            )
+        }
+        scheduleAutoSave()
+    }
+
+    fun moveCharacterLayer(charId: String, delta: Int) {
+        updateActiveScene { sc ->
+            val idx = sc.characters.indexOfFirst { it.id == charId }
+            val target = idx + delta
+            if (idx < 0 || target !in sc.characters.indices) return@updateActiveScene sc
+            val list = sc.characters.toMutableList()
+            val item = list.removeAt(idx)
+            list.add(target, item)
+            sc.copy(characters = list)
+        }
+    }
+
+    fun moveStickerLayer(stickerId: String, delta: Int) {
+        updateActiveScene { sc ->
+            val idx = sc.stickers.indexOfFirst { it.id == stickerId }
+            val target = idx + delta
+            if (idx < 0 || target !in sc.stickers.indices) return@updateActiveScene sc
+            val list = sc.stickers.toMutableList()
+            val item = list.removeAt(idx)
+            list.add(target, item)
+            sc.copy(stickers = list)
         }
     }
 
@@ -793,7 +1277,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val delId = _uiState.value.selectedCharacter?.id ?: return
         val remaining = sc.characters.filterNot { it.id == delId }
         updateActiveScene { it.copy(characters = remaining) }
-        _uiState.update { it.copy(selectedCharId = remaining.firstOrNull()?.id) }
+        _uiState.update {
+            it.copy(
+                selectedCharId = remaining.firstOrNull()?.id,
+                isEditingCharacter = false,
+                showHandles = false,
+            )
+        }
     }
 
     // ---- Camera, VFX, Caption, Background ----
@@ -926,7 +1416,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     // ---- Free-Floating Comic Stickers ----
 
-    fun selectSticker(id: String?) = _uiState.update { it.copy(selectedStickerId = id) }
+    fun selectSticker(id: String?) = _uiState.update {
+        it.copy(
+            selectedStickerId = id,
+            showHandles = if (id != null) false else it.showHandles,
+        )
+    }
 
     fun addSticker(type: StickerType) {
         val st = _uiState.value
@@ -935,7 +1430,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val scenes = state.project.scenes.toMutableList()
             val cur = scenes.getOrNull(state.activeSceneIndex) ?: return@update state
             scenes[state.activeSceneIndex] = cur.copy(stickers = cur.stickers + newSticker)
-            state.copy(project = state.project.copy(scenes = scenes), selectedStickerId = newSticker.id)
+            state.copy(
+                project = state.project.copy(scenes = scenes),
+                selectedStickerId = newSticker.id,
+                showHandles = false,
+            )
         }
         scheduleAutoSave()
     }
@@ -1123,6 +1622,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val st = _uiState.value
         val safeIdx = index.coerceIn(0, st.project.scenes.lastIndex)
         audioEngine.stopPlayback()
+        audioEngine.stopBgm()
+        audioEngine.stopAllSfx()
+        firedSfxIds.clear()
         val sc = st.project.scenes[safeIdx]
         _uiState.update {
             it.copy(
@@ -1134,6 +1636,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 boilSeed = 1,
                 isPlaying = false,
                 isPreviewingAudio = false,
+                isPreviewingBgm = false,
                 waveformBars = audioEnvelopes[sc.id]?.waveformBars ?: emptyList(),
             )
         }
@@ -1439,6 +1942,140 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun dismissExportDialog() = _uiState.update { it.copy(exportState = ExportUiState.Idle) }
+
+    // ---- Custom Characters Library (Dashboard) ----
+
+    fun saveCustomCharacterTemplate(template: CustomCharacterTemplate) {
+        val cleanedName = template.name.trim().ifBlank { "Karakter" }.take(20)
+        val normalized = template.copy(
+            name = cleanedName,
+            character = template.character.copy(name = cleanedName),
+            createdAt = System.currentTimeMillis(),
+        )
+        _uiState.update { st ->
+            val exists = st.customCharacters.any { it.id == normalized.id }
+            val updated = if (exists) {
+                st.customCharacters.map { if (it.id == normalized.id) normalized else it }
+            } else {
+                listOf(normalized) + st.customCharacters
+            }
+            st.copy(customCharacters = updated, statusToast = "Karakter '$cleanedName' disimpan!")
+        }
+        viewModelScope.launch {
+            CustomCharacterStore.saveAll(getApplication(), _uiState.value.customCharacters)
+        }
+    }
+
+    fun duplicateCustomCharacterTemplate(template: CustomCharacterTemplate) {
+        val copy = template.copy(
+            id = UUID.randomUUID().toString(),
+            name = "${template.name.take(14)} Copy",
+            createdAt = System.currentTimeMillis(),
+        )
+        _uiState.update { st ->
+            st.copy(
+                customCharacters = listOf(copy) + st.customCharacters,
+                statusToast = "Karakter diduplikat!",
+            )
+        }
+        viewModelScope.launch {
+            CustomCharacterStore.saveAll(getApplication(), _uiState.value.customCharacters)
+        }
+    }
+
+    fun deleteCustomCharacterTemplate(id: String) {
+        _uiState.update { st ->
+            st.copy(
+                customCharacters = st.customCharacters.filterNot { it.id == id },
+                statusToast = "Karakter kustom dihapus.",
+            )
+        }
+        viewModelScope.launch {
+            CustomCharacterStore.saveAll(getApplication(), _uiState.value.customCharacters)
+        }
+    }
+
+    // ---- Custom Image Stickers (Zero-permission Photo Picker) ----
+
+    fun importCustomImageStickerUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val dir = File(ctx.filesDir, "stickers").apply { mkdirs() }
+            val mime = ctx.contentResolver.getType(uri)?.lowercase().orEmpty()
+            val ext = when {
+                mime.contains("png") -> "png"
+                mime.contains("webp") -> "webp"
+                else -> "jpg"
+            }
+            val outFile = File(dir, "stk_${System.currentTimeMillis()}.$ext")
+            val ok = runCatching {
+                ctx.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(outFile).use { output -> input.copyTo(output) }
+                } != null
+            }.getOrDefault(false)
+            withContext(Dispatchers.Main) {
+                if (ok) {
+                    recordUndoSnapshot(force = true)
+                    val st = _uiState.value
+                    val newSticker = buildNewSticker(st.activeScene, st.selectedCharId, StickerType.CUSTOM_IMAGE)
+                        .copy(customImagePath = outFile.absolutePath)
+                    _uiState.update { state ->
+                        val scenes = state.project.scenes.toMutableList()
+                        val cur = scenes.getOrNull(state.activeSceneIndex) ?: return@update state
+                        scenes[state.activeSceneIndex] = cur.copy(stickers = cur.stickers + newSticker)
+                        state.copy(
+                            project = state.project.copy(scenes = scenes),
+                            selectedStickerId = newSticker.id,
+                            showHandles = false,
+                            statusToast = "Stiker foto ditambahkan!",
+                        )
+                    }
+                    scheduleAutoSave()
+                } else {
+                    _uiState.update { it.copy(statusToast = "Gagal mengimpor foto stiker.") }
+                }
+            }
+        }
+    }
+
+    // ---- Project Backup (.kocak ZIP) ----
+
+    fun exportProjectBackup(outputUri: Uri, targetProject: ProjectData = _uiState.value.project) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(statusToast = "Membuat backup proyek...") }
+            val res = ProjectBackupManager.exportProjectZip(getApplication(), targetProject, outputUri)
+            res.fold(
+                onSuccess = {
+                    _uiState.update { it.copy(statusToast = "Backup '${targetProject.name}.kocak' tersimpan!") }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(statusToast = err.message ?: "Gagal export backup.") }
+                },
+            )
+        }
+    }
+
+    fun importProjectBackup(inputUri: Uri) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(statusToast = "Membuka file backup...") }
+            val res = ProjectBackupManager.importProjectZip(getApplication(), inputUri)
+            res.fold(
+                onSuccess = { imported ->
+                    repository.saveProject(imported)
+                    loadProjectIntoStudio(imported)
+                    _uiState.update {
+                        it.copy(
+                            currentScreen = AppScreen.STUDIO,
+                            statusToast = "Proyek '${imported.name}' berhasil diimpor!",
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(statusToast = err.message ?: "File backup tidak valid.") }
+                },
+            )
+        }
+    }
 
     override fun onCleared() {
         super.onCleared()

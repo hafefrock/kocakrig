@@ -17,13 +17,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FlipToBack
+import androidx.compose.material.icons.rounded.FlipToFront
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,32 +40,66 @@ import com.example.rig.CharacterCanvasRenderer
 import com.example.ui.StudioUiState
 import com.example.ui.StudioViewModel
 import com.example.ui.theme.ElectricCoral
+import com.example.ui.theme.HandleSky
 import com.example.ui.theme.StudioOutline
 import com.example.ui.theme.StudioSurfaceElevated
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
-// ---- 7. STIKER (Mini-preview picker + free-position/scale/rotate controls!) ----
+// ---- 7. STIKER (Mini-preview picker + Custom Photo Sticker + Layer order + free transform) ----
 
 @Composable
 fun StickerTabContent(
     uiState: StudioUiState,
     viewModel: StudioViewModel,
+    onPickCustomImage: () -> Unit = {},
 ) {
     val scene = uiState.activeScene
     val selectedSticker = uiState.selectedStickerId?.let { id ->
         scene.stickers.firstOrNull { it.id == id }
     }
+    val builtInStickers = remember { StickerType.entries.filter { it != StickerType.CUSTOM_IMAGE } }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        // Horizontal gallery of REAL drawn mini sticker previews
+        // Horizontal gallery: "+ Foto" from gallery + REAL drawn mini sticker previews
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            StickerType.entries.forEach { type ->
+            Surface(
+                color = StudioSurfaceElevated,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, HandleSky.copy(alpha = 0.8f)),
+                modifier = Modifier
+                    .size(width = 62.dp, height = 62.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onPickCustomImage)
+                    .testTag("add_sticker_custom_image"),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AddPhotoAlternate,
+                        contentDescription = "Impor foto stiker",
+                        tint = HandleSky,
+                        modifier = Modifier.size(26.dp),
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "+ Foto",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = HandleSky,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            builtInStickers.forEach { type ->
                 Surface(
                     color = StudioSurfaceElevated,
                     shape = RoundedCornerShape(10.dp),
@@ -128,6 +166,40 @@ fun StickerTabContent(
                         .minimumInteractiveComponentSize()
                         .size(34.dp)
                         .clip(RoundedCornerShape(8.dp))
+                        .background(StudioSurfaceElevated)
+                        .clickable { viewModel.moveStickerLayer(selectedSticker.id, -1) }
+                        .testTag("sticker_layer_back"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FlipToBack,
+                        contentDescription = "Pindah ke belakang",
+                        tint = TextPrimary,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(StudioSurfaceElevated)
+                        .clickable { viewModel.moveStickerLayer(selectedSticker.id, +1) }
+                        .testTag("sticker_layer_front"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FlipToFront,
+                        contentDescription = "Pindah ke depan",
+                        tint = TextPrimary,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .background(ElectricCoral.copy(alpha = 0.2f))
                         .clickable { viewModel.deleteSticker(selectedSticker.id) }
                         .testTag("delete_selected_sticker"),
@@ -143,7 +215,7 @@ fun StickerTabContent(
             }
         } else {
             Text(
-                text = "Ketuk stiker untuk menambah. Geser di layar · tarik titik biru untuk ukuran & putar.",
+                text = "Ketuk stiker atau + Foto. Geser di layar · tarik titik biru untuk ukuran & putar.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary,
                 maxLines = 1,
