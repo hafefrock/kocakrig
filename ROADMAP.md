@@ -18,6 +18,9 @@ Dokumen arah pengembangan **KocakRig** — **fitur inti tetap studio animasi vid
 - **Graph Editor (Kurva Gerak):** Grafik kurva easing interaktif dengan 7 pilihan (*Halus, Cepat, Lambat, Pegas, Mantul, Lurus, Patah*).
 - **Karakter Kustom di Dashboard:** Tab **Karakter** terpisah di Dashboard untuk merakit, mengedit, menduplikat, dan menyimpan tokoh buatan sendiri agar siap dipakai di semua proyek.
 - **Backup Proyek (`.kocak`) & Stiker Foto:** Ekspor/impor ZIP proyek beserta seluruh media pendukung + impor **+ Foto** dari galeri sebagai stiker.
+- **Library Pose & Ekspresi:** Tab Animasi → **Pose**, simpan pose favorit lalu pakai dengan 1 ketuk.
+- **Tab Gambar Bebas:** Coret di panggung (ikut ekspor), penghapus per garis, dan simpan sebagai properti.
+- **Ekspor GIF:** 360p · 10 FPS · tanpa suara, langsung dari dialog Ekspor.
 
 ---
 
