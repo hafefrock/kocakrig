@@ -1,5 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import com.example.model.DrawStroke
+import com.example.model.StudioTab
+import com.example.model.Vec2
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -82,6 +87,7 @@ fun StageViewport(
     onTransformCamera: (Float, Float, Float, Float) -> Unit = { _, _, _, _ -> },
     onExitCameraMode: () -> Unit = {},
     onTapEmpty: () -> Unit = {},
+    onDrawStroke: (DrawStroke) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -107,6 +113,10 @@ fun StageViewport(
     val latestOnMoveCaption by rememberUpdatedState(onMoveCaption)
     val latestOnTransformCamera by rememberUpdatedState(onTransformCamera)
     val latestOnTapEmpty by rememberUpdatedState(onTapEmpty)
+    val latestOnDrawStroke by rememberUpdatedState(onDrawStroke)
+
+    val isDrawMode = uiState.activeTab == StudioTab.DRAW && uiState.isToolDrawerOpen && !uiState.isPlaying
+    var liveStroke by remember(isDrawMode) { mutableStateOf<DrawStroke?>(null) }
 
     val scene = uiState.effectiveSceneForStage
     val aspect = uiState.project.aspectMode
@@ -157,6 +167,39 @@ fun StageViewport(
                         val w = size.width.toFloat().coerceAtLeast(1f)
                         val h = size.height.toFloat().coerceAtLeast(1f)
                         latestOnTransformCamera(pan.x / w, pan.y / h, zoom, rotation)
+                    }
+                }
+        } else if (isDrawMode) {
+            Modifier
+                .fillMaxSize()
+                .pointerInput("draw_mode") {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        val brush = latestUiState.brush
+                        val currentScene = latestUiState.effectiveSceneForStage
+                        fun toPoint(x: Float, y: Float): Vec2 {
+                            val world = CharacterCanvasRenderer.stageToWorldPoint(x, y, w, h, currentScene)
+                            return Vec2(world.x / w, world.y / h)
+                        }
+                        val points = mutableListOf(toPoint(down.position.x, down.position.y))
+                        var last = down.position
+                        var stroke = DrawStroke(points = points.toList(), colorHex = brush.colorHex, width = brush.width)
+                        if (!brush.eraser) liveStroke = stroke
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            change.consume()
+                            if (hypot(change.position.x - last.x, change.position.y - last.y) < 3f) continue
+                            last = change.position
+                            points.add(toPoint(last.x, last.y))
+                            stroke = stroke.copy(points = points.toList())
+                            if (!brush.eraser) liveStroke = stroke
+                        }
+                        latestOnDrawStroke(stroke)
+                        liveStroke = null
                     }
                 }
         } else {
@@ -500,7 +543,7 @@ fun StageViewport(
                         canvas = canvas.nativeCanvas,
                         stageW = size.width,
                         stageH = size.height,
-                        scene = scene,
+                        scene = liveStroke?.let { scene.copy(strokes = scene.strokes + it) } ?: scene,
                         timeSec = uiState.animTimeSec,
                         bgBitmap = uiState.bgBitmap,
                         audioMouth = uiState.liveMouth,
