@@ -301,6 +301,10 @@ fun KocakRigStudioApp(
                                             onSelectSticker = viewModel::selectSticker,
                                             onMoveSticker = viewModel::moveSticker,
                                             onTransformSticker = viewModel::transformSticker,
+                                            onSelectCaption = viewModel::selectCaption,
+                                            onMoveCaption = viewModel::moveCaption,
+                                            onTransformCamera = viewModel::transformCameraByStage,
+                                            onExitCameraMode = { viewModel.setCameraMode(false) },
                                             onTapEmpty = viewModel::clearStageSelection,
                                             modifier = Modifier.weight(1f),
                                         )
@@ -351,6 +355,10 @@ fun KocakRigStudioApp(
                                         onSelectSticker = viewModel::selectSticker,
                                         onMoveSticker = viewModel::moveSticker,
                                         onTransformSticker = viewModel::transformSticker,
+                                        onSelectCaption = viewModel::selectCaption,
+                                        onMoveCaption = viewModel::moveCaption,
+                                        onTransformCamera = viewModel::transformCameraByStage,
+                                        onExitCameraMode = { viewModel.setCameraMode(false) },
                                         onTapEmpty = viewModel::clearStageSelection,
                                         modifier = Modifier.weight(1f),
                                     )

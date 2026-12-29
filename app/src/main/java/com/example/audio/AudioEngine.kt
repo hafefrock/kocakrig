@@ -99,6 +99,11 @@ class AudioEngine(private val context: Context) {
             }
     }
 
+    suspend fun getAudioDurationMs(file: File): Long = withContext(Dispatchers.IO) {
+        if (!file.exists()) return@withContext 0L
+        runCatching { probeDurationMs(file) }.getOrDefault(0L)
+    }
+
     private fun probeDurationMs(file: File): Long {
         val mp = MediaPlayer()
         return try {

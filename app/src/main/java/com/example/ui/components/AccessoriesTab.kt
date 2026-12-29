@@ -77,8 +77,8 @@ fun AccessoriesTabContent(
     }
     var subTab by remember { mutableIntStateOf(0) }
 
-    val headAccessories = listOf(AccessoryType.CAP, AccessoryType.PECI, AccessoryType.HAIR)
-    val faceAccessories = listOf(AccessoryType.GLASSES, AccessoryType.MUSTACHE)
+    val headAccessories = remember { AccessoryType.entries.filter { it != AccessoryType.NONE && it.isHeadSlot } }
+    val faceAccessories = remember { AccessoryType.entries.filter { !it.isHeadSlot } }
     val activeHeadFaceCount = ch.activeAccessories.size
     val hasHandProp = ch.handProp != HandPropType.NONE
 
@@ -326,7 +326,7 @@ fun AccessoriesTabContent(
                 }
             } else {
                 Text(
-                    text = "Pilih Mic, HP, atau Kopi untuk menentukan tangan kanan atau kiri.",
+                    text = "Pilih properti tangan (Mic, Uang, Wajan, Sandal, dll.) lalu pilih tangan kanan atau kiri.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMuted,
                     maxLines = 2,

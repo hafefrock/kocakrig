@@ -12,6 +12,7 @@ import android.graphics.Typeface
 import com.example.model.AccessoryType
 import com.example.model.BackgroundPreset
 import com.example.model.BodyStyle
+import com.example.model.CaptionFont
 import com.example.model.CharacterState
 import com.example.model.ComicVfx
 import com.example.model.HandPropType
@@ -58,8 +59,17 @@ object CharacterCanvasRenderer {
         isExport: Boolean = false,
         titleTypeface: Typeface? = null,
         selectedStickerId: String? = null,
+        captionFonts: Map<CaptionFont, Typeface?> = emptyMap(),
+        selectedCaption: Boolean = false,
+        captionTimeSec: Float = timeSec,
+        isPreviewingCaption: Boolean = false,
     ) {
-        canvas.save()
+        val filterPaint = resolveFrameFilterPaint(scene.activeVfx)
+        val rootLayer = if (filterPaint != null) {
+            canvas.saveLayer(0f, 0f, stageW, stageH, filterPaint)
+        } else {
+            canvas.save()
+        }
 
         // 1. Base background fill outside camera (keeps solid/checker clean when zooming out or tilting)
         val isPhotoBg = bgBitmap != null && (
@@ -110,7 +120,10 @@ object CharacterCanvasRenderer {
             canvas.restore()
         }
 
-        // 3. Speedlines behind characters
+        // 3. Speedlines & comic starburst behind characters
+        if (scene.activeVfx.contains(ComicVfx.FOCUS_YELLOW)) {
+            drawFocusYellowRays(canvas, stageW, stageH, focusX, focusY, timeSec)
+        }
         if (scene.activeVfx.contains(ComicVfx.SPEEDLINES)) {
             drawSpeedlines(canvas, stageW, stageH, focusX, focusY, timeSec)
         }
@@ -216,12 +229,33 @@ object CharacterCanvasRenderer {
             drawAwkwardBanner(canvas, stageW, stageH, timeSec, titleTypeface)
         }
 
-        // 7. Tekotok-style Caption / Subtitle Bubble
+        // 7. Animated Subtitle / Speech Bubble
         if (scene.caption.isNotBlank()) {
-            drawCaptionBubble(canvas, stageW, stageH, scene.caption, titleTypeface)
+            drawAnimatedCaption(
+                canvas = canvas,
+                w = stageW,
+                h = stageH,
+                scene = scene,
+                timeSec = captionTimeSec,
+                isExport = isExport,
+                isSelected = selectedCaption,
+                isPreviewing = isPreviewingCaption,
+                fallbackTypeface = titleTypeface,
+                captionFonts = captionFonts,
+            )
         }
 
-        canvas.restore()
+        canvas.restoreToCount(rootLayer)
+    }
+
+    fun drawVfxMiniPreview(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        vfx: ComicVfx,
+        timeSec: Float,
+    ) {
+        drawVfxMiniPreviewInternal(canvas, w, h, vfx, timeSec)
     }
 
     /**
@@ -248,12 +282,17 @@ object CharacterCanvasRenderer {
         prevScene: SceneState? = null,
         prevBgBitmap: Bitmap? = null,
         prevTimeSec: Float = 0f,
+        captionFonts: Map<CaptionFont, Typeface?> = emptyMap(),
+        selectedCaption: Boolean = false,
+        captionTimeSec: Float = timeSec,
+        isPreviewingCaption: Boolean = false,
     ) {
         val activeTransition = transition != SceneTransition.NONE && transitionProgress in 0f..0.998f
         if (!activeTransition) {
             renderScene(
                 canvas, stageW, stageH, scene, timeSec, bgBitmap, audioMouth, audioNodY,
                 selectedCharId, showHandles, boilSeed, isExport, titleTypeface, selectedStickerId,
+                captionFonts, selectedCaption, captionTimeSec, isPreviewingCaption,
             )
             return
         }
@@ -267,6 +306,7 @@ object CharacterCanvasRenderer {
             renderScene(
                 canvas, stageW, stageH, scene, timeSec, bgBitmap, audioMouth, audioNodY,
                 selectedCharId, showHandles, boilSeed, isExport, titleTypeface, selectedStickerId,
+                captionFonts, selectedCaption, captionTimeSec, isPreviewingCaption,
             )
         }
 
@@ -275,6 +315,7 @@ object CharacterCanvasRenderer {
                 renderScene(
                     canvas, stageW, stageH, prevScene, prevTimeSec, prevBgBitmap, null, 0f,
                     null, false, 1, isExport, titleTypeface, null,
+                    captionFonts, false, prevTimeSec, isPreviewingCaption = true,
                 )
             } else {
                 canvas.drawColor(Color.BLACK)
@@ -764,10 +805,13 @@ object CharacterCanvasRenderer {
         // Draw stacked Aksesoris in clean back-to-front order (head -> mustache -> glasses)
         val orderedAcc = char.activeAccessories.sortedBy {
             when (it) {
-                AccessoryType.HAIR, AccessoryType.CAP, AccessoryType.PECI -> 0
-                AccessoryType.MUSTACHE -> 1
-                AccessoryType.GLASSES -> 2
                 AccessoryType.NONE -> -1
+                AccessoryType.BLUSH, AccessoryType.BANDAGE -> 0
+                AccessoryType.MUSTACHE -> 1
+                AccessoryType.MASK -> 2
+                AccessoryType.EYEPATCH -> 3
+                AccessoryType.GLASSES, AccessoryType.SUNGLASSES -> 4
+                else -> 5 // head accessories (hat, helmet, crown, headband, headphones, etc.)
             }
         }
         orderedAcc.forEach { acc ->

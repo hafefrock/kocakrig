@@ -8,10 +8,10 @@ import com.example.model.ExportResolution
 import com.example.model.KeyframeEasing
 import com.example.model.MouthShape
 import com.example.model.ProjectData
+import com.example.model.SavedAudioItem
 import com.example.model.SceneGroupSummary
 import com.example.model.SceneState
 import com.example.model.SceneTransition
-import com.example.model.SfxPreset
 import com.example.model.StudioTab
 import com.example.model.createStarterProject
 import com.example.rig.KeyframeEvaluator
@@ -36,9 +36,13 @@ data class StudioUiState(
     val activeSceneIndex: Int = 0,
     val selectedCharId: String? = "char_budi",
     val selectedStickerId: String? = null,
+    val selectedCaption: Boolean = false,
+    val captionPreviewTimeSec: Float? = null,
     val activeTab: StudioTab = StudioTab.ANIM,
     val isToolDrawerOpen: Boolean = false,
     val isEditingCharacter: Boolean = false,
+    val isCameraMode: Boolean = false,
+    val isPreviewingCamera: Boolean = false,
     val showHandles: Boolean = false,
     val autoKeyframe: Boolean = true,
     val selectedEasing: KeyframeEasing = KeyframeEasing.EASE_IN_OUT,
@@ -49,7 +53,9 @@ data class StudioUiState(
     val isRecording: Boolean = false,
     val isPreviewingAudio: Boolean = false,
     val isPreviewingBgm: Boolean = false,
-    val lastPlayedSfxPreset: SfxPreset? = null,
+    val savedSfxLibrary: List<SavedAudioItem> = emptyList(),
+    val savedBgmLibrary: List<SavedAudioItem> = emptyList(),
+    val lastPlayedSfxId: String? = null,
     val liveMicLevel: Float = 0f,
     val liveMouth: MouthShape? = null,
     val liveNodY: Float = 0f,

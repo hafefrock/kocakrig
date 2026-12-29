@@ -19,7 +19,6 @@ import android.provider.MediaStore
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.audio.AudioEnvelope
-import com.example.audio.SoundSynthesizer
 import com.example.model.AspectMode
 import com.example.model.BackgroundPreset
 import com.example.model.BgmPreset
@@ -30,6 +29,7 @@ import com.example.model.ProjectData
 import com.example.model.SceneState
 import com.example.model.SceneTransition
 import com.example.model.SfxPreset
+import com.example.rig.CaptionTypefaceLoader
 import com.example.rig.CharacterCanvasRenderer
 import com.example.rig.RigAnimator
 import kotlinx.coroutines.Dispatchers
@@ -77,6 +77,7 @@ object VideoExporter {
             val titleTypeface: Typeface? = runCatching {
                 ResourcesCompat.getFont(context, R.font.space_grotesk)
             }.getOrNull()
+            val captionFonts = CaptionTypefaceLoader.loadAll(context)
 
             // Configure H.264 encoder with Surface input
             val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
@@ -203,6 +204,10 @@ object VideoExporter {
                                 prevScene = prevEffectiveScene,
                                 prevBgBitmap = prevBgBmp,
                                 prevTimeSec = prevEndSec,
+                                captionFonts = captionFonts,
+                                selectedCaption = false,
+                                captionTimeSec = timeSec,
+                                isPreviewingCaption = true,
                             )
                         } finally {
                             inputSurface.unlockCanvasAndPost(canvas)
@@ -295,36 +300,31 @@ object VideoExporter {
         val scenes = project.scenes
         val hasVoice = scenes.any { !it.audioPath.isNullOrBlank() && File(it.audioPath).exists() }
         val hasSfx = scenes.any { it.sfxEvents.isNotEmpty() && it.sfxVolume > 0.001f }
-        val hasBgm = project.bgmPreset != BgmPreset.NONE && project.bgmVolume > 0.001f
+        val hasBgm = project.bgmPreset == BgmPreset.CUSTOM &&
+            !project.bgmPath.isNullOrBlank() &&
+            File(project.bgmPath).exists() &&
+            project.bgmVolume > 0.001f
         if (!hasVoice && !hasSfx && !hasBgm) return null
 
         // Resolve looping BGM PCM once for the whole project
-        val bgmFile: File? = when (project.bgmPreset) {
-            BgmPreset.NONE -> null
-            BgmPreset.CUSTOM -> project.bgmPath?.let(::File)?.takeIf { it.exists() }
-            else -> SoundSynthesizer.ensureBgmFile(context, project.bgmPreset)
-        }
-        val bgmPcm: ShortArray? = if (hasBgm && bgmFile != null && bgmFile.exists()) {
+        val bgmFile: File? = if (hasBgm) {
+            project.bgmPath?.let(::File)?.takeIf { it.exists() }
+        } else null
+        val bgmPcm: ShortArray? = if (bgmFile != null) {
             runCatching { decodeFullAudioToMono44k(bgmFile.absolutePath) }.getOrNull()?.takeIf { it.isNotEmpty() }
         } else null
 
-        // Pre-resolve all used SFX PCM arrays (small cartoon sounds, very fast!)
+        // Pre-resolve all used custom SFX PCM arrays
         val sfxPcmCache = mutableMapOf<String, ShortArray>()
         if (hasSfx) {
             for (scene in scenes) {
                 for (ev in scene.sfxEvents) {
-                    val key = if (ev.preset == SfxPreset.CUSTOM) ev.customPath ?: continue else "preset:${ev.preset.name}"
+                    val key = ev.customPath?.takeIf { it.isNotBlank() } ?: continue
                     if (key in sfxPcmCache) continue
-                    val f: File? = if (ev.preset == SfxPreset.CUSTOM) {
-                        ev.customPath?.let(::File)?.takeIf { it.exists() }
-                    } else {
-                        SoundSynthesizer.ensureSfxFile(context, ev.preset)
-                    }
-                    if (f != null && f.exists()) {
-                        val decoded = runCatching { decodeFullAudioToMono44k(f.absolutePath) }.getOrNull()
-                        if (decoded != null && decoded.isNotEmpty()) {
-                            sfxPcmCache[key] = decoded
-                        }
+                    val f = File(key).takeIf { it.exists() } ?: continue
+                    val decoded = runCatching { decodeFullAudioToMono44k(f.absolutePath) }.getOrNull()
+                    if (decoded != null && decoded.isNotEmpty()) {
+                        sfxPcmCache[key] = decoded
                     }
                 }
             }
@@ -404,7 +404,7 @@ object VideoExporter {
                     val sceneSfxVol = scene.sfxVolume.coerceIn(0f, 1f)
                     if (sceneSfxVol > 0.001f) {
                         for (ev in scene.sfxEvents) {
-                            val key = if (ev.preset == SfxPreset.CUSTOM) ev.customPath ?: continue else "preset:${ev.preset.name}"
+                            val key = ev.customPath?.takeIf { it.isNotBlank() } ?: continue
                             val sfxPcm = sfxPcmCache[key] ?: continue
                             val startIdx = ((ev.timeMs.coerceAtLeast(0L) * EXPORT_SAMPLE_RATE) / 1000L).toInt()
                             if (startIdx >= targetSamples) continue

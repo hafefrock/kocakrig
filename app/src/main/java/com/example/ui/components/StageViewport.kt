@@ -4,8 +4,10 @@ import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,7 +32,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
@@ -44,10 +48,13 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.model.CameraPreset
+import com.example.rig.CaptionTypefaceLoader
 import com.example.rig.CharacterCanvasRenderer
 import com.example.rig.RigAnimator
+import com.example.rig.getCaptionBoundsInStage
 import com.example.ui.StudioUiState
 import com.example.ui.theme.ElectricCoral
+import com.example.ui.theme.HandleSky
 import com.example.ui.theme.OnSketchYellow
 import com.example.ui.theme.ScrimHeavy
 import com.example.ui.theme.SketchYellow
@@ -66,6 +73,10 @@ fun StageViewport(
     onSelectSticker: (String?) -> Unit,
     onMoveSticker: (String, Float, Float) -> Unit,
     onTransformSticker: (String, Float, Float) -> Unit,
+    onSelectCaption: (Boolean) -> Unit = {},
+    onMoveCaption: (Float, Float) -> Unit = { _, _ -> },
+    onTransformCamera: (Float, Float, Float, Float) -> Unit = { _, _, _, _ -> },
+    onExitCameraMode: () -> Unit = {},
     onTapEmpty: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -75,6 +86,7 @@ fun StageViewport(
     val titleTypeface: Typeface? = remember {
         runCatching { ResourcesCompat.getFont(context, R.font.space_grotesk) }.getOrNull()
     }
+    val captionFonts = remember { CaptionTypefaceLoader.loadAll(context) }
 
     // Keep latest state inside gesture lambdas WITHOUT restarting pointerInput every frame!
     val latestUiState by rememberUpdatedState(uiState)
@@ -84,6 +96,9 @@ fun StageViewport(
     val latestOnSelectSticker by rememberUpdatedState(onSelectSticker)
     val latestOnMoveSticker by rememberUpdatedState(onMoveSticker)
     val latestOnTransformSticker by rememberUpdatedState(onTransformSticker)
+    val latestOnSelectCaption by rememberUpdatedState(onSelectCaption)
+    val latestOnMoveCaption by rememberUpdatedState(onMoveCaption)
+    val latestOnTransformCamera by rememberUpdatedState(onTransformCamera)
     val latestOnTapEmpty by rememberUpdatedState(onTapEmpty)
 
     val scene = uiState.effectiveSceneForStage
@@ -94,6 +109,7 @@ fun StageViewport(
     var draggingBodyCharId by remember { mutableStateOf<String?>(null) }
     var draggingStickerId by remember { mutableStateOf<String?>(null) }
     var transformingStickerId by remember { mutableStateOf<String?>(null) }
+    var draggingCaption by remember { mutableStateOf(false) }
 
     val stageCd = stringResource(R.string.cd_stage_canvas)
 
@@ -107,26 +123,51 @@ fun StageViewport(
         val ratio = aspect.widthRatio / aspect.heightRatio
         val fitByWidth = (maxWidth / maxHeight) < ratio
 
+        val isCameraInteractive = uiState.isCameraMode && !uiState.isPlaying
+
         val stageBoxModifier = (if (fitByWidth) {
             Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = false)
         } else {
             Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = true)
         })
             .clip(RoundedCornerShape(14.dp))
-            .border(1.5.dp, StudioOutline, RoundedCornerShape(14.dp))
+            .border(
+                width = if (isCameraInteractive) 2.dp else 1.5.dp,
+                color = if (isCameraInteractive) HandleSky else StudioOutline,
+                shape = RoundedCornerShape(14.dp),
+            )
             .testTag("stage_canvas")
             .semantics { contentDescription = stageCd }
 
-        val canvasGestureModifier = Modifier
-            .fillMaxSize()
-            .pointerInput(Unit) {
-                detectTapGestures { tap ->
+        val canvasGestureModifier = if (isCameraInteractive) {
+            Modifier
+                .fillMaxSize()
+                .pointerInput("camera_mode") {
+                    detectTransformGestures { _, pan, zoom, rotation ->
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        latestOnTransformCamera(pan.x / w, pan.y / h, zoom, rotation)
+                    }
+                }
+        } else {
+            Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures { tap ->
                     val currentScene = latestUiState.effectiveSceneForStage
                     val w = size.width.toFloat()
                     val h = size.height.toFloat()
+                    // 0) Check screen-space animated caption/bubble first!
+                    if (!latestUiState.isPlaying && currentScene.caption.isNotBlank()) {
+                        val capBounds = getCaptionBoundsInStage(w, h, currentScene, titleTypeface, captionFonts)
+                        if (capBounds != null && capBounds.contains(tap.x, tap.y)) {
+                            latestOnSelectCaption(true)
+                            return@detectTapGestures
+                        }
+                    }
                     val worldTap = CharacterCanvasRenderer.stageToWorldPoint(tap.x, tap.y, w, h, currentScene)
                     val baseSize = CharacterCanvasRenderer.getStickerBaseSize(w, h)
-                    // Check stickers first (top-most first)
+                    // Check stickers next (top-most first)
                     val hitSticker = currentScene.stickers.asReversed().firstOrNull { stk ->
                         val hitR = (baseSize * stk.scale * 0.68f).coerceAtLeast(28f)
                         hypot(worldTap.x - stk.posX * w, worldTap.y - stk.posY * h) <= hitR
@@ -136,6 +177,7 @@ fun StageViewport(
                         return@detectTapGestures
                     }
                     latestOnSelectSticker(null)
+                    latestOnSelectCaption(false)
                     val baseRigH = minOf(w * 0.92f, h * 0.72f)
                     val hit = currentScene.characters.asReversed().firstOrNull { ch ->
                         val drawScale = (baseRigH / CharacterCanvasRenderer.RIG_VIEW_H) * ch.scale
@@ -168,6 +210,17 @@ fun StageViewport(
                         draggingBodyCharId = null
                         draggingStickerId = null
                         transformingStickerId = null
+                        draggingCaption = false
+
+                        // 0) Check screen-space animated caption/bubble first!
+                        if (!st.isPlaying && currentScene.caption.isNotBlank()) {
+                            val capBounds = getCaptionBoundsInStage(w, h, currentScene, titleTypeface, captionFonts)
+                            if (capBounds != null && capBounds.contains(start.x, start.y)) {
+                                latestOnSelectCaption(true)
+                                draggingCaption = true
+                                return@detectDragGestures
+                            }
+                        }
 
                         // 1) Check selected sticker's corner scale+rotate handle first!
                         val selSticker = if (!st.isPlaying) {
@@ -239,12 +292,14 @@ fun StageViewport(
                         draggingBodyCharId = null
                         draggingStickerId = null
                         transformingStickerId = null
+                        draggingCaption = false
                     },
                     onDragCancel = {
                         activeHandle = null
                         draggingBodyCharId = null
                         draggingStickerId = null
                         transformingStickerId = null
+                        draggingCaption = false
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
@@ -254,6 +309,15 @@ fun StageViewport(
                             ?: currentScene.characters.firstOrNull()
                         val w = size.width.toFloat()
                         val h = size.height.toFloat()
+
+                        if (draggingCaption) {
+                            val style = currentScene.captionStyle
+                            latestOnMoveCaption(
+                                (style.posX + dragAmount.x / w).coerceIn(0.08f, 0.92f),
+                                (style.posY + dragAmount.y / h).coerceIn(0.06f, 0.95f),
+                            )
+                            return@detectDragGestures
+                        }
 
                         val trId = transformingStickerId
                         if (trId != null) {
@@ -319,6 +383,7 @@ fun StageViewport(
                     },
                 )
             }
+        }
 
         Box(modifier = stageBoxModifier) {
             Canvas(modifier = canvasGestureModifier) {
@@ -343,12 +408,77 @@ fun StageViewport(
                         prevScene = uiState.prevSceneEndSnapshot,
                         prevBgBitmap = uiState.prevBgBitmap,
                         prevTimeSec = uiState.prevSceneEndTimeSec,
+                        captionFonts = captionFonts,
+                        selectedCaption = !uiState.isPlaying && uiState.selectedCaption,
+                        captionTimeSec = uiState.captionPreviewTimeSec ?: uiState.animTimeSec,
+                        isPreviewingCaption = uiState.isPlaying || uiState.captionPreviewTimeSec != null,
                     )
                 }
             }
 
+            // Cinema viewfinder overlay while in Camera Mode
+            if (isCameraInteractive) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val gridColor = Color.White.copy(alpha = 0.22f)
+                    drawLine(gridColor, Offset(size.width / 3f, 0f), Offset(size.width / 3f, size.height), strokeWidth = 1.dp.toPx())
+                    drawLine(gridColor, Offset(size.width * 2f / 3f, 0f), Offset(size.width * 2f / 3f, size.height), strokeWidth = 1.dp.toPx())
+                    drawLine(gridColor, Offset(0f, size.height / 3f), Offset(size.width, size.height / 3f), strokeWidth = 1.dp.toPx())
+                    drawLine(gridColor, Offset(0f, size.height * 2f / 3f), Offset(size.width, size.height * 2f / 3f), strokeWidth = 1.dp.toPx())
+
+                    val bLen = minOf(size.width, size.height) * 0.08f
+                    val pad = 10.dp.toPx()
+                    val stroke = 2.5.dp.toPx()
+                    // Top-left
+                    drawLine(HandleSky, Offset(pad, pad), Offset(pad + bLen, pad), strokeWidth = stroke, cap = StrokeCap.Round)
+                    drawLine(HandleSky, Offset(pad, pad), Offset(pad, pad + bLen), strokeWidth = stroke, cap = StrokeCap.Round)
+                    // Top-right
+                    drawLine(HandleSky, Offset(size.width - pad, pad), Offset(size.width - pad - bLen, pad), strokeWidth = stroke, cap = StrokeCap.Round)
+                    drawLine(HandleSky, Offset(size.width - pad, pad), Offset(size.width - pad, pad + bLen), strokeWidth = stroke, cap = StrokeCap.Round)
+                    // Bottom-left
+                    drawLine(HandleSky, Offset(pad, size.height - pad), Offset(pad + bLen, size.height - pad), strokeWidth = stroke, cap = StrokeCap.Round)
+                    drawLine(HandleSky, Offset(pad, size.height - pad), Offset(pad, size.height - pad - bLen), strokeWidth = stroke, cap = StrokeCap.Round)
+                    // Bottom-right
+                    drawLine(HandleSky, Offset(size.width - pad, size.height - pad), Offset(size.width - pad - bLen, size.height - pad), strokeWidth = stroke, cap = StrokeCap.Round)
+                    drawLine(HandleSky, Offset(size.width - pad, size.height - pad), Offset(size.width - pad, size.height - pad - bLen), strokeWidth = stroke, cap = StrokeCap.Round)
+                }
+            }
+
             // Compact floating HUD badge top-left (auto-hides during playback or when nothing is selected)
-            if (selectedChar != null && uiState.showHandles && !uiState.isPlaying && uiState.selectedStickerId == null) {
+            if (isCameraInteractive) {
+                Surface(
+                    color = ScrimHeavy,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clickable(onClick = onExitCameraMode)
+                        .testTag("camera_mode_hud_badge"),
+                ) {
+                    Text(
+                        text = "Mode Kamera · Geser & Cubit · Selesai",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = HandleSky,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            } else if (uiState.selectedCaption && !uiState.isPlaying && scene.caption.isNotBlank()) {
+                Surface(
+                    color = ScrimHeavy,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp),
+                ) {
+                    Text(
+                        text = "Subtitle · Geser bebas",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SketchYellow,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                    )
+                }
+            } else if (selectedChar != null && uiState.showHandles && !uiState.isPlaying && uiState.selectedStickerId == null) {
                 Surface(
                     color = ScrimHeavy,
                     shape = RoundedCornerShape(999.dp),

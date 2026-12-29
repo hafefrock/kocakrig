@@ -55,10 +55,22 @@ enum class MouthShape(val label: String) {
 enum class AccessoryType(val label: String, val isHeadSlot: Boolean = true) {
     NONE("Polos", isHeadSlot = true),
     CAP("Topi", isHeadSlot = true),
-    GLASSES("Kacamata", isHeadSlot = false),
     PECI("Peci", isHeadSlot = true),
     HAIR("Jambul", isHeadSlot = true),
+    BEANIE("Kupluk", isHeadSlot = true),
+    HEADBAND("Ikat", isHeadSlot = true),
+    CROWN("Mahkota", isHeadSlot = true),
+    HELMET("Helm", isHeadSlot = true),
+    BUCKET_HAT("Bucket", isHeadSlot = true),
+    COWBOY("Koboi", isHeadSlot = true),
+    HEADPHONES("Headset", isHeadSlot = true),
+    GLASSES("Kacamata", isHeadSlot = false),
+    SUNGLASSES("Hitam", isHeadSlot = false),
     MUSTACHE("Kumis", isHeadSlot = false),
+    EYEPATCH("Bajak", isHeadSlot = false),
+    MASK("Masker", isHeadSlot = false),
+    BLUSH("Blush", isHeadSlot = false),
+    BANDAGE("Plester", isHeadSlot = false),
 }
 
 enum class HandPropType(val label: String) {
@@ -66,6 +78,13 @@ enum class HandPropType(val label: String) {
     MIC("Mic"),
     PHONE("HP"),
     COFFEE("Kopi"),
+    MONEY("Uang"),
+    FAN("Kipas"),
+    PAN("Wajan"),
+    SANDAL("Sandal"),
+    HEART_BALLOON("Balon"),
+    LOLLIPOP("Permen"),
+    BOOK("Buku"),
 }
 
 data class CameraTransform(
@@ -91,19 +110,47 @@ enum class CameraPreset(val label: String, val zoom: Float, val focusY: Float, v
     }
 }
 
-enum class ComicVfx(val label: String, val isHeadVfx: Boolean) {
-    SPEEDLINES("Speedlines", false),
-    SHAKE("Getar Layar", false),
-    AWKWARD("Hening ...", false),
-    VIGNETTE("Vignette", false),
-    RAIN("Hujan", false),
-    SNOW("Salju", false),
-    SPARKLE_FX("Kilau", false),
-    CONFETTI("Konfeti", false),
-    ANGER_VEIN("Urat Marah", true),
-    SWEAT("Keringat", true),
-    EXCLAMATION("Tanda !", true),
-    QUESTION("Tanda ?", true),
+enum class VfxCategory(val label: String) {
+    ACTION("Aksi"),
+    WEATHER("Cuaca"),
+    FILTER("Filter"),
+    HEAD("Kepala"),
+}
+
+enum class ComicVfx(
+    val label: String,
+    val isHeadVfx: Boolean,
+    val category: VfxCategory = if (isHeadVfx) VfxCategory.HEAD else VfxCategory.ACTION,
+) {
+    // Existing 8 screen VFX (preserved for saved project compatibility)
+    SPEEDLINES("Speedlines", false, VfxCategory.ACTION),
+    SHAKE("Getar Layar", false, VfxCategory.ACTION),
+    AWKWARD("Hening ...", false, VfxCategory.ACTION),
+    VIGNETTE("Vignette", false, VfxCategory.FILTER),
+    RAIN("Hujan", false, VfxCategory.WEATHER),
+    SNOW("Salju", false, VfxCategory.WEATHER),
+    SPARKLE_FX("Kilau", false, VfxCategory.WEATHER),
+    CONFETTI("Konfeti", false, VfxCategory.WEATHER),
+
+    // New 12 screen VFX
+    FLASH("Kilat Putih", false, VfxCategory.ACTION),
+    LIGHTNING("Petir", false, VfxCategory.ACTION),
+    FIRE("Api Membara", false, VfxCategory.ACTION),
+    FOCUS_YELLOW("Sorot Kaget", false, VfxCategory.ACTION),
+    LEAVES("Daun Gugur", false, VfxCategory.WEATHER),
+    FOG("Kabut", false, VfxCategory.WEATHER),
+    HEARTS("Hati Melayang", false, VfxCategory.WEATHER),
+    BUBBLES("Gelembung", false, VfxCategory.WEATHER),
+    BW("Hitam Putih", false, VfxCategory.FILTER),
+    SEPIA("Jadul", false, VfxCategory.FILTER),
+    VHS("VHS Glitch", false, VfxCategory.FILTER),
+    SPOTLIGHT("Lampu Sorot", false, VfxCategory.FILTER),
+
+    // Head VFX
+    ANGER_VEIN("Urat Marah", true, VfxCategory.HEAD),
+    SWEAT("Keringat", true, VfxCategory.HEAD),
+    EXCLAMATION("Tanda !", true, VfxCategory.HEAD),
+    QUESTION("Tanda ?", true, VfxCategory.HEAD),
 }
 
 enum class StickerType(val label: String) {
@@ -178,36 +225,34 @@ enum class StudioTab(val label: String) {
     AUDIO("Audio"),
 }
 
+enum class AudioLibraryKind {
+    SFX,
+    BGM,
+}
+
+@JsonClass(generateAdapter = true)
+data class SavedAudioItem(
+    val id: String = UUID.randomUUID().toString(),
+    val kind: AudioLibraryKind = AudioLibraryKind.SFX,
+    val name: String,
+    val path: String,
+    val durationMs: Long = 0L,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
 enum class SfxPreset(val label: String, val tag: String) {
-    BOING("Mantul", "sfx_boing"),
-    BONK("Plek!", "sfx_bonk"),
-    WHOOSH("Wussh", "sfx_whoosh"),
-    POP("Plop", "sfx_pop"),
-    DING("Ting!", "sfx_ding"),
-    RIMSHOT("Ba-Dum", "sfx_rimshot"),
-    BOOM("DUAR!", "sfx_boom"),
-    SLIP("Kepleset", "sfx_slip"),
-    ERROR("Salah!", "sfx_error"),
-    SPARKLE("Kilau", "sfx_sparkle"),
-    DRAMA("Ngeri!", "sfx_drama"),
-    CRICKET("Jangkrik", "sfx_cricket"),
     CUSTOM("File", "sfx_custom"),
 }
 
 enum class BgmPreset(val label: String, val mood: String) {
     NONE("Tanpa Musik", "Sunyi"),
-    SANTAI("Santai", "Ukulele warung"),
-    KEPO("Kepo Lucu", "Komedi ringan"),
-    DRAMA("Tegang", "Misteri & plot twist"),
-    HEBOH("Heboh!", "Cepat & seru"),
-    GALAU("Galau", "Piano sedih"),
     CUSTOM("File Musik", "MP3 / WAV / M4A"),
 }
 
 @JsonClass(generateAdapter = true)
 data class SfxEvent(
     val id: String = UUID.randomUUID().toString(),
-    val preset: SfxPreset = SfxPreset.BOING,
+    val preset: SfxPreset = SfxPreset.CUSTOM,
     val label: String = preset.label,
     val timeMs: Long = 0L,
     val customPath: String? = null,
@@ -328,6 +373,39 @@ data class SceneGroupSummary(
     val transitionDurationMs: Long = 450L,
 )
 
+enum class CaptionAnim(val label: String) {
+    STATIC("Diam"),
+    POP_IN("Pop-In"),
+    TYPEWRITER("Ketik"),
+    BOUNCE("Mantul"),
+}
+
+enum class CaptionShape(val label: String) {
+    COMIC_BUBBLE("Balon"),
+    SUBTITLE("Subtitle"),
+    PILL("Label"),
+}
+
+enum class CaptionFont(val label: String) {
+    SPACE("Tegas"),
+    JAKARTA("Halus"),
+    MONO("Ketik"),
+    SERIF("Klasik"),
+}
+
+@JsonClass(generateAdapter = true)
+data class CaptionStyle(
+    val anim: CaptionAnim = CaptionAnim.POP_IN,
+    val shape: CaptionShape = CaptionShape.COMIC_BUBBLE,
+    val font: CaptionFont = CaptionFont.SPACE,
+    val textColorHex: Long = 0xFF1A1A1A,
+    val bgColorHex: Long = 0xFFFFFFFF,
+    val posX: Float = 0.5f,
+    val posY: Float = 0.87f,
+    val scale: Float = 1.0f,
+    val showTail: Boolean = false,
+)
+
 @JsonClass(generateAdapter = true)
 data class SceneState(
     val id: String = UUID.randomUUID().toString(),
@@ -344,6 +422,7 @@ data class SceneState(
     val camTilt: Float = 0.0f,
     val activeVfx: List<ComicVfx> = emptyList(),
     val caption: String = "",
+    val captionStyle: CaptionStyle = CaptionStyle(),
     val characters: List<CharacterState> = listOf(CharacterState()),
     val stickers: List<StickerOverlay> = emptyList(),
     val cues: List<TimelineCue> = emptyList(),

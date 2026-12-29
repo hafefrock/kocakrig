@@ -211,60 +211,6 @@ internal fun drawAwkwardBanner(
     canvas.drawText(dots, w * 0.90f, h * 0.14f, paint)
 }
 
-internal fun drawCaptionBubble(
-    canvas: Canvas,
-    w: Float,
-    h: Float,
-    text: String,
-    typeface: Typeface?,
-) {
-    val pc = rendererPaints()
-    val padH = w * 0.055f
-    val fontSize = (min(w, h) * 0.052f).coerceIn(16f, 44f)
-    val textPaint = pc.text.apply {
-        color = RendererPalette.INK
-        style = Paint.Style.FILL
-        textSize = fontSize
-        this.typeface = typeface ?: RendererPalette.BOLD_TYPEFACE
-        textAlign = Paint.Align.CENTER
-        pathEffect = null
-    }
-    // Simple 2-line wrap
-    val maxTextW = w - padH * 2.8f
-    val words = text.trim().split(Regex("\\s+"))
-    val lines = mutableListOf<String>()
-    var current = ""
-    for (word in words) {
-        val test = if (current.isEmpty()) word else "$current $word"
-        if (textPaint.measureText(test) <= maxTextW) {
-            current = test
-        } else {
-            if (current.isNotEmpty()) lines.add(current)
-            current = word
-        }
-    }
-    if (current.isNotEmpty()) lines.add(current)
-    val displayLines = lines.take(2)
-    val lineH = fontSize * 1.28f
-    val boxW = (displayLines.maxOfOrNull { textPaint.measureText(it) } ?: 100f) + padH * 1.2f
-    val boxH = displayLines.size * lineH + fontSize * 0.72f
-    val left = (w - boxW) * 0.5f
-    val bottom = h - h * 0.055f
-    val top = bottom - boxH
-    val rect = RectF(left, top, left + boxW, bottom)
-
-    // Offset comic shadow
-    val shadowRect = RectF(rect.left + 5f, rect.top + 5f, rect.right + 5f, rect.bottom + 5f)
-    canvas.drawRoundRect(shadowRect, 20f, 20f, pc.resetFill(RendererPalette.INK))
-    canvas.drawRoundRect(rect, 20f, 20f, pc.resetFillAlt(Color.WHITE))
-    canvas.drawRoundRect(rect, 20f, 20f, pc.resetStroke(RendererPalette.INK, max(3f, fontSize * 0.14f)))
-
-    var baseline = top + fontSize * 1.18f
-    for (ln in displayLines) {
-        canvas.drawText(ln, w * 0.5f, baseline, textPaint)
-        baseline += lineH
-    }
-}
 
 private val CONFETTI_COLORS = intArrayOf(
     Color.parseColor("#FFFE22"),
@@ -393,5 +339,6 @@ internal fun drawCinematicScreenFx(
         }
         canvas.drawRect(0f, 0f, w, h, paint)
     }
-}
 
+    drawExtraScreenFx(canvas, w, h, activeVfx, timeSec)
+}

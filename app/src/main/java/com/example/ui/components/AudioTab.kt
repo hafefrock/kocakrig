@@ -18,24 +18,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.MusicOff
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.TheaterComedy
 import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material.icons.rounded.WaterDrop
-import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,13 +42,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.BgmPreset
-import com.example.model.SfxPreset
+import com.example.model.SavedAudioItem
 import com.example.model.StudioTab
 import com.example.ui.StudioUiState
 import com.example.ui.StudioViewModel
@@ -64,7 +55,6 @@ import com.example.ui.formatTimeMs
 import com.example.ui.theme.ElectricCoral
 import com.example.ui.theme.HandleSky
 import com.example.ui.theme.MintPlay
-import com.example.ui.theme.OnSketchYellow
 import com.example.ui.theme.SketchYellow
 import com.example.ui.theme.StudioBg
 import com.example.ui.theme.StudioOutline
@@ -75,7 +65,7 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.YellowTintBg
 
-// ---- 9. AUDIO (SFX komik + Musik Latar looping + Mixer) ----
+// ---- 9. AUDIO (Pustaka SFX & Musik dari perangkat + Mixer) ----
 
 @Composable
 fun AudioTabContent(
@@ -121,10 +111,10 @@ private fun SfxSubTab(
     onImportSfx: () -> Unit,
 ) {
     val scene = uiState.activeScene
-    val presets = remember { SfxPreset.entries.filter { it != SfxPreset.CUSTOM } }
+    val savedSfx = uiState.savedSfxLibrary
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // Header row: current playhead + import custom SFX file
+        // Header row: current playhead + add SFX from device
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -157,63 +147,35 @@ private fun SfxSubTab(
                 }
             }
             CompactActionButton(
-                label = "Impor SFX",
+                label = "Tambah SFX",
                 icon = Icons.Rounded.UploadFile,
                 bgColor = HandleSky,
                 fgColor = StudioBg,
                 onClick = onImportSfx,
-                modifier = Modifier.width(116.dp),
+                modifier = Modifier.width(126.dp),
                 tag = "import_sfx_button",
             )
         }
 
-        // 3-column grid of comic SFX buttons (tap = play + add at playhead)
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            presets.chunked(3).forEach { rowItems ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    rowItems.forEach { preset ->
-                        val isLast = uiState.lastPlayedSfxPreset == preset
-                        val icon = sfxIcon(preset)
-                        val accent = sfxAccent(preset)
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isLast) accent.copy(alpha = 0.22f) else StudioSurfaceElevated)
-                                .border(
-                                    width = if (isLast) 1.5.dp else 1.dp,
-                                    color = if (isLast) accent else StudioOutline,
-                                    shape = RoundedCornerShape(10.dp),
-                                )
-                                .clickable { viewModel.addSfxAtPlayhead(preset) }
-                                .testTag(preset.tag),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(horizontal = 4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = preset.label,
-                                    tint = if (isLast) accent else TextSecondary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = preset.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isLast) TextPrimary else TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
+        // Saved SFX library (auto-persisted across projects, tap to place, trash to delete)
+        if (savedSfx.isEmpty()) {
+            EmptyAudioLibraryCard(
+                icon = Icons.Rounded.GraphicEq,
+                title = "Belum ada SFX tersimpan",
+                subtitle = "Tambahkan file audio dari galeri/HP. File otomatis tersimpan untuk dipakai ulang dan bisa dihapus kapan saja.",
+            )
+        } else {
+            SectionLabel("SFX Tersimpan (${savedSfx.size})")
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                savedSfx.forEach { item ->
+                    val isLast = uiState.lastPlayedSfxId == item.id
+                    SavedSfxRow(
+                        item = item,
+                        highlighted = isLast,
+                        onAddToShot = { viewModel.addSavedSfxAtPlayhead(item) },
+                        onPreview = { viewModel.previewSavedSfx(item) },
+                        onDelete = { viewModel.deleteSavedSfx(item) },
+                    )
                 }
             }
         }
@@ -272,7 +234,7 @@ private fun SfxSubTab(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Hapus ${ev.label}",
+                                    contentDescription = "Hapus ${ev.label} dari shot",
                                     tint = ElectricCoral,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -286,24 +248,118 @@ private fun SfxSubTab(
 }
 
 @Composable
+private fun SavedSfxRow(
+    item: SavedAudioItem,
+    highlighted: Boolean,
+    onAddToShot: () -> Unit,
+    onPreview: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Surface(
+        color = if (highlighted) YellowTintBg else StudioSurfaceElevated,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(
+            width = if (highlighted) 1.5.dp else 1.dp,
+            color = if (highlighted) SketchYellow else StudioOutline,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 8.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clickable(onClick = onAddToShot)
+                    .testTag("add_saved_sfx_${item.id}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(SketchYellow.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Pasang ${item.name}",
+                        tint = SketchYellow,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (highlighted) SketchYellow else TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (item.durationMs > 0L) {
+                            "${formatShortDuration(item.durationMs)} · Ketuk untuk pasang"
+                        } else {
+                            "Ketuk untuk pasang"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = onPreview,
+                modifier = Modifier.testTag("play_saved_sfx_${item.id}"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = "Dengar ${item.name}",
+                    tint = MintPlay,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.testTag("delete_saved_sfx_${item.id}"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Delete,
+                    contentDescription = "Hapus ${item.name}",
+                    tint = ElectricCoral,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun MusicSubTab(
     uiState: StudioUiState,
     viewModel: StudioViewModel,
     onImportBgm: () -> Unit,
 ) {
     val proj = uiState.project
-    val activePreset = proj.bgmPreset
-    val builtInPresets = remember { BgmPreset.entries.filter { it != BgmPreset.CUSTOM } }
+    val hasActiveBgm = proj.bgmPreset == BgmPreset.CUSTOM && !proj.bgmPath.isNullOrBlank()
+    val savedBgm = uiState.savedBgmLibrary
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // Import custom music + Preview + Clear row
+        // Import custom music + Preview + Clear from project row
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             CompactActionButton(
-                label = "Impor Musik",
+                label = "Tambah Musik",
                 icon = Icons.Rounded.UploadFile,
                 bgColor = HandleSky,
                 fgColor = StudioBg,
@@ -311,7 +367,7 @@ private fun MusicSubTab(
                 modifier = Modifier.weight(1f),
                 tag = "import_bgm_button",
             )
-            if (activePreset != BgmPreset.NONE) {
+            if (hasActiveBgm) {
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -341,8 +397,8 @@ private fun MusicSubTab(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Delete,
-                        contentDescription = "Hapus musik latar",
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Lepas musik latar dari proyek",
                         tint = ElectricCoral,
                         modifier = Modifier.size(18.dp),
                     )
@@ -350,8 +406,8 @@ private fun MusicSubTab(
             }
         }
 
-        // Custom file indicator when user imported MP3/WAV/M4A
-        if (activePreset == BgmPreset.CUSTOM && !proj.bgmName.isNullOrBlank()) {
+        // Active music indicator
+        if (hasActiveBgm && !proj.bgmName.isNullOrBlank()) {
             Surface(
                 color = YellowTintBg,
                 shape = RoundedCornerShape(9.dp),
@@ -370,7 +426,7 @@ private fun MusicSubTab(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = "Aktif: ${proj.bgmName}",
+                        text = "Aktif di proyek: ${proj.bgmName}",
                         style = MaterialTheme.typography.labelLarge,
                         color = SketchYellow,
                         maxLines = 1,
@@ -380,60 +436,25 @@ private fun MusicSubTab(
             }
         }
 
-        // 2-column grid of built-in looping BGM moods
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            builtInPresets.chunked(2).forEach { rowItems ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    rowItems.forEach { preset ->
-                        val selected = activePreset == preset
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) YellowTintBg else StudioSurfaceElevated)
-                                .border(
-                                    width = if (selected) 1.5.dp else 1.dp,
-                                    color = if (selected) SketchYellow else StudioOutline,
-                                    shape = RoundedCornerShape(10.dp),
-                                )
-                                .clickable { viewModel.setBgmPreset(preset) }
-                                .testTag("bgm_${preset.name.lowercase()}"),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            ) {
-                                Icon(
-                                    imageVector = if (preset == BgmPreset.NONE) Icons.Rounded.MusicOff else Icons.Rounded.MusicNote,
-                                    contentDescription = null,
-                                    tint = if (selected) SketchYellow else TextSecondary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = preset.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) SketchYellow else TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = preset.mood,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
+        // Saved BGM library (auto-persisted across projects, tap to use, trash to delete)
+        if (savedBgm.isEmpty()) {
+            EmptyAudioLibraryCard(
+                icon = Icons.Rounded.LibraryMusic,
+                title = "Belum ada musik tersimpan",
+                subtitle = "Tambahkan MP3/WAV/M4A dari galeri/HP. File otomatis tersimpan untuk dipakai ulang dan bisa dihapus kapan saja.",
+            )
+        } else {
+            SectionLabel("Musik Tersimpan (${savedBgm.size})")
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                savedBgm.forEach { item ->
+                    val isSelected = proj.bgmPreset == BgmPreset.CUSTOM && proj.bgmPath == item.path
+                    SavedBgmRow(
+                        item = item,
+                        selected = isSelected,
+                        isPlaying = isSelected && uiState.isPreviewingBgm,
+                        onSelect = { viewModel.selectSavedBgm(item) },
+                        onDelete = { viewModel.deleteSavedBgm(item) },
+                    )
                 }
             }
         }
@@ -445,6 +466,132 @@ private fun MusicSubTab(
             valueLabel = "${(proj.bgmVolume * 100).toInt()}%",
             onValueChange = viewModel::setBgmVolume,
         )
+    }
+}
+
+@Composable
+private fun SavedBgmRow(
+    item: SavedAudioItem,
+    selected: Boolean,
+    isPlaying: Boolean,
+    onSelect: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Surface(
+        color = if (selected) YellowTintBg else StudioSurfaceElevated,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) SketchYellow else StudioOutline,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 8.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clickable(onClick = onSelect)
+                    .testTag("select_saved_bgm_${item.id}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) MintPlay.copy(alpha = 0.22f) else HandleSky.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.MusicNote,
+                        contentDescription = null,
+                        tint = if (selected) MintPlay else HandleSky,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) SketchYellow else TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = buildString {
+                            if (item.durationMs > 0L) {
+                                append(formatShortDuration(item.durationMs))
+                                append(" · ")
+                            }
+                            append(if (selected) "Sedang dipilih" else "Ketuk untuk pakai")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) SketchYellow.copy(alpha = 0.85f) else TextMuted,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.testTag("delete_saved_bgm_${item.id}"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Delete,
+                    contentDescription = "Hapus ${item.name}",
+                    tint = ElectricCoral,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyAudioLibraryCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+) {
+    Surface(
+        color = StudioSurface,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, StudioOutline.copy(alpha = 0.65f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = TextMuted,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = TextPrimary,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -594,25 +741,13 @@ private fun MixerChannelRow(
     }
 }
 
-private fun sfxIcon(preset: SfxPreset): ImageVector = when (preset) {
-    SfxPreset.BOING -> Icons.Rounded.GraphicEq
-    SfxPreset.BONK -> Icons.Rounded.Bolt
-    SfxPreset.WHOOSH -> Icons.Rounded.Speed
-    SfxPreset.POP -> Icons.Rounded.WaterDrop
-    SfxPreset.DING -> Icons.Rounded.NotificationsActive
-    SfxPreset.RIMSHOT -> Icons.Rounded.TheaterComedy
-    SfxPreset.BOOM -> Icons.Rounded.Whatshot
-    SfxPreset.SLIP -> Icons.Rounded.Speed
-    SfxPreset.ERROR -> Icons.Rounded.ErrorOutline
-    SfxPreset.SPARKLE -> Icons.Rounded.AutoAwesome
-    SfxPreset.DRAMA -> Icons.Rounded.Bolt
-    SfxPreset.CRICKET -> Icons.Rounded.BugReport
-    SfxPreset.CUSTOM -> Icons.Rounded.MusicNote
-}
-
-private fun sfxAccent(preset: SfxPreset): Color = when (preset) {
-    SfxPreset.BOING, SfxPreset.DING, SfxPreset.SPARKLE -> SketchYellow
-    SfxPreset.BOOM, SfxPreset.ERROR, SfxPreset.DRAMA -> ElectricCoral
-    SfxPreset.BONK, SfxPreset.RIMSHOT -> MintPlay
-    else -> HandleSky
+private fun formatShortDuration(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    if (totalSec < 60L) {
+        val tenths = (ms % 1000L) / 100L
+        return if (totalSec < 10L) "${totalSec}.${tenths}s" else "${totalSec}s"
+    }
+    val min = totalSec / 60L
+    val sec = totalSec % 60L
+    return "%d:%02d".format(min, sec)
 }

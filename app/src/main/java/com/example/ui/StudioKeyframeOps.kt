@@ -271,6 +271,7 @@ internal fun applyCameraMotionToScene(
     current: SceneState,
     selectedCharId: String?,
     motion: StudioViewModel.CameraMotionPreset,
+    easing: KeyframeEasing = KeyframeEasing.EASE_IN_OUT,
 ): SceneState {
     val endMs = (current.durationMs - 100L).coerceAtLeast(300L)
     val targetChar = current.characters.firstOrNull { it.id == selectedCharId }
@@ -279,47 +280,58 @@ internal fun applyCameraMotionToScene(
     val focusX = ((targetChar?.posX ?: 0.5f) - 0.5f).coerceIn(-0.5f, 0.5f)
     val focusY = (((targetChar?.posY ?: 0.85f) - 0.35f * (targetChar?.scale ?: 1f)) - 0.5f).coerceIn(-0.4f, 0.4f)
 
-    val (startCam, endCam) = when (motion) {
+    data class CamKey(val zoom: Float, val x: Float, val y: Float, val tilt: Float = 0f)
+
+    val (startCam, endCam, defaultEasing) = when (motion) {
         StudioViewModel.CameraMotionPreset.ZOOM_IN ->
-            Triple(1.0f, 0f, 0f) to Triple(1.75f, focusX, focusY)
+            Triple(CamKey(1.0f, 0f, 0f), CamKey(1.75f, focusX, focusY), easing)
         StudioViewModel.CameraMotionPreset.ZOOM_OUT ->
-            Triple(1.75f, focusX, focusY) to Triple(1.0f, 0f, 0f)
+            Triple(CamKey(1.75f, focusX, focusY), CamKey(1.0f, 0f, 0f), easing)
         StudioViewModel.CameraMotionPreset.PAN_LR ->
-            Triple(1.35f, -0.22f, focusY * 0.6f) to Triple(1.35f, 0.22f, focusY * 0.6f)
+            Triple(CamKey(1.38f, -0.24f, focusY * 0.55f), CamKey(1.38f, 0.24f, focusY * 0.55f), easing)
+        StudioViewModel.CameraMotionPreset.PAN_RL ->
+            Triple(CamKey(1.38f, 0.24f, focusY * 0.55f), CamKey(1.38f, -0.24f, focusY * 0.55f), easing)
+        StudioViewModel.CameraMotionPreset.WHIP_ZOOM ->
+            Triple(CamKey(1.02f, 0f, 0f, 0f), CamKey(2.05f, focusX, focusY, -4.5f), KeyframeEasing.EASE_OUT)
+        StudioViewModel.CameraMotionPreset.TILT_DRAMA ->
+            Triple(CamKey(1.18f, focusX * 0.4f, focusY * 0.3f, 2f), CamKey(1.62f, focusX, focusY, -8f), easing)
+        StudioViewModel.CameraMotionPreset.FLOAT ->
+            Triple(CamKey(1.12f, -0.06f, -0.03f, -1.5f), CamKey(1.26f, 0.06f, 0.04f, 1.5f), KeyframeEasing.EASE_IN_OUT)
+        StudioViewModel.CameraMotionPreset.DOLLY_DOWN ->
+            Triple(CamKey(1.42f, 0f, -0.24f), CamKey(1.42f, 0f, 0.14f), easing)
     }
 
-    val easing = KeyframeEasing.EASE_IN_OUT
     val keptCues = stripCameraFieldsFromCues(current.cues).toMutableList()
     keptCues.add(
         TimelineCue(
             id = UUID.randomUUID().toString(),
             timeMs = 0L,
-            camera = if (startCam.first <= 1.05f) CameraPreset.NORMAL else CameraPreset.ZOOM_ACTIVE,
-            camZoom = startCam.first,
-            camX = startCam.second,
-            camY = startCam.third,
-            camTilt = 0f,
-            easing = easing,
+            camera = if (startCam.zoom <= 1.05f) CameraPreset.NORMAL else CameraPreset.ZOOM_ACTIVE,
+            camZoom = startCam.zoom,
+            camX = startCam.x,
+            camY = startCam.y,
+            camTilt = startCam.tilt,
+            easing = defaultEasing,
         ),
     )
     keptCues.add(
         TimelineCue(
             id = UUID.randomUUID().toString(),
             timeMs = endMs,
-            camera = if (endCam.first <= 1.05f) CameraPreset.NORMAL else CameraPreset.ZOOM_ACTIVE,
-            camZoom = endCam.first,
-            camX = endCam.second,
-            camY = endCam.third,
-            camTilt = 0f,
-            easing = easing,
+            camera = if (endCam.zoom <= 1.05f) CameraPreset.NORMAL else CameraPreset.ZOOM_ACTIVE,
+            camZoom = endCam.zoom,
+            camX = endCam.x,
+            camY = endCam.y,
+            camTilt = endCam.tilt,
+            easing = defaultEasing,
         ),
     )
     return current.copy(
-        camera = if (startCam.first <= 1.05f) CameraPreset.NORMAL else CameraPreset.ZOOM_ACTIVE,
-        camZoom = startCam.first,
-        camX = startCam.second,
-        camY = startCam.third,
-        camTilt = 0f,
+        camera = if (startCam.zoom <= 1.05f) CameraPreset.NORMAL else CameraPreset.ZOOM_ACTIVE,
+        camZoom = startCam.zoom,
+        camX = startCam.x,
+        camY = startCam.y,
+        camTilt = startCam.tilt,
         cues = keptCues.sortedBy { it.timeMs },
     )
 }

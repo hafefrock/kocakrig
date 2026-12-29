@@ -254,13 +254,13 @@ internal fun drawAccessoryPreviewInternal(
         canvas.drawLine(cx - r * 0.7f, cy + r * 0.7f, cx + r * 0.7f, cy - r * 0.7f, stroke)
         return
     }
-    val (srcCx, srcCy, scaleFactor) = when (accessory) {
+    val (srcCx, srcCy, scaleFactor) = extraAccessoryPreviewSpec(accessory) ?: when (accessory) {
         AccessoryType.CAP -> Triple(312f, 54f, 0.56f)
         AccessoryType.PECI -> Triple(300f, 44f, 0.56f)
         AccessoryType.HAIR -> Triple(300f, 34f, 0.62f)
         AccessoryType.GLASSES -> Triple(301f, 124f, 0.70f)
         AccessoryType.MUSTACHE -> Triple(300f, 154f, 1.05f)
-        AccessoryType.NONE -> Triple(300f, 100f, 1f)
+        else -> Triple(300f, 100f, 1f)
     }
     val drawLine = when (accessory) {
         AccessoryType.GLASSES -> lineColor
@@ -294,11 +294,11 @@ internal fun drawHandPropPreviewInternal(
         canvas.drawLine(cx - r * 0.7f, cy + r * 0.7f, cx + r * 0.7f, cy - r * 0.7f, stroke)
         return
     }
-    val (offsetX, offsetY, scaleFactor) = when (prop) {
+    val (offsetX, offsetY, scaleFactor) = extraHandPropPreviewSpec(prop) ?: when (prop) {
         HandPropType.MIC -> Triple(-6f, 22f, 1.05f)
         HandPropType.PHONE -> Triple(5f, 20f, 1.08f)
         HandPropType.COFFEE -> Triple(-2f, 20f, 1.08f)
-        HandPropType.NONE -> Triple(0f, 0f, 1f)
+        else -> Triple(0f, 0f, 1f)
     }
     val s = (min(width, height) / 80f) * scaleFactor
     canvas.save()
@@ -393,6 +393,7 @@ internal fun drawAccessory(
             fill.color = RendererPalette.HAIR
             canvas.drawPath(st, fill)
         }
+        else -> drawExtraAccessory(canvas, accessory, mode34, lineColor, boilEffect)
     }
 }
 
@@ -440,6 +441,7 @@ internal fun drawHandProp(
             canvas.drawRect(-15f, -22f, 15f, -6f, fill)
             canvas.drawLine(-2f, -38f, 6f, -56f, stroke)
         }
+        else -> drawExtraHandProp(canvas, prop, lineColor, boilEffect)
     }
     canvas.restore()
 }
