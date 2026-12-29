@@ -11,12 +11,14 @@ import com.example.audio.AudioEnvelope
 import com.example.data.AppDatabase
 import com.example.data.AudioLibraryStore
 import com.example.data.CustomCharacterStore
+import com.example.data.PoseLibraryStore
 import com.example.data.ProjectBackupManager
 import com.example.data.ProjectRepository
 import com.example.data.PropLibraryStore
 import com.example.export.VideoExporter
 import com.example.model.AudioLibraryKind
 import com.example.model.CustomCharacterTemplate
+import com.example.model.SavedPose
 import com.example.model.AccessoryType
 import com.example.model.AnimPreset
 import com.example.model.AspectMode
@@ -109,6 +111,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         refreshSavedBackgrounds()
+        viewModelScope.launch {
+            val poses = PoseLibraryStore.loadAll(getApplication())
+            _uiState.update { it.copy(savedPoses = poses) }
+        }
         viewModelScope.launch {
             val loaded = CustomCharacterStore.loadAll(getApplication())
             _uiState.update { it.copy(customCharacters = loaded) }
@@ -1210,6 +1216,70 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 }
             } else sc.cues
             sc.copy(characters = updatedChars, cues = updatedCues)
+        }
+    }
+
+    // ---- Library Pose & Ekspresi ----
+
+    fun saveCurrentPose() {
+        val st = _uiState.value
+        val targetId = st.selectedCharacter?.id ?: return
+        val scene = st.effectiveSceneForStage
+        val c = scene.characters.firstOrNull { it.id == targetId } ?: return
+        val item = capturePose(c, st.animTimeSec * scene.animSpeed * c.animSpeed, nextPoseName(st.savedPoses))
+        persistPoses(listOf(item) + st.savedPoses, "${item.name} disimpan")
+    }
+
+    fun applySavedPose(item: SavedPose) {
+        cancelPresetPreview()
+        val st = _uiState.value
+        val targetId = st.selectedCharacter?.id ?: return
+        val effScene = st.effectiveSceneForStage
+        val current = effScene.characters.firstOrNull { it.id == targetId } ?: return
+        val posed = applyPoseToCharacter(item, current)
+        val playhead = st.playheadMs
+        val recordKf = st.autoKeyframe &&
+            (playhead > 0L || st.activeScene.cues.any { it.characterId == targetId && it.pose != null })
+        recordUndoSnapshot(force = true)
+        updateActiveScene { sc ->
+            if (recordKf) {
+                upsertCharacterKeyframeInScene(sc, playhead, posed, effScene, st.selectedEasing)
+            } else {
+                val chars = sc.characters.map { c ->
+                    if (c.id == targetId) applyPoseToCharacter(item, c) else c
+                }
+                val activeCueId = sc.cues
+                    .filter { it.characterId == targetId && it.timeMs <= playhead && it.pose != null }
+                    .maxByOrNull { it.timeMs }
+                    ?.id
+                val cues = sc.cues.map { cue ->
+                    if (cue.id == activeCueId) {
+                        cue.copy(
+                            anim = AnimPreset.NONE,
+                            pose = posed.pose,
+                            brow = posed.brow,
+                            mouth = posed.mouth,
+                            eyeScaleY = posed.eyeScaleY,
+                            pupilX = posed.pupilX,
+                            pupilY = posed.pupilY,
+                        )
+                    } else {
+                        cue
+                    }
+                }
+                sc.copy(characters = chars, cues = cues)
+            }
+        }
+    }
+
+    fun deleteSavedPose(id: String) {
+        persistPoses(_uiState.value.savedPoses.filterNot { it.id == id }, "Pose dihapus")
+    }
+
+    private fun persistPoses(poses: List<SavedPose>, toast: String) {
+        _uiState.update { it.copy(savedPoses = poses, statusToast = toast) }
+        viewModelScope.launch {
+            PoseLibraryStore.saveAll(getApplication(), _uiState.value.savedPoses)
         }
     }
 
