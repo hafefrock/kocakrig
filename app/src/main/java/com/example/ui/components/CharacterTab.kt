@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -282,6 +283,7 @@ private fun CharacterEditView(
     var showRenameDialog by remember { mutableStateOf(false) }
     var renameDraft by remember(ch.id) { mutableStateOf(ch.name) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showFreeformEditor by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         // Edit mode header: Back to gallery + character name + Rename + Delete
@@ -439,6 +441,54 @@ private fun CharacterEditView(
                 if (ch.handProp != HandPropType.NONE) add(ch.handProp.label)
             }
             val equippedSummary = if (equippedList.isEmpty()) "Kosong" else equippedList.joinToString(", ")
+
+            // Quick launch into full Freeform Body Shape Editor (Sculpt / Draw / Proportions / Ears)
+            Surface(
+                color = StudioSurfaceElevated,
+                shape = RoundedCornerShape(9.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (!ch.morph.isNeutral) SketchYellow.copy(alpha = 0.65f) else HandleSky.copy(alpha = 0.5f),
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showFreeformEditor = true }
+                    .testTag("open_freeform_body_from_char"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = null,
+                            tint = if (!ch.morph.isNeutral) SketchYellow else HandleSky,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = if (ch.morph.hasCustomOutline) "Bentuk: Siluet Gambar"
+                            else if (!ch.morph.isNeutral) "Bentuk: Kustom"
+                            else "Ubah Bentuk Bebas",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (!ch.morph.isNeutral) SketchYellow else HandleSky,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = "Buka editor bentuk bebas",
+                        tint = if (!ch.morph.isNeutral) SketchYellow else HandleSky,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
 
             Box(
                 modifier = Modifier
@@ -702,6 +752,22 @@ private fun CharacterEditView(
                     Text("Batal", color = TextSecondary)
                 }
             },
+        )
+    }
+
+    if (showFreeformEditor) {
+        FreeformBodyEditorDialog(
+            character = ch,
+            onApply = { updated ->
+                viewModel.updateCharacterMorph(
+                    morph = updated.morph,
+                    outlineEnabled = updated.outlineEnabled,
+                    withFeet = updated.withFeet,
+                    bodyStyle = updated.bodyStyle,
+                )
+                showFreeformEditor = false
+            },
+            onDismiss = { showFreeformEditor = false },
         )
     }
 }

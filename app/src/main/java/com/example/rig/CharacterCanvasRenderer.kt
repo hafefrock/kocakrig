@@ -547,12 +547,31 @@ object CharacterCanvasRenderer {
             return if (scene != null) worldToStagePoint(wx, wy, stageW, stageH, scene) else Vec2(wx, wy)
         }
 
+        val morph = char.morph
+        val anchors = if (!morph.isNeutral) BodyMorphGeometry.computeAnchors(char, mode34) else null
+        val headX = (anchors?.headTopX ?: if (mode34) 316f else 300f) + pose.lean
+        val headY = (anchors?.headTopY ?: 58f) + pose.squash
+
+        val sLx = (anchors?.shoulderLX ?: (if (char.bodyStyle == BodyStyle.ALIEN) (if (mode34) 244f else 212f) else (if (mode34) 264f else 228f))) + pose.lean * 0.45f
+        val sLy = (anchors?.shoulderLY ?: (if (char.bodyStyle == BodyStyle.ALIEN) (if (mode34) 256f else 252f) else (if (mode34) 224f else 216f))) + pose.squash * 0.48f
+        val sRx = (anchors?.shoulderRX ?: (if (char.bodyStyle == BodyStyle.ALIEN) 388f else (if (mode34) 366f else 372f))) + pose.lean * 0.45f
+        val sRy = (anchors?.shoulderRY ?: (if (char.bodyStyle == BodyStyle.ALIEN) (if (mode34) 254f else 252f) else (if (mode34) 218f else 216f))) + pose.squash * 0.48f
+        val hLx = anchors?.hipLX ?: (if (char.bodyStyle == BodyStyle.ALIEN) (if (mode34) 276f else 262f) else (if (mode34) 274f else 246f))
+        val hRx = anchors?.hipRX ?: (if (char.bodyStyle == BodyStyle.ALIEN) (if (mode34) 348f else 338f) else (if (mode34) 340f else 354f))
+        val hLy = anchors?.hipLY ?: (if (char.bodyStyle == BodyStyle.ALIEN) 382f else 412f)
+        val hRy = anchors?.hipRY ?: (if (char.bodyStyle == BodyStyle.ALIEN) 382f else 412f)
+
+        val endArmL = if (morph.isProportionDefault) pose.armL else BodyMorphGeometry.scaleLimbEnd(sLx, sLy, pose.armL.x, pose.armL.y, morph.armLength)
+        val endArmR = if (morph.isProportionDefault) pose.armR else BodyMorphGeometry.scaleLimbEnd(sRx, sRy, pose.armR.x, pose.armR.y, morph.armLength)
+        val endLegL = if (morph.isProportionDefault) pose.legL else BodyMorphGeometry.scaleLimbEnd(hLx, hLy, pose.legL.x, pose.legL.y, morph.legLength)
+        val endLegR = if (morph.isProportionDefault) pose.legR else BodyMorphGeometry.scaleLimbEnd(hRx, hRy, pose.legR.x, pose.legR.y, morph.legLength)
+
         return mapOf(
-            "head" to toStage((if (mode34) 316f else 300f) + pose.lean, 58f + pose.squash),
-            "armL" to toStage(pose.armL.x, pose.armL.y),
-            "armR" to toStage(pose.armR.x, pose.armR.y),
-            "legL" to toStage(pose.legL.x, pose.legL.y),
-            "legR" to toStage(pose.legR.x, pose.legR.y),
+            "head" to toStage(headX, headY),
+            "armL" to toStage(endArmL.x, endArmL.y),
+            "armR" to toStage(endArmR.x, endArmR.y),
+            "legL" to toStage(endLegL.x, endLegL.y),
+            "legR" to toStage(endLegR.x, endLegR.y),
         )
     }
 
@@ -638,6 +657,57 @@ object CharacterCanvasRenderer {
         canvas.restore()
     }
 
+    /**
+     * Computes exact draw transform for the freeform body editor so sculpt handles
+     * sit pixel-accurately on top of the live silhouette.
+     */
+    fun getEditorPreviewTransform(width: Float, height: Float): Triple<Float, Float, Float> {
+        val drawScale = min(width / 500f, height / 620f) * 0.88f
+        val offsetX = width * 0.5f - 300f * drawScale
+        val offsetY = height * 0.5f - 290f * drawScale
+        return Triple(drawScale, offsetX, offsetY)
+    }
+
+    /** Draws a character inside the freeform body editor with optional subtle breathing animation. */
+    fun drawCharacterInEditor(
+        canvas: Canvas,
+        char: CharacterState,
+        width: Float,
+        height: Float,
+        timeSec: Float = 0f,
+        animateIdle: Boolean = false,
+    ) {
+        val previewChar = char.copy(
+            anim = if (animateIdle) com.example.model.AnimPreset.IDLE else com.example.model.AnimPreset.NONE,
+            pose = RigAnimator.restPose(char.view, char.bodyStyle),
+            lineBoil = false,
+            showShadow = true,
+            headVfx = emptyList(),
+        )
+        val eval = RigAnimator.evaluate(
+            character = previewChar,
+            timeSec = timeSec,
+            audioMouth = null,
+            audioNodY = 0f,
+            isBlinking = false,
+        )
+        val (drawScale, offsetX, offsetY) = getEditorPreviewTransform(width, height)
+        canvas.save()
+        canvas.translate(offsetX, offsetY)
+        canvas.scale(drawScale, drawScale)
+        drawCharacter(
+            canvas = canvas,
+            char = previewChar,
+            eval = eval,
+            timeSec = timeSec,
+            boilSeed = 1,
+            showHandles = false,
+            showSelectionRing = false,
+            activeVfx = emptyList(),
+        )
+        canvas.restore()
+    }
+
     private fun drawCharacter(
         canvas: Canvas,
         char: CharacterState,
@@ -696,6 +766,12 @@ object CharacterCanvasRenderer {
         canvas.translate(pose.bodyX, pose.bodyY)
 
         val isAlien = char.bodyStyle == BodyStyle.ALIEN
+        val morph = char.morph
+        val useMorph = !morph.isNeutral
+        val anchors = if (useMorph) BodyMorphGeometry.computeAnchors(char, mode34) else null
+        val earPaths = if (useMorph) BodyMorphGeometry.buildEarPaths(char, pose.lean, pose.squash, mode34) else emptyList()
+        val armMul = morph.armThickness.coerceIn(0.55f, 1.65f)
+        val legMul = morph.legThickness.coerceIn(0.55f, 1.65f)
 
         // Compute body & limb paths
         val pTorso: Path
@@ -703,29 +779,38 @@ object CharacterCanvasRenderer {
         val pArmR: Path
         val pLegL: Path
         val pLegR: Path
+        val resolvedArmL: Vec2
+        val resolvedArmR: Vec2
+        val resolvedLegL: Vec2
+        val resolvedLegR: Vec2
 
         if (isAlien) {
-            val sLx = (if (mode34) 244f else 212f) + pose.lean * 0.42f
-            val sLy = (if (mode34) 256f else 252f) + pose.squash * 0.45f
-            val sRx = 388f + pose.lean * 0.42f
-            val sRy = (if (mode34) 254f else 252f) + pose.squash * 0.45f
+            val sLx = (anchors?.shoulderLX ?: (if (mode34) 244f else 212f)) + pose.lean * 0.42f
+            val sLy = (anchors?.shoulderLY ?: (if (mode34) 256f else 252f)) + pose.squash * 0.45f
+            val sRx = (anchors?.shoulderRX ?: 388f) + pose.lean * 0.42f
+            val sRy = (anchors?.shoulderRY ?: (if (mode34) 254f else 252f)) + pose.squash * 0.45f
+            val hLx = anchors?.hipLX ?: (if (mode34) 276f else 262f)
+            val hLy = anchors?.hipLY ?: (if (mode34) 382f else 384f)
+            val hRx = anchors?.hipRX ?: (if (mode34) 348f else 338f)
+            val hRy = anchors?.hipRY ?: (if (mode34) 380f else 384f)
 
-            val armGeomL = alienArmGeom(sLx, sLy, pose.armL.x, pose.armL.y, isLeft = true, is34 = mode34)
-            val armGeomR = alienArmGeom(sRx, sRy, pose.armR.x, pose.armR.y, isLeft = false, is34 = mode34)
+            resolvedArmL = if (useMorph) BodyMorphGeometry.scaleLimbEnd(sLx, sLy, pose.armL.x, pose.armL.y, morph.armLength) else pose.armL
+            resolvedArmR = if (useMorph) BodyMorphGeometry.scaleLimbEnd(sRx, sRy, pose.armR.x, pose.armR.y, morph.armLength) else pose.armR
+            resolvedLegL = if (useMorph) BodyMorphGeometry.scaleLimbEnd(hLx, hLy, pose.legL.x, pose.legL.y, morph.legLength) else pose.legL
+            resolvedLegR = if (useMorph) BodyMorphGeometry.scaleLimbEnd(hRx, hRy, pose.legR.x, pose.legR.y, morph.legLength) else pose.legR
 
-            pTorso = if (mode34) alienTorsoPath34(pose.lean, pose.squash) else alienTorsoPathFront(pose.lean, pose.squash)
-            pArmL = buildAlienArmPath(armGeomL)
-            pArmR = buildAlienArmPath(armGeomR)
-            pLegL = if (mode34) {
-                buildAlienLegPath(276f, 382f, pose.legL.x, pose.legL.y, -1f, char.withFeet, true)
+            val armGeomL = alienArmGeom(sLx, sLy, resolvedArmL.x, resolvedArmL.y, isLeft = true, is34 = mode34)
+            val armGeomR = alienArmGeom(sRx, sRy, resolvedArmR.x, resolvedArmR.y, isLeft = false, is34 = mode34)
+
+            pTorso = if (!morph.isTorsoNeutral) {
+                BodyMorphGeometry.buildMorphedTorsoPath(char, pose.lean, pose.squash, mode34)
             } else {
-                buildAlienLegPath(262f, 384f, pose.legL.x, pose.legL.y, -1f, char.withFeet, false)
+                if (mode34) alienTorsoPath34(pose.lean, pose.squash) else alienTorsoPathFront(pose.lean, pose.squash)
             }
-            pLegR = if (mode34) {
-                buildAlienLegPath(348f, 380f, pose.legR.x, pose.legR.y, 1f, char.withFeet, true)
-            } else {
-                buildAlienLegPath(338f, 384f, pose.legR.x, pose.legR.y, 1f, char.withFeet, false)
-            }
+            pArmL = buildAlienArmPath(armGeomL, armMul)
+            pArmR = buildAlienArmPath(armGeomR, armMul)
+            pLegL = buildAlienLegPath(hLx, hLy, resolvedLegL.x, resolvedLegL.y, -1f, char.withFeet, mode34, legMul)
+            pLegR = buildAlienLegPath(hRx, hRy, resolvedLegR.x, resolvedLegR.y, 1f, char.withFeet, mode34, legMul)
 
             // PASS 1: Merged silhouette outline (fuses antennae, dome, belly, arms, and legs cleanly at rest)
             if (hasOutline) {
@@ -739,6 +824,7 @@ object CharacterCanvasRenderer {
                 canvas.drawPath(pLegR, outFill)
                 canvas.drawPath(pArmR, outFill)
                 canvas.drawPath(pLegL, outFill)
+                earPaths.forEach { canvas.drawPath(it, outFill) }
                 canvas.drawPath(pTorso, outFill)
                 canvas.drawPath(pArmL, outFill)
             }
@@ -748,6 +834,7 @@ object CharacterCanvasRenderer {
             canvas.drawPath(pLegR, fillSolid)
             canvas.drawPath(pArmR, fillSolid)
             canvas.drawPath(pLegL, fillSolid)
+            earPaths.forEach { canvas.drawPath(it, fillSolid) }
             canvas.drawPath(pTorso, fillSolid)
             canvas.drawPath(pArmL, fillSolid)
 
@@ -755,34 +842,47 @@ object CharacterCanvasRenderer {
             // when dragged anywhere across the torso, hips, or legs — zero popping or disappearing!
             val leftEdge = if (mode34) 186f else 152f
             val rightEdge = if (mode34) 448f else 446f
-            val overlapL = ((pose.armL.x - leftEdge) / 48f).coerceIn(0f, 1f)
-            val overlapR = ((rightEdge - pose.armR.x) / 48f).coerceIn(0f, 1f)
+            val overlapL = ((resolvedArmL.x - leftEdge) / 48f).coerceIn(0f, 1f)
+            val overlapR = ((rightEdge - resolvedArmR.x) / 48f).coerceIn(0f, 1f)
             if (overlapL > 0.01f || overlapR > 0.01f) {
                 val inkFill = pc.resetFillAlt(lineColor, boilEffect)
                 if (overlapR > 0.01f) {
                     canvas.drawPath(pArmR, fillSolid)
                     if (hasOutline) {
-                        val inkR = buildTaperedAlienArmInk(armGeomR, penW * (0.35f + 0.65f * overlapR), 0.14f, 0.24f)
+                        val inkR = buildTaperedAlienArmInk(armGeomR, penW * (0.35f + 0.65f * overlapR), 0.14f, 0.24f, armMul)
                         canvas.drawPath(inkR, inkFill)
                     }
                 }
                 if (overlapL > 0.01f) {
                     canvas.drawPath(pArmL, fillSolid)
                     if (hasOutline) {
-                        val inkL = buildTaperedAlienArmInk(armGeomL, penW * (0.35f + 0.65f * overlapL), 0.24f, 0.14f)
+                        val inkL = buildTaperedAlienArmInk(armGeomL, penW * (0.35f + 0.65f * overlapL), 0.24f, 0.14f, armMul)
                         canvas.drawPath(inkL, inkFill)
                     }
                 }
             }
         } else {
-            val sLx = (if (mode34) 264f else 228f) + pose.lean * 0.48f
-            val sLy = (if (mode34) 224f else 216f) + pose.squash * 0.5f
-            val sRx = (if (mode34) 366f else 372f) + pose.lean * 0.48f
-            val sRy = (if (mode34) 218f else 216f) + pose.squash * 0.5f
+            val sLx = (anchors?.shoulderLX ?: (if (mode34) 264f else 228f)) + pose.lean * 0.48f
+            val sLy = (anchors?.shoulderLY ?: (if (mode34) 224f else 216f)) + pose.squash * 0.5f
+            val sRx = (anchors?.shoulderRX ?: (if (mode34) 366f else 372f)) + pose.lean * 0.48f
+            val sRy = (anchors?.shoulderRY ?: (if (mode34) 218f else 216f)) + pose.squash * 0.5f
+            val hLx = anchors?.hipLX ?: (if (mode34) 274f else 246f)
+            val hLy = anchors?.hipLY ?: 412f
+            val hRx = anchors?.hipRX ?: (if (mode34) 340f else 354f)
+            val hRy = anchors?.hipRY ?: 412f
 
-            pTorso = if (mode34) torsoPath34(pose.lean, pose.squash) else torsoPathFront(pose.lean, pose.squash)
-            val curveL = armCurvePoints(sLx, sLy, pose.armL.x, pose.armL.y, -1f, if (mode34) 140f else 188f)
-            val curveR = armCurvePoints(sRx, sRy, pose.armR.x, pose.armR.y, 1f, if (mode34) 136f else 188f)
+            resolvedArmL = if (useMorph) BodyMorphGeometry.scaleLimbEnd(sLx, sLy, pose.armL.x, pose.armL.y, morph.armLength) else pose.armL
+            resolvedArmR = if (useMorph) BodyMorphGeometry.scaleLimbEnd(sRx, sRy, pose.armR.x, pose.armR.y, morph.armLength) else pose.armR
+            resolvedLegL = if (useMorph) BodyMorphGeometry.scaleLimbEnd(hLx, hLy, pose.legL.x, pose.legL.y, morph.legLength) else pose.legL
+            resolvedLegR = if (useMorph) BodyMorphGeometry.scaleLimbEnd(hRx, hRy, pose.legR.x, pose.legR.y, morph.legLength) else pose.legR
+
+            pTorso = if (!morph.isTorsoNeutral) {
+                BodyMorphGeometry.buildMorphedTorsoPath(char, pose.lean, pose.squash, mode34)
+            } else {
+                if (mode34) torsoPath34(pose.lean, pose.squash) else torsoPathFront(pose.lean, pose.squash)
+            }
+            val curveL = armCurvePoints(sLx, sLy, resolvedArmL.x, resolvedArmL.y, -1f, (if (mode34) 140f else 188f) * morph.armLength)
+            val curveR = armCurvePoints(sRx, sRy, resolvedArmR.x, resolvedArmR.y, 1f, (if (mode34) 136f else 188f) * morph.armLength)
 
             pArmL = Path().apply {
                 moveTo(curveL.sx, curveL.sy)
@@ -792,16 +892,19 @@ object CharacterCanvasRenderer {
                 moveTo(curveR.sx, curveR.sy)
                 quadTo(curveR.cx, curveR.cy, curveR.hx, curveR.hy)
             }
-            pLegL = if (mode34) legPath(274f, 412f, pose.legL.x, pose.legL.y, 1f, 138f, char.withFeet, true)
-            else legPath(246f, 412f, pose.legL.x, pose.legL.y, -1f, 136f, char.withFeet, false)
-            pLegR = if (mode34) legPath(340f, 412f, pose.legR.x, pose.legR.y, 1f, 120f, char.withFeet, true)
-            else legPath(354f, 412f, pose.legR.x, pose.legR.y, 1f, 136f, char.withFeet, false)
+            pLegL = legPath(hLx, hLy, resolvedLegL.x, resolvedLegL.y, if (mode34) 1f else -1f, (if (mode34) 138f else 136f) * morph.legLength, char.withFeet, mode34)
+            pLegR = legPath(hRx, hRy, resolvedLegR.x, resolvedLegR.y, 1f, (if (mode34) 120f else 136f) * morph.legLength, char.withFeet, mode34)
+
+            val wArmL = 56f * armMul
+            val wArmR = 54f * armMul
+            val wLegL = 58f * legMul
+            val wLegR = 56f * legMul
 
             // PASS 1: Outline pass
             if (hasOutline) {
                 val outStroke = pc.resetStroke(
                     color = lineColor,
-                    width = 56f + penW * 2f,
+                    width = wLegR + penW * 2f,
                     cap = Paint.Cap.ROUND,
                     join = Paint.Join.ROUND,
                     effect = boilEffect,
@@ -814,59 +917,68 @@ object CharacterCanvasRenderer {
                     pathEffect = boilEffect
                 }
                 canvas.drawPath(pLegR, outStroke)
-                outStroke.strokeWidth = 54f + penW * 2f
+                outStroke.strokeWidth = wArmR + penW * 2f
                 canvas.drawPath(pArmR, outStroke)
-                outStroke.strokeWidth = 58f + penW * 2f
+                outStroke.strokeWidth = wLegL + penW * 2f
                 canvas.drawPath(pLegL, outStroke)
+                earPaths.forEach { canvas.drawPath(it, outFill) }
                 canvas.drawPath(pTorso, outFill)
-                outStroke.strokeWidth = 56f + penW * 2f
+                outStroke.strokeWidth = wArmL + penW * 2f
                 canvas.drawPath(pArmL, outStroke)
             }
 
             // PASS 2: Fill pass
             val fillStroke = pc.resetStroke(
                 color = bodyColor,
-                width = 56f,
+                width = wLegR,
                 cap = Paint.Cap.ROUND,
                 join = Paint.Join.ROUND,
                 effect = boilEffect,
             )
             val fillSolid = pc.resetFill(bodyColor, boilEffect)
             canvas.drawPath(pLegR, fillStroke)
-            fillStroke.strokeWidth = 54f
+            fillStroke.strokeWidth = wArmR
             canvas.drawPath(pArmR, fillStroke)
-            fillStroke.strokeWidth = 58f
+            fillStroke.strokeWidth = wLegL
             canvas.drawPath(pLegL, fillStroke)
+            earPaths.forEach { canvas.drawPath(it, fillSolid) }
             canvas.drawPath(pTorso, fillSolid)
-            fillStroke.strokeWidth = 56f
+            fillStroke.strokeWidth = wArmL
             canvas.drawPath(pArmL, fillStroke)
 
             // PASS 3: Tapered Arm Overlap clipped to torso
-            val showOverL = hasOutline && (if (mode34) pose.armL.x > 224f && pose.armL.y > 210f else pose.armL.x > 190f && pose.armL.y > 210f)
-            val showOverR = hasOutline && !mode34 && pose.armR.x < 410f && pose.armR.y > 210f
+            val showOverL = hasOutline && (if (mode34) resolvedArmL.x > 224f && resolvedArmL.y > 210f else resolvedArmL.x > 190f && resolvedArmL.y > 210f)
+            val showOverR = hasOutline && !mode34 && resolvedArmR.x < 410f && resolvedArmR.y > 210f
             if (showOverL || showOverR) {
                 canvas.save()
                 canvas.clipPath(pTorso)
                 val inkFill = pc.resetFill(lineColor, boilEffect)
                 if (showOverL) {
-                    fillStroke.strokeWidth = 56f
+                    fillStroke.strokeWidth = wArmL
                     canvas.drawPath(pArmL, fillStroke)
-                    canvas.drawPath(buildTaperedArmInk(curveL, 28f, penW, 0.34f, 0.22f), inkFill)
+                    canvas.drawPath(buildTaperedArmInk(curveL, wArmL * 0.5f, penW, 0.34f, 0.22f), inkFill)
                 }
                 if (showOverR) {
-                    fillStroke.strokeWidth = 56f
+                    fillStroke.strokeWidth = wArmR
                     canvas.drawPath(pArmR, fillStroke)
-                    canvas.drawPath(buildTaperedArmInk(curveR, 28f, penW, 0.22f, 0.34f), inkFill)
+                    canvas.drawPath(buildTaperedArmInk(curveR, wArmR * 0.5f, penW, 0.22f, 0.34f), inkFill)
                 }
                 canvas.restore()
             }
         }
 
-        // PASS 4: Face group (with lean, squash, head nod)
+        // PASS 4: Face group (with lean, squash, head nod, and morph tracking)
         val fPivotX = if (mode34) 344f else 300f
+        val fPivotY = if (isAlien) 154f else 140f
         canvas.save()
-        canvas.translate(pose.lean * 0.9f, pose.squash * 0.85f + eval.headNodY + (if (isAlien) 14f else 0f))
-        canvas.rotate(pose.lean * 0.16f, fPivotX, 140f)
+        canvas.translate(
+            pose.lean * 0.9f + (anchors?.faceShiftX ?: 0f),
+            pose.squash * 0.85f + eval.headNodY + (if (isAlien) 14f else 0f) + (anchors?.faceShiftY ?: 0f),
+        )
+        canvas.rotate(pose.lean * 0.16f, fPivotX, fPivotY)
+        if (anchors != null && anchors.faceScale != 1f) {
+            canvas.scale(anchors.faceScale, anchors.faceScale, fPivotX, fPivotY)
+        }
 
         drawFace(canvas, mode34, eval, lineColor, boilEffect)
         // Draw stacked Aksesoris in clean back-to-front order (head -> mustache -> glasses)
@@ -889,7 +1001,7 @@ object CharacterCanvasRenderer {
 
         // PASS 5: Hand prop attached to right (default) or left arm
         if (char.handProp != HandPropType.NONE) {
-            val anchor = if (char.propOnLeftHand) pose.armL else pose.armR
+            val anchor = if (char.propOnLeftHand) resolvedArmL else resolvedArmR
             drawHandProp(canvas, char.handProp, anchor.x, anchor.y, lineColor, boilEffect)
         }
 
@@ -903,12 +1015,14 @@ object CharacterCanvasRenderer {
             val hOuter = pc.resetStroke(RendererPalette.HANDLE_OUTER, 7f)
             val hFill = pc.resetFill(RendererPalette.HANDLE_FILL)
             val hStroke = pc.resetStrokeAlt(Color.WHITE, 4f)
+            val headDotX = (anchors?.headTopX ?: if (mode34) 316f else 300f) + pose.lean + pose.bodyX
+            val headDotY = (anchors?.headTopY ?: 58f) + pose.squash + pose.bodyY
             val dots = listOf(
-                Vec2((if (mode34) 316f else 300f) + pose.lean + pose.bodyX, 58f + pose.squash + pose.bodyY),
-                Vec2(pose.armL.x + pose.bodyX, pose.armL.y + pose.bodyY),
-                Vec2(pose.armR.x + pose.bodyX, pose.armR.y + pose.bodyY),
-                Vec2(pose.legL.x + pose.bodyX, pose.legL.y + pose.bodyY),
-                Vec2(pose.legR.x + pose.bodyX, pose.legR.y + pose.bodyY),
+                Vec2(headDotX, headDotY),
+                Vec2(resolvedArmL.x + pose.bodyX, resolvedArmL.y + pose.bodyY),
+                Vec2(resolvedArmR.x + pose.bodyX, resolvedArmR.y + pose.bodyY),
+                Vec2(resolvedLegL.x + pose.bodyX, resolvedLegL.y + pose.bodyY),
+                Vec2(resolvedLegR.x + pose.bodyX, resolvedLegR.y + pose.bodyY),
             )
             for (d in dots) {
                 canvas.drawCircle(d.x, d.y, 17f, hOuter)

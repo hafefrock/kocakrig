@@ -298,13 +298,13 @@ internal fun alienArmGeom(
  * moderate at the shoulder, gentle organic swell in the mid-forearm,
  * tapering gracefully down toward a sleek painted flipper tip (never a fat round ball).
  */
-private fun alienArmHalfWidth(u: Float, isLeft: Boolean, dist: Float): Float {
+private fun alienArmHalfWidth(u: Float, isLeft: Boolean, dist: Float, thicknessMul: Float = 1f): Float {
     val dScale = 0.62f + 0.38f * ((dist - 20f) / 85f).coerceIn(0f, 1f)
     val swell = 3.2f * sin(u * PI.toFloat()).coerceAtLeast(0f).pow(0.9f)
     val organicWave = if (isLeft) 2.4f * sin(u * PI.toFloat() * 2.1f) * (1f - u * 0.55f) else 0f
     // Taper smoothly from ~21f down to ~7.5f at the painted tip
     val base = 21.5f * (1f - 0.65f * u.coerceAtLeast(0f).pow(1.45f))
-    return (base + swell + organicWave).coerceAtLeast(6.5f) * dScale
+    return (base + swell + organicWave).coerceAtLeast(6.5f) * dScale * thicknessMul
 }
 
 /** Subtle outward brush-flick curl near the tip of the Alien arm. */
@@ -340,17 +340,17 @@ private fun appendSmoothClosedPoly(path: Path, pts: List<Vec2>) {
 /**
  * Builds a sleek, tapered, hand-painted tentacle arm path with smooth quadratic contours.
  */
-internal fun buildAlienArmPath(geom: AlienArmGeom): Path {
+internal fun buildAlienArmPath(geom: AlienArmGeom, thicknessMul: Float = 1f): Path {
     val steps = 18
     val tipSteps = 10
     val sideA = ArrayList<Vec2>(steps + 1)
     val sideB = ArrayList<Vec2>(steps + 1)
-    var endR = 7.5f
+    var endR = 7.5f * thicknessMul
 
     for (i in 0..steps) {
         val u = i.toFloat() / steps
         val q = evalAlienArmCenter(geom, u)
-        val r = alienArmHalfWidth(u, geom.isLeft, geom.dist)
+        val r = alienArmHalfWidth(u, geom.isLeft, geom.dist, thicknessMul)
         endR = r
         sideA.add(Vec2(q.x + q.nx * r, q.y + q.ny * r))
         sideB.add(Vec2(q.x - q.nx * (r * 0.94f), q.y - q.ny * (r * 0.94f)))
@@ -378,7 +378,7 @@ internal fun buildAlienArmPath(geom: AlienArmGeom): Path {
 
     // Tuck root smoothly into torso so outline fuses seamlessly without gaps
     val start = evalAlienArmCenter(geom, 0f)
-    val rootR = alienArmHalfWidth(0f, geom.isLeft, geom.dist) * 0.85f
+    val rootR = alienArmHalfWidth(0f, geom.isLeft, geom.dist, thicknessMul) * 0.85f
     val pts = ArrayList<Vec2>(steps * 2 + tipSteps + 4)
     pts.addAll(sideA)
     pts.addAll(tipPts)
@@ -399,6 +399,7 @@ internal fun buildTaperedAlienArmInk(
     penW: Float,
     tStartA: Float,
     tStartB: Float,
+    thicknessMul: Float = 1f,
 ): Path {
     val steps = 16
     val tipSteps = 10
@@ -407,7 +408,7 @@ internal fun buildTaperedAlienArmInk(
     val outerB = ArrayList<Vec2>(steps + 1)
     val innerB = ArrayList<Vec2>(steps + 1)
     val maxInk = penW * 1.15f
-    var endR = 7.5f
+    var endR = 7.5f * thicknessMul
 
     for (i in 0..steps) {
         val v = i.toFloat() / steps
@@ -418,16 +419,16 @@ internal fun buildTaperedAlienArmInk(
 
         val uA = tStartA + (1f - tStartA) * v
         val qA = evalAlienArmCenter(geom, uA)
-        val rA = alienArmHalfWidth(uA, geom.isLeft, geom.dist)
+        val rA = alienArmHalfWidth(uA, geom.isLeft, geom.dist, thicknessMul)
         outerA.add(Vec2(qA.x + qA.nx * (rA + inkOut), qA.y + qA.ny * (rA + inkOut)))
         innerA.add(Vec2(qA.x + qA.nx * (rA - inkIn).coerceAtLeast(1f), qA.y + qA.ny * (rA - inkIn).coerceAtLeast(1f)))
 
         val uB = tStartB + (1f - tStartB) * v
         val qB = evalAlienArmCenter(geom, uB)
-        val rB = alienArmHalfWidth(uB, geom.isLeft, geom.dist) * 0.94f
+        val rB = alienArmHalfWidth(uB, geom.isLeft, geom.dist, thicknessMul) * 0.94f
         outerB.add(Vec2(qB.x - qB.nx * (rB + inkOut), qB.y - qB.ny * (rB + inkOut)))
         innerB.add(Vec2(qB.x - qB.nx * (rB - inkIn).coerceAtLeast(1f), qB.y - qB.ny * (rB - inkIn).coerceAtLeast(1f)))
-        if (i == steps) endR = alienArmHalfWidth(1f, geom.isLeft, geom.dist)
+        if (i == steps) endR = alienArmHalfWidth(1f, geom.isLeft, geom.dist, thicknessMul)
     }
 
     val end = evalAlienArmCenter(geom, 1f)
@@ -474,6 +475,7 @@ internal fun buildAlienLegPath(
     footDir: Float,
     withFeet: Boolean,
     is34: Boolean,
+    thicknessMul: Float = 1f,
 ): Path {
     val dx = footX - hipX
     val dy = footY - hipY
@@ -492,13 +494,13 @@ internal fun buildAlienLegPath(
         val u = i.toFloat() / steps
         val q = evalQuad(curve, u)
         // Iconic teardrop flare: slender neck (16f) -> bulbous rounded club (34f)
-        val r = 16f + 19f * u.pow(1.45f)
+        val r = (16f + 19f * u.pow(1.45f)) * thicknessMul
         sideA.add(Vec2(q.x + q.nx * r, q.y + q.ny * r))
         sideB.add(Vec2(q.x - q.nx * r, q.y - q.ny * r))
     }
 
     val end = evalQuad(curve, 1f)
-    val tipR = 35f
+    val tipR = 35f * thicknessMul
     val toeShift = if (withFeet) (if (is34) 1f else footDir) * 14f else 0f
     val tipPts = ArrayList<Vec2>(arcSteps)
     for (i in 1 until arcSteps) {

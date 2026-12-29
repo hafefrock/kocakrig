@@ -405,6 +405,7 @@ data class CharacterState(
     val animSpeed: Float = 1.0f,
     val headVfx: List<ComicVfx> = emptyList(),
     val pose: RigPose = RigPose(),
+    val morph: BodyMorph = BodyMorph(),
 ) {
     val activeAccessories: List<AccessoryType>
         get() = buildList {

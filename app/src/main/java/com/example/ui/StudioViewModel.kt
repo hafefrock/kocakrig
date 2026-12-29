@@ -1329,6 +1329,19 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun setOutlineEnabled(enabled: Boolean) = updateSelectedChar { it.copy(outlineEnabled = enabled) }
     fun setOutlineWidth(width: Float) = updateSelectedChar { it.copy(outlineWidth = width.coerceIn(2f, 14f)) }
     fun setWithFeet(withFeet: Boolean) = updateSelectedChar { it.copy(withFeet = withFeet) }
+    fun updateCharacterMorph(
+        morph: com.example.model.BodyMorph,
+        outlineEnabled: Boolean? = null,
+        withFeet: Boolean? = null,
+        bodyStyle: BodyStyle? = null,
+    ) = updateSelectedChar { ch ->
+        ch.copy(
+            morph = morph,
+            outlineEnabled = outlineEnabled ?: ch.outlineEnabled,
+            withFeet = withFeet ?: ch.withFeet,
+            bodyStyle = bodyStyle ?: ch.bodyStyle,
+        )
+    }
     fun setShowShadow(show: Boolean) = updateSelectedChar { it.copy(showShadow = show) }
     fun setRoughness(roughness: Float) = updateSelectedChar { it.copy(roughness = roughness.coerceIn(0f, 8f)) }
     fun setLineBoil(enabled: Boolean) = updateSelectedChar { it.copy(lineBoil = enabled) }

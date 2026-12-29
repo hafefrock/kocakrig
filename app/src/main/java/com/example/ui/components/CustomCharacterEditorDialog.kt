@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -87,6 +88,7 @@ fun CustomCharacterEditorDialog(
             ),
         )
     }
+    var showFreeformEditor by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -125,6 +127,40 @@ fun CustomCharacterEditorDialog(
                                 )
                             }
                         }
+                    }
+                }
+
+                Surface(
+                    color = StudioSurfaceHighest,
+                    shape = RoundedCornerShape(9.dp),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (!draft.morph.isNeutral) SketchYellow else HandleSky.copy(alpha = 0.6f),
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showFreeformEditor = true }
+                        .testTag("custom_char_open_freeform"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = null,
+                            tint = if (!draft.morph.isNeutral) SketchYellow else HandleSky,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = if (!draft.morph.isNeutral) "  Bentuk Bebas (Kustom)" else "  Ubah Bentuk Bebas (Titik / Gambar)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (!draft.morph.isNeutral) SketchYellow else HandleSky,
+                            maxLines = 1,
+                        )
                     }
                 }
 
@@ -296,4 +332,15 @@ fun CustomCharacterEditorDialog(
             }
         },
     )
+
+    if (showFreeformEditor) {
+        FreeformBodyEditorDialog(
+            character = draft,
+            onApply = { updated ->
+                draft = updated
+                showFreeformEditor = false
+            },
+            onDismiss = { showFreeformEditor = false },
+        )
+    }
 }
