@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Chair
 import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -85,6 +86,7 @@ fun StudioDock(
     onImportBgm: () -> Unit,
     onImportSfx: () -> Unit,
     onPickCustomSticker: () -> Unit = {},
+    onPickCustomProp: () -> Unit = {},
     alwaysExpanded: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -173,6 +175,7 @@ fun StudioDock(
                                 StudioTab.ANIM -> AnimTabContent(uiState, viewModel)
                                 StudioTab.CHAR -> CharacterTabContent(uiState, viewModel)
                                 StudioTab.ACCESSORIES -> AccessoriesTabContent(uiState, viewModel)
+                                StudioTab.PROPS -> PropsTabContent(uiState, viewModel, onPickCustomProp)
                                 StudioTab.BG -> BgTabContent(uiState, viewModel, onPickGalleryBg)
                                 StudioTab.CAMERA -> CameraTabContent(uiState, viewModel)
                                 StudioTab.FX -> FxTabContent(uiState, viewModel)
@@ -219,6 +222,7 @@ private fun ToolStripRow(
                 StudioTab.ANIM -> Icons.Rounded.PlayCircle
                 StudioTab.CHAR -> Icons.Rounded.Person
                 StudioTab.ACCESSORIES -> Icons.Rounded.Checkroom
+                StudioTab.PROPS -> Icons.Rounded.Chair
                 StudioTab.BG -> Icons.Rounded.Wallpaper
                 StudioTab.CAMERA -> Icons.Rounded.Videocam
                 StudioTab.FX -> Icons.Rounded.AutoAwesome

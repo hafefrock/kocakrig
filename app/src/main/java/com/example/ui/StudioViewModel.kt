@@ -13,6 +13,7 @@ import com.example.data.AudioLibraryStore
 import com.example.data.CustomCharacterStore
 import com.example.data.ProjectBackupManager
 import com.example.data.ProjectRepository
+import com.example.data.PropLibraryStore
 import com.example.export.VideoExporter
 import com.example.model.AudioLibraryKind
 import com.example.model.CustomCharacterTemplate
@@ -36,13 +37,16 @@ import com.example.model.MouthShape
 import com.example.model.ProjectData
 import com.example.model.RigView
 import com.example.model.SavedAudioItem
+import com.example.model.SavedPropItem
 import com.example.model.SceneState
 import com.example.model.SceneTransition
 import com.example.model.SfxEvent
 import com.example.model.SfxPreset
+import com.example.model.StagePropItem
+import com.example.model.StagePropType
 import com.example.model.StickerType
 import com.example.model.StudioTab
-import com.example.model.createStarterProject
+import com.example.model.createBlankProject
 import com.example.rig.CharacterCanvasRenderer
 import com.example.rig.RigAnimator
 import kotlinx.coroutines.Dispatchers
@@ -90,13 +94,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         viewModelScope.launch {
+            // Remove legacy pre-seeded starter template project if present
+            repository.deleteProject("proj_starter_v3")
             val existing = repository.allProjects.first()
-            if (existing.isEmpty()) {
-                val starter = createStarterProject()
-                repository.saveProject(starter)
-                loadProjectIntoStudio(starter)
-            } else {
+            if (existing.isNotEmpty()) {
                 loadProjectIntoStudio(existing.first())
+            } else {
+                loadProjectIntoStudio(createBlankProject())
             }
         }
         viewModelScope.launch {
@@ -118,6 +122,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     savedBgmLibrary = audioItems.filter { a -> a.kind == AudioLibraryKind.BGM }.sortedByDescending { a -> a.createdAt },
                 )
             }
+        }
+        viewModelScope.launch {
+            val props = PropLibraryStore.loadAll(getApplication()).sortedByDescending { it.createdAt }
+            _uiState.update { it.copy(propLibrary = props) }
         }
         startIdleAnimationLoop()
     }
@@ -378,7 +386,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 selectedStickerId = targetScene?.stickers?.firstOrNull { s -> s.id == it.selectedStickerId }?.id,
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty(),
-                statusToast = "Undo",
             )
         }
         targetScene?.let(::loadBgForScene)
@@ -401,7 +408,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 selectedStickerId = targetScene?.stickers?.firstOrNull { s -> s.id == it.selectedStickerId }?.id,
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty(),
-                statusToast = "Redo",
             )
         }
         targetScene?.let(::loadBgForScene)
@@ -454,12 +460,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         it.copy(isToolDrawerOpen = false, isEditingCharacter = false, isCameraMode = false)
     }
     fun openCharacterEditor(id: String) = _uiState.update {
-        it.copy(selectedCharId = id, selectedStickerId = null, selectedCaption = false, isEditingCharacter = true, isCameraMode = false, showHandles = true)
+        it.copy(selectedCharId = id, selectedPropId = null, selectedStickerId = null, selectedCaption = false, isEditingCharacter = true, isCameraMode = false, showHandles = true)
     }
     fun closeCharacterEditor() = _uiState.update { it.copy(isEditingCharacter = false) }
     fun selectCharacterFromStage(id: String) = _uiState.update {
         it.copy(
             selectedCharId = id,
+            selectedPropId = null,
             selectedStickerId = null,
             selectedCaption = false,
             isCameraMode = false,
@@ -469,6 +476,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
     fun clearStageSelection() = _uiState.update {
         it.copy(
+            selectedPropId = null,
             selectedStickerId = null,
             selectedCaption = false,
             showHandles = false,
@@ -496,7 +504,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 animTimeSec = 0f,
                 boilSeed = 1,
                 isPlaying = true,
-                statusToast = "3 contoh Keyframe ◆ dibuat! Lihat gerak tangannya.",
             )
         }
     }
@@ -651,7 +658,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val next = !it.autoKeyframe
             it.copy(
                 autoKeyframe = next,
-                statusToast = if (next) "Auto Keyframe AKTIF" else "Auto Keyframe NONAKTIF",
             )
         }
     }
@@ -682,7 +688,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (existing != null) {
             removeCue(existing.id)
-            _uiState.update { it.copy(statusToast = "Keyframe dihapus") }
         } else {
             addCueAtPlayhead()
         }
@@ -711,7 +716,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             RigAnimator.evaluate(ch, st.animTimeSec * st.activeScene.animSpeed * ch.animSpeed).pose
         }
         upsertKeyframeForCharacter(st.playheadMs, ch.copy(pose = basePose), effScene, st.selectedEasing)
-        _uiState.update { it.copy(statusToast = "Keyframe ◆ disimpan di ${formatTimeMs(st.playheadMs)}") }
     }
 
     private fun upsertKeyframeForCharacter(
@@ -728,7 +732,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun importAudioUri(uri: Uri) {
         val sceneId = _uiState.value.activeScene.id
         viewModelScope.launch {
-            _uiState.update { it.copy(statusToast = "Memproses audio...") }
             val copied = audioEngine.copyAudioUriToInternal(uri, sceneId)
             if (copied == null) {
                 _uiState.update { it.copy(statusToast = "Gagal membuka file audio") }
@@ -750,7 +753,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     waveformBars = env.waveformBars,
                     waveformMap = it.waveformMap + (sceneId to env.waveformBars),
                     playheadMs = 0L,
-                    statusToast = "Audio siap! ($name)",
                 )
             }
         }
@@ -816,7 +818,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update { it.copy(liveMicLevel = vol, liveMouth = mouth, liveNodY = nodY) }
             }
             _uiState.update {
-                if (started) it.copy(isRecording = true, statusToast = "Merekam dubbing... Bicara sekarang!")
+                if (started) it.copy(isRecording = true)
                 else it.copy(statusToast = "Tidak bisa akses mikrofon")
             }
         }
@@ -842,7 +844,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     it.copy(
                         waveformBars = env.waveformBars,
                         waveformMap = it.waveformMap + (sceneId to env.waveformBars),
-                        statusToast = "Rekaman tersimpan! Tekan Putar.",
                     )
                 }
             }
@@ -910,7 +911,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 lastPlayedSfxId = item.id,
-                statusToast = "SFX '${item.name}' dipasang di ${formatTimeMs(ev.timeMs)}",
             )
         }
         audioEngine.playSfx(item.path, st.activeScene.sfxVolume)
@@ -923,7 +923,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun importCustomSfxUri(uri: Uri) {
         viewModelScope.launch {
-            _uiState.update { it.copy(statusToast = "Menyimpan file SFX...") }
             val copied = audioEngine.copySfxUriToInternal(uri)
             if (copied == null) {
                 _uiState.update { it.copy(statusToast = "Gagal membuka file SFX.") }
@@ -952,7 +951,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 state.copy(
                     savedSfxLibrary = listOf(savedItem) + state.savedSfxLibrary,
                     lastPlayedSfxId = savedItem.id,
-                    statusToast = "SFX '$cleanLabel' tersimpan & dipasang!",
                 )
             }
             persistAudioLibrary()
@@ -974,7 +972,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     savedSfxLibrary = st.savedSfxLibrary.filterNot { it.id == item.id },
                     lastPlayedSfxId = if (st.lastPlayedSfxId == item.id) null else st.lastPlayedSfxId,
                     project = st.project.copy(scenes = cleanedScenes),
-                    statusToast = "SFX '${item.name}' dihapus",
                 )
             }
             persistAudioLibrary()
@@ -1013,7 +1010,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     bgmName = item.name,
                 ),
                 isPreviewingBgm = true,
-                statusToast = "Musik '${item.name}' dipilih",
             )
         }
         scheduleAutoSave()
@@ -1027,7 +1023,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun importBgmUri(uri: Uri) {
         viewModelScope.launch {
-            _uiState.update { it.copy(statusToast = "Menyimpan musik latar...") }
             val copied = audioEngine.copyBgmUriToInternal(uri)
             if (copied == null) {
                 _uiState.update { it.copy(statusToast = "Gagal membuka file musik.") }
@@ -1053,7 +1048,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     savedBgmLibrary = listOf(savedItem) + st.savedBgmLibrary,
                     project = proj,
                     isPreviewingBgm = true,
-                    statusToast = "Musik '$cleanName' tersimpan & dipasang!",
                 )
             }
             persistAudioLibrary()
@@ -1078,7 +1072,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     savedBgmLibrary = st.savedBgmLibrary.filterNot { it.id == item.id },
                     project = updatedProject,
                     isPreviewingBgm = if (wasActive) false else st.isPreviewingBgm,
-                    statusToast = "Musik '${item.name}' dihapus",
                 )
             }
             persistAudioLibrary()
@@ -1109,7 +1102,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { st ->
             st.copy(
                 project = st.project.copy(bgmAutoDuck = enabled),
-                statusToast = if (enabled) "Auto-Ducking aktif (musik mengecil saat dialog)" else "Auto-Ducking nonaktif",
             )
         }
         scheduleAutoSave()
@@ -1219,7 +1211,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             } else sc.cues
             sc.copy(characters = updatedChars, cues = updatedCues)
         }
-        _uiState.update { it.copy(statusToast = "Pose badan direset") }
     }
 
     private fun applyFaceCueUpdate(
@@ -1319,7 +1310,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 selectedCharId = newChar.id,
                 selectedStickerId = null,
                 showHandles = true,
-                statusToast = "${newChar.name} ditambahkan!",
             )
         }
         if (added != null) {
@@ -1349,7 +1339,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 selectedCharId = newChar.id,
                 selectedStickerId = null,
                 showHandles = true,
-                statusToast = "${newChar.name} ditambahkan ke panggung!",
             )
         }
         scheduleAutoSave()
@@ -1411,10 +1400,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 isCameraMode = enabled,
+                selectedPropId = if (enabled) null else it.selectedPropId,
                 selectedStickerId = if (enabled) null else it.selectedStickerId,
                 selectedCaption = if (enabled) false else it.selectedCaption,
                 showHandles = if (enabled) false else it.showHandles,
-                statusToast = if (enabled) "Mode Kamera aktif — geser & cubit panggung" else null,
             )
         }
     }
@@ -1485,7 +1474,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val selectedId = st.selectedCharId
         val easing = st.selectedEasing
         updateActiveScene { current -> applyCameraMotionToScene(current, selectedId, motion, easing) }
-        _uiState.update { it.copy(statusToast = "Gerak '${motion.label}' aktif — tekan Lihat!") }
     }
 
     fun cancelCameraPreview() {
@@ -1558,7 +1546,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             }
             sc.copy(cues = updated)
         }
-        _uiState.update { it.copy(statusToast = "Keyframe kamera dihapus") }
     }
 
     fun setCameraZoom(zoom: Float) {
@@ -1593,14 +1580,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 cues = stripCameraFieldsFromCues(sc.cues),
             )
         }
-        _uiState.update { it.copy(statusToast = "Kamera & keyframe kamera direset") }
     }
 
     fun addCameraKeyframeAtPlayhead() {
         val st = _uiState.value
         val eff = st.effectiveSceneForStage
         applyCameraChange(eff.camera, eff.camZoom, eff.camX, eff.camY, eff.camTilt, forceCue = true)
-        _uiState.update { it.copy(statusToast = "Keyframe kamera ◆ disimpan di ${formatTimeMs(st.playheadMs)}") }
     }
 
     private fun applyCameraChange(
@@ -1658,6 +1643,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun selectSticker(id: String?) = _uiState.update {
         it.copy(
             selectedStickerId = id,
+            selectedPropId = if (id != null) null else it.selectedPropId,
             selectedCaption = if (id != null) false else it.selectedCaption,
             showHandles = if (id != null) false else it.showHandles,
         )
@@ -1730,6 +1716,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun selectCaption(selected: Boolean) = _uiState.update {
         it.copy(
             selectedCaption = selected,
+            selectedPropId = if (selected) null else it.selectedPropId,
             selectedStickerId = if (selected) null else it.selectedStickerId,
             showHandles = if (selected) false else it.showHandles,
             isEditingCharacter = if (selected) false else it.isEditingCharacter,
@@ -1843,7 +1830,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     _uiState.update { state ->
                         val updatedList = (listOf(outFile.absolutePath) + state.savedBackgrounds)
                             .distinct()
-                        state.copy(savedBackgrounds = updatedList, statusToast = "Latar disimpan!")
+                        state.copy(savedBackgrounds = updatedList)
                     }
                     if (applyToActiveScene) {
                         updateActiveScene { sc ->
@@ -1914,7 +1901,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     state.copy(
                         savedBackgrounds = remaining,
                         project = state.project.copy(scenes = scenes),
-                        statusToast = "Latar dihapus.",
                     )
                 }
                 scheduleAutoSave()
@@ -1975,7 +1961,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 boilSeed = 1,
                 isPlaying = false,
                 waveformBars = emptyList(),
-                statusToast = "${firstShot.sceneGroupName} dibuat — silakan isi Shot-nya!",
             )
         }
         loadBgForScene(firstShot)
@@ -2064,7 +2049,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 animTimeSec = 0f,
                 isPlaying = false,
                 waveformBars = audioEnvelopes[remaining[newIdx].id]?.waveformBars ?: emptyList(),
-                statusToast = "Scene dihapus",
             )
         }
         loadBgForScene(remaining[newIdx])
@@ -2091,7 +2075,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 boilSeed = 1,
                 isPlaying = false,
                 waveformBars = emptyList(),
-                statusToast = "Shot $nextShotNum ditambah ke ${newShot.sceneGroupName}!",
             )
         }
         loadBgForScene(newShot)
@@ -2112,7 +2095,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 playheadMs = 0L,
                 animTimeSec = 0f,
                 isPlaying = false,
-                statusToast = "Shot diduplikat!",
             )
         }
         scheduleAutoSave()
@@ -2181,23 +2163,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun loadSampleFilmProject() {
-        cancelPresetPreview()
-        audioEngine.stopPlayback()
-        val sample = createStarterProject().copy(id = UUID.randomUUID().toString(), updatedAt = System.currentTimeMillis())
-        viewModelScope.launch {
-            repository.saveProject(sample)
-            loadProjectIntoStudio(sample)
-            _uiState.update {
-                it.copy(
-                    currentScreen = AppScreen.STUDIO,
-                    showProjectsSheet = false,
-                    statusToast = "Contoh 2 Scene (5 Shot) dimuat!",
-                )
-            }
-        }
-    }
-
     fun createNewProject(
         name: String,
         aspectMode: com.example.model.AspectMode = com.example.model.AspectMode.PORTRAIT_9_16,
@@ -2226,7 +2191,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     activeTab = StudioTab.CHAR,
                     isToolDrawerOpen = false,
                     showProjectsSheet = false,
-                    statusToast = "Proyek '$cleanName' dibuat!",
                 )
             }
         }
@@ -2244,7 +2208,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         )
         viewModelScope.launch {
             repository.saveProject(copy)
-            _uiState.update { it.copy(statusToast = "Proyek diduplikat!") }
         }
     }
 
@@ -2274,12 +2237,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 val next = rest.firstOrNull()
                 if (next != null) {
                     loadProjectIntoStudio(next)
-                } else if (_uiState.value.currentScreen == AppScreen.STUDIO) {
-                    val starter = createStarterProject().also { repository.saveProject(it) }
-                    loadProjectIntoStudio(starter)
+                } else {
+                    loadProjectIntoStudio(createBlankProject())
+                    _uiState.update { it.copy(currentScreen = AppScreen.DASHBOARD) }
                 }
             }
-            _uiState.update { it.copy(statusToast = "Proyek dihapus.") }
         }
     }
 
@@ -2344,7 +2306,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 listOf(normalized) + st.customCharacters
             }
-            st.copy(customCharacters = updated, statusToast = "Karakter '$cleanedName' disimpan!")
+            st.copy(customCharacters = updated)
         }
         viewModelScope.launch {
             CustomCharacterStore.saveAll(getApplication(), _uiState.value.customCharacters)
@@ -2360,7 +2322,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { st ->
             st.copy(
                 customCharacters = listOf(copy) + st.customCharacters,
-                statusToast = "Karakter diduplikat!",
             )
         }
         viewModelScope.launch {
@@ -2372,7 +2333,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { st ->
             st.copy(
                 customCharacters = st.customCharacters.filterNot { it.id == id },
-                statusToast = "Karakter kustom dihapus.",
             )
         }
         viewModelScope.launch {
@@ -2412,7 +2372,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                             project = state.project.copy(scenes = scenes),
                             selectedStickerId = newSticker.id,
                             showHandles = false,
-                            statusToast = "Stiker foto ditambahkan!",
                         )
                     }
                     scheduleAutoSave()
@@ -2423,11 +2382,229 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    // ---- Stage Props (built-in vector props + auto-saved gallery images) ----
+
+    fun selectProp(id: String?) = _uiState.update {
+        it.copy(
+            selectedPropId = id,
+            selectedStickerId = if (id != null) null else it.selectedStickerId,
+            selectedCaption = if (id != null) false else it.selectedCaption,
+            showHandles = if (id != null) false else it.showHandles,
+            isEditingCharacter = if (id != null) false else it.isEditingCharacter,
+        )
+    }
+
+    fun addStageProp(type: StagePropType) {
+        val st = _uiState.value
+        val stagger = (st.activeScene.props.size % 4) * 0.045f
+        val newProp = StagePropItem(
+            type = type,
+            label = type.label,
+            posX = (0.50f + (if (st.activeScene.props.size % 2 == 0) stagger else -stagger)).coerceIn(0.15f, 0.85f),
+            posY = (if (type.defaultBehind) 0.56f else 0.68f),
+            scale = 1.0f,
+            behindCharacters = type.defaultBehind,
+        )
+        recordUndoSnapshot(force = true)
+        _uiState.update { state ->
+            val scenes = state.project.scenes.toMutableList()
+            val cur = scenes.getOrNull(state.activeSceneIndex) ?: return@update state
+            scenes[state.activeSceneIndex] = cur.copy(props = cur.props + newProp)
+            state.copy(
+                project = state.project.copy(scenes = scenes),
+                selectedPropId = newProp.id,
+                selectedStickerId = null,
+                selectedCaption = false,
+                showHandles = false,
+            )
+        }
+        scheduleAutoSave()
+    }
+
+    fun addSavedProp(item: SavedPropItem) {
+        val st = _uiState.value
+        val stagger = (st.activeScene.props.size % 4) * 0.045f
+        val newProp = StagePropItem(
+            type = StagePropType.CUSTOM_IMAGE,
+            label = item.name,
+            posX = (0.50f + (if (st.activeScene.props.size % 2 == 0) stagger else -stagger)).coerceIn(0.15f, 0.85f),
+            posY = 0.64f,
+            scale = 1.0f,
+            behindCharacters = false,
+            customImagePath = item.path,
+        )
+        recordUndoSnapshot(force = true)
+        _uiState.update { state ->
+            val scenes = state.project.scenes.toMutableList()
+            val cur = scenes.getOrNull(state.activeSceneIndex) ?: return@update state
+            scenes[state.activeSceneIndex] = cur.copy(props = cur.props + newProp)
+            state.copy(
+                project = state.project.copy(scenes = scenes),
+                selectedPropId = newProp.id,
+                selectedStickerId = null,
+                selectedCaption = false,
+                showHandles = false,
+            )
+        }
+        scheduleAutoSave()
+    }
+
+    fun importCustomPropUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val dir = File(ctx.filesDir, "prop_images").apply { mkdirs() }
+            val mime = ctx.contentResolver.getType(uri)?.lowercase().orEmpty()
+            val ext = when {
+                mime.contains("png") -> "png"
+                mime.contains("webp") -> "webp"
+                else -> "jpg"
+            }
+            val queriedName = runCatching {
+                ctx.contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull()
+            val displayName = queriedName
+                ?.substringBeforeLast('.')
+                ?.take(22)
+                ?.ifBlank { null }
+                ?: "Properti ${_uiState.value.propLibrary.size + 1}"
+            val outFile = File(dir, "prop_${System.currentTimeMillis()}.$ext")
+            val ok = runCatching {
+                ctx.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(outFile).use { output -> input.copyTo(output) }
+                } != null
+            }.getOrDefault(false)
+            if (ok) {
+                val saved = SavedPropItem(name = displayName, path = outFile.absolutePath)
+                val nextLib = listOf(saved) + _uiState.value.propLibrary
+                PropLibraryStore.saveAll(ctx, nextLib)
+                withContext(Dispatchers.Main) {
+                    _uiState.update { it.copy(propLibrary = nextLib) }
+                    addSavedProp(saved)
+                }
+            } else {
+                withContext(Dispatchers.Main) {
+                    _uiState.update { it.copy(statusToast = "Gagal mengimpor gambar properti.") }
+                }
+            }
+        }
+    }
+
+    fun deleteSavedProp(item: SavedPropItem) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val nextLib = _uiState.value.propLibrary.filterNot { it.id == item.id }
+            PropLibraryStore.saveAll(ctx, nextLib)
+            PropLibraryStore.deletePropFile(item.path)
+            _uiState.update { state ->
+                val scenes = state.project.scenes.map { sc ->
+                    sc.copy(props = sc.props.filterNot { it.customImagePath == item.path })
+                }
+                val stillExists = scenes.getOrNull(state.activeSceneIndex)?.props?.any { it.id == state.selectedPropId } == true
+                state.copy(
+                    propLibrary = nextLib,
+                    project = state.project.copy(scenes = scenes),
+                    selectedPropId = if (stillExists) state.selectedPropId else null,
+                )
+            }
+            scheduleAutoSave()
+        }
+    }
+
+    fun moveProp(id: String, normX: Float, normY: Float) {
+        val cx = normX.coerceIn(0.05f, 0.95f)
+        val cy = normY.coerceIn(0.05f, 0.95f)
+        updateActiveScene { sc ->
+            sc.copy(props = sc.props.map { p -> if (p.id == id) p.copy(posX = cx, posY = cy) else p })
+        }
+    }
+
+    fun scaleProp(id: String, scale: Float) {
+        val clamped = scale.coerceIn(0.35f, 3.0f)
+        updateActiveScene { sc ->
+            sc.copy(props = sc.props.map { p -> if (p.id == id) p.copy(scale = clamped) else p })
+        }
+    }
+
+    fun rotateProp(id: String, rotationDeg: Float) {
+        val norm = ((rotationDeg + 180f) % 360f + 360f) % 360f - 180f
+        updateActiveScene { sc ->
+            sc.copy(props = sc.props.map { p -> if (p.id == id) p.copy(rotation = norm) else p })
+        }
+    }
+
+    fun transformProp(id: String, scale: Float, rotationDeg: Float) {
+        val clampedScale = scale.coerceIn(0.35f, 3.0f)
+        val normRot = ((rotationDeg + 180f) % 360f + 360f) % 360f - 180f
+        updateActiveScene { sc ->
+            sc.copy(props = sc.props.map { p -> if (p.id == id) p.copy(scale = clampedScale, rotation = normRot) else p })
+        }
+    }
+
+    fun setPropOpacity(id: String, opacity: Float) {
+        val clamped = opacity.coerceIn(0.15f, 1.0f)
+        updateActiveScene { sc ->
+            sc.copy(props = sc.props.map { p -> if (p.id == id) p.copy(opacity = clamped) else p })
+        }
+    }
+
+    fun togglePropFlip(id: String) {
+        updateActiveScene { sc ->
+            sc.copy(props = sc.props.map { p -> if (p.id == id) p.copy(flipX = !p.flipX) else p })
+        }
+    }
+
+    fun togglePropBehind(id: String) {
+        updateActiveScene { sc ->
+            sc.copy(props = sc.props.map { p -> if (p.id == id) p.copy(behindCharacters = !p.behindCharacters) else p })
+        }
+    }
+
+    fun duplicateProp(id: String) {
+        val cur = _uiState.value.activeScene.props.firstOrNull { it.id == id } ?: return
+        val copy = cur.copy(
+            id = UUID.randomUUID().toString(),
+            posX = (cur.posX + 0.06f).coerceIn(0.08f, 0.92f),
+            posY = (cur.posY + 0.03f).coerceIn(0.08f, 0.92f),
+        )
+        recordUndoSnapshot(force = true)
+        _uiState.update { state ->
+            val scenes = state.project.scenes.toMutableList()
+            val sc = scenes.getOrNull(state.activeSceneIndex) ?: return@update state
+            scenes[state.activeSceneIndex] = sc.copy(props = sc.props + copy)
+            state.copy(
+                project = state.project.copy(scenes = scenes),
+                selectedPropId = copy.id,
+            )
+        }
+        scheduleAutoSave()
+    }
+
+    fun deleteProp(id: String) {
+        recordUndoSnapshot(force = true)
+        _uiState.update { state ->
+            val scenes = state.project.scenes.toMutableList()
+            val sc = scenes.getOrNull(state.activeSceneIndex) ?: return@update state
+            scenes[state.activeSceneIndex] = sc.copy(props = sc.props.filterNot { it.id == id })
+            state.copy(
+                project = state.project.copy(scenes = scenes),
+                selectedPropId = if (state.selectedPropId == id) null else state.selectedPropId,
+            )
+        }
+        scheduleAutoSave()
+    }
+
     // ---- Project Backup (.kocak ZIP) ----
 
     fun exportProjectBackup(outputUri: Uri, targetProject: ProjectData = _uiState.value.project) {
         viewModelScope.launch {
-            _uiState.update { it.copy(statusToast = "Membuat backup proyek...") }
             val res = ProjectBackupManager.exportProjectZip(getApplication(), targetProject, outputUri)
             res.fold(
                 onSuccess = {
@@ -2442,7 +2619,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun importProjectBackup(inputUri: Uri) {
         viewModelScope.launch {
-            _uiState.update { it.copy(statusToast = "Membuka file backup...") }
             val res = ProjectBackupManager.importProjectZip(getApplication(), inputUri)
             res.fold(
                 onSuccess = { imported ->

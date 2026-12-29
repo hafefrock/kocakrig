@@ -360,6 +360,31 @@ object RigAnimator {
                 pScale = 0.88f
                 mouth = lipMouth ?: MouthShape.O
             }
+
+            else -> {
+                val extra = evaluateExtraAnim(
+                    anim = character.anim,
+                    t = t,
+                    m34 = m34,
+                    r = r,
+                    lipMouth = lipMouth,
+                    baseEyeSY = eyeSY,
+                    baseBrow = brow,
+                    baseMouth = mouth,
+                    basePX = pX,
+                    basePY = pY,
+                    basePScale = pScale,
+                )
+                if (extra != null) {
+                    pose = extra.pose
+                    eyeSY = extra.eyeScaleY
+                    brow = extra.brow
+                    mouth = extra.mouth
+                    pX = extra.pupilX
+                    pY = extra.pupilY
+                    pScale = extra.pupilScale
+                }
+            }
         }
 
         // Apply explicit user Wajah overrides so Alis, Mulut, Pupil & Kedip ALWAYS react immediately
@@ -379,9 +404,14 @@ object RigAnimator {
             eyeSY = character.eyeScaleY
         }
 
+        val noBlinkAnim = character.anim == AnimPreset.SHOCK ||
+            character.anim == AnimPreset.DIZZY ||
+            character.anim == AnimPreset.SHIVER ||
+            character.anim == AnimPreset.PANIC ||
+            character.anim == AnimPreset.SLIP
         val finalEyeSY = if (explicitEyeOverride) {
             character.eyeScaleY
-        } else if (isBlinking && eyeSY >= 0.7f && character.anim != AnimPreset.SHOCK && character.anim != AnimPreset.DIZZY) {
+        } else if (isBlinking && eyeSY >= 0.7f && !noBlinkAnim) {
             0.08f
         } else {
             eyeSY
@@ -401,8 +431,11 @@ object RigAnimator {
 
     fun solveLipSyncMouth(vol: Float, zcr: Float, anim: AnimPreset): MouthShape {
         return when {
-            vol < 0.14f -> if (anim == AnimPreset.SAD) MouthShape.SAD else MouthShape.IDLE
-            vol > 0.78f && (anim == AnimPreset.ANGRY || anim == AnimPreset.RUN || anim == AnimPreset.LAUGH) -> MouthShape.SCREAM
+            vol < 0.14f -> if (anim == AnimPreset.SAD || anim == AnimPreset.CRY) MouthShape.SAD else MouthShape.IDLE
+            vol > 0.78f && (
+                anim == AnimPreset.ANGRY || anim == AnimPreset.RUN || anim == AnimPreset.LAUGH ||
+                    anim == AnimPreset.PANIC || anim == AnimPreset.STOMP || anim == AnimPreset.SLIP
+                ) -> MouthShape.SCREAM
             vol > 0.50f -> if (zcr > 0.14f) MouthShape.E else MouthShape.A
             vol > 0.28f -> if (zcr > 0.11f) MouthShape.E else MouthShape.O
             else -> MouthShape.O

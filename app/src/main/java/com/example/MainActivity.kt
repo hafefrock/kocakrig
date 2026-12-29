@@ -152,6 +152,12 @@ fun KocakRigStudioApp(
         if (uri != null) viewModel.importCustomImageStickerUri(uri)
     }
 
+    val propPhotoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) viewModel.importCustomPropUri(uri)
+    }
+
     var pendingBackupProject by remember { mutableStateOf<com.example.model.ProjectData?>(null) }
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/zip"),
@@ -209,6 +215,10 @@ fun KocakRigStudioApp(
 
     val triggerPickCustomSticker = {
         stickerPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    val triggerPickCustomProp = {
+        propPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
     val triggerExportBackup: (com.example.model.ProjectData) -> Unit = { proj ->
@@ -301,6 +311,9 @@ fun KocakRigStudioApp(
                                             onSelectSticker = viewModel::selectSticker,
                                             onMoveSticker = viewModel::moveSticker,
                                             onTransformSticker = viewModel::transformSticker,
+                                            onSelectProp = viewModel::selectProp,
+                                            onMoveProp = viewModel::moveProp,
+                                            onTransformProp = viewModel::transformProp,
                                             onSelectCaption = viewModel::selectCaption,
                                             onMoveCaption = viewModel::moveCaption,
                                             onTransformCamera = viewModel::transformCameraByStage,
@@ -341,6 +354,7 @@ fun KocakRigStudioApp(
                                         onImportBgm = triggerImportBgm,
                                         onImportSfx = triggerImportSfx,
                                         onPickCustomSticker = triggerPickCustomSticker,
+                                        onPickCustomProp = triggerPickCustomProp,
                                         alwaysExpanded = true,
                                         modifier = Modifier.weight(0.8f).fillMaxHeight(),
                                     )
@@ -355,6 +369,9 @@ fun KocakRigStudioApp(
                                         onSelectSticker = viewModel::selectSticker,
                                         onMoveSticker = viewModel::moveSticker,
                                         onTransformSticker = viewModel::transformSticker,
+                                        onSelectProp = viewModel::selectProp,
+                                        onMoveProp = viewModel::moveProp,
+                                        onTransformProp = viewModel::transformProp,
                                         onSelectCaption = viewModel::selectCaption,
                                         onMoveCaption = viewModel::moveCaption,
                                         onTransformCamera = viewModel::transformCameraByStage,
@@ -394,6 +411,7 @@ fun KocakRigStudioApp(
                                         onImportBgm = triggerImportBgm,
                                         onImportSfx = triggerImportSfx,
                                         onPickCustomSticker = triggerPickCustomSticker,
+                                        onPickCustomProp = triggerPickCustomProp,
                                         alwaysExpanded = false,
                                     )
                                 }

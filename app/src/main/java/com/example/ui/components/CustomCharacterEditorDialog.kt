@@ -132,7 +132,7 @@ fun CustomCharacterEditorDialog(
                     value = name,
                     onValueChange = { name = it.take(20) },
                     label = { Text("Nama karakter") },
-                    placeholder = { Text("Misal: Bang Jago") },
+                    placeholder = { Text("Nama tokoh...") },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier

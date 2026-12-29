@@ -51,6 +51,7 @@ import com.example.model.CameraPreset
 import com.example.rig.CaptionTypefaceLoader
 import com.example.rig.CharacterCanvasRenderer
 import com.example.rig.RigAnimator
+import com.example.rig.StagePropRenderer
 import com.example.rig.getCaptionBoundsInStage
 import com.example.ui.StudioUiState
 import com.example.ui.theme.ElectricCoral
@@ -73,6 +74,9 @@ fun StageViewport(
     onSelectSticker: (String?) -> Unit,
     onMoveSticker: (String, Float, Float) -> Unit,
     onTransformSticker: (String, Float, Float) -> Unit,
+    onSelectProp: (String?) -> Unit = {},
+    onMoveProp: (String, Float, Float) -> Unit = { _, _, _ -> },
+    onTransformProp: (String, Float, Float) -> Unit = { _, _, _ -> },
     onSelectCaption: (Boolean) -> Unit = {},
     onMoveCaption: (Float, Float) -> Unit = { _, _ -> },
     onTransformCamera: (Float, Float, Float, Float) -> Unit = { _, _, _, _ -> },
@@ -96,6 +100,9 @@ fun StageViewport(
     val latestOnSelectSticker by rememberUpdatedState(onSelectSticker)
     val latestOnMoveSticker by rememberUpdatedState(onMoveSticker)
     val latestOnTransformSticker by rememberUpdatedState(onTransformSticker)
+    val latestOnSelectProp by rememberUpdatedState(onSelectProp)
+    val latestOnMoveProp by rememberUpdatedState(onMoveProp)
+    val latestOnTransformProp by rememberUpdatedState(onTransformProp)
     val latestOnSelectCaption by rememberUpdatedState(onSelectCaption)
     val latestOnMoveCaption by rememberUpdatedState(onMoveCaption)
     val latestOnTransformCamera by rememberUpdatedState(onTransformCamera)
@@ -104,11 +111,14 @@ fun StageViewport(
     val scene = uiState.effectiveSceneForStage
     val aspect = uiState.project.aspectMode
     val selectedChar = scene.characters.firstOrNull { it.id == uiState.selectedCharId } ?: scene.characters.firstOrNull()
+    val selectedProp = scene.props.firstOrNull { it.id == uiState.selectedPropId }
 
     var activeHandle by remember { mutableStateOf<String?>(null) }
     var draggingBodyCharId by remember { mutableStateOf<String?>(null) }
     var draggingStickerId by remember { mutableStateOf<String?>(null) }
     var transformingStickerId by remember { mutableStateOf<String?>(null) }
+    var draggingPropId by remember { mutableStateOf<String?>(null) }
+    var transformingPropId by remember { mutableStateOf<String?>(null) }
     var draggingCaption by remember { mutableStateOf(false) }
 
     val stageCd = stringResource(R.string.cd_stage_canvas)
@@ -173,11 +183,24 @@ fun StageViewport(
                         hypot(worldTap.x - stk.posX * w, worldTap.y - stk.posY * h) <= hitR
                     }
                     if (hitSticker != null) {
+                        latestOnSelectProp(null)
                         latestOnSelectSticker(hitSticker.id)
                         return@detectTapGestures
                     }
                     latestOnSelectSticker(null)
                     latestOnSelectCaption(false)
+
+                    val propBaseSize = StagePropRenderer.getPropBaseSize(w, h)
+                    // Check front-of-character props next
+                    val hitFrontProp = currentScene.props.asReversed().firstOrNull { pr ->
+                        !pr.behindCharacters &&
+                            hypot(worldTap.x - pr.posX * w, worldTap.y - pr.posY * h) <= (propBaseSize * pr.scale * 0.54f).coerceAtLeast(28f)
+                    }
+                    if (hitFrontProp != null) {
+                        latestOnSelectProp(hitFrontProp.id)
+                        return@detectTapGestures
+                    }
+
                     val baseRigH = minOf(w * 0.92f, h * 0.72f)
                     val hit = currentScene.characters.asReversed().firstOrNull { ch ->
                         val drawScale = (baseRigH / CharacterCanvasRenderer.RIG_VIEW_H) * ch.scale
@@ -188,8 +211,20 @@ fun StageViewport(
                         kotlin.math.abs(worldTap.x - cx) <= rx && kotlin.math.abs(worldTap.y - cy) <= ry
                     }
                     if (hit != null) {
+                        latestOnSelectProp(null)
                         latestOnSelect(hit.id)
+                        return@detectTapGestures
+                    }
+
+                    // Check behind-character props last
+                    val hitBehindProp = currentScene.props.asReversed().firstOrNull { pr ->
+                        pr.behindCharacters &&
+                            hypot(worldTap.x - pr.posX * w, worldTap.y - pr.posY * h) <= (propBaseSize * pr.scale * 0.54f).coerceAtLeast(28f)
+                    }
+                    if (hitBehindProp != null) {
+                        latestOnSelectProp(hitBehindProp.id)
                     } else {
+                        latestOnSelectProp(null)
                         latestOnTapEmpty()
                     }
                 }
@@ -210,6 +245,8 @@ fun StageViewport(
                         draggingBodyCharId = null
                         draggingStickerId = null
                         transformingStickerId = null
+                        draggingPropId = null
+                        transformingPropId = null
                         draggingCaption = false
 
                         // 0) Check screen-space animated caption/bubble first!
@@ -222,7 +259,21 @@ fun StageViewport(
                             }
                         }
 
-                        // 1) Check selected sticker's corner scale+rotate handle first!
+                        // 1) Check selected prop's corner scale+rotate handle!
+                        val selProp = if (!st.isPlaying) {
+                            st.selectedPropId?.let { id ->
+                                currentScene.props.firstOrNull { it.id == id }
+                            }
+                        } else null
+                        if (selProp != null) {
+                            val hPos = StagePropRenderer.getPropHandleInStage(w, h, selProp, currentScene)
+                            if (hypot(start.x - hPos.x, start.y - hPos.y) <= handleHitRadiusPx) {
+                                transformingPropId = selProp.id
+                                return@detectDragGestures
+                            }
+                        }
+
+                        // 1b) Check selected sticker's corner scale+rotate handle first!
                         val selSticker = if (!st.isPlaying) {
                             st.selectedStickerId?.let { id ->
                                 currentScene.stickers.firstOrNull { it.id == id }
@@ -244,13 +295,28 @@ fun StageViewport(
                             }
                         } else null
                         if (hitSticker != null) {
+                            latestOnSelectProp(null)
                             latestOnSelectSticker(hitSticker.id)
                             draggingStickerId = hitSticker.id
                             return@detectDragGestures
                         }
 
+                        val propBaseSize = StagePropRenderer.getPropBaseSize(w, h)
+                        // 2b) Check front props (above characters)
+                        val hitFrontProp = if (!st.isPlaying) {
+                            currentScene.props.asReversed().firstOrNull { pr ->
+                                !pr.behindCharacters &&
+                                    hypot(worldStart.x - pr.posX * w, worldStart.y - pr.posY * h) <= (propBaseSize * pr.scale * 0.54f).coerceAtLeast(28f)
+                            }
+                        } else null
+                        if (hitFrontProp != null) {
+                            latestOnSelectProp(hitFrontProp.id)
+                            draggingPropId = hitFrontProp.id
+                            return@detectDragGestures
+                        }
+
                         // 3) Check character IK handles
-                        if (currentSelected != null && st.showHandles && !st.isPlaying && st.selectedStickerId == null) {
+                        if (currentSelected != null && st.showHandles && !st.isPlaying && st.selectedStickerId == null && st.selectedPropId == null) {
                             val eval = RigAnimator.evaluate(
                                 currentSelected,
                                 st.animTimeSec * currentScene.animSpeed * currentSelected.animSpeed,
@@ -283,8 +349,19 @@ fun StageViewport(
                         }
                         if (hitChar != null) {
                             latestOnSelectSticker(null)
+                            latestOnSelectProp(null)
                             latestOnSelect(hitChar.id)
                             draggingBodyCharId = hitChar.id
+                        } else if (!st.isPlaying) {
+                            // 5) Check behind-character props last (so props behind a char can still be dragged easily!)
+                            val hitBehindProp = currentScene.props.asReversed().firstOrNull { pr ->
+                                pr.behindCharacters &&
+                                    hypot(worldStart.x - pr.posX * w, worldStart.y - pr.posY * h) <= (propBaseSize * pr.scale * 0.54f).coerceAtLeast(28f)
+                            }
+                            if (hitBehindProp != null) {
+                                latestOnSelectProp(hitBehindProp.id)
+                                draggingPropId = hitBehindProp.id
+                            }
                         }
                     },
                     onDragEnd = {
@@ -292,6 +369,8 @@ fun StageViewport(
                         draggingBodyCharId = null
                         draggingStickerId = null
                         transformingStickerId = null
+                        draggingPropId = null
+                        transformingPropId = null
                         draggingCaption = false
                     },
                     onDragCancel = {
@@ -299,6 +378,8 @@ fun StageViewport(
                         draggingBodyCharId = null
                         draggingStickerId = null
                         transformingStickerId = null
+                        draggingPropId = null
+                        transformingPropId = null
                         draggingCaption = false
                     },
                     onDrag = { change, dragAmount ->
@@ -315,6 +396,33 @@ fun StageViewport(
                             latestOnMoveCaption(
                                 (style.posX + dragAmount.x / w).coerceIn(0.08f, 0.92f),
                                 (style.posY + dragAmount.y / h).coerceIn(0.06f, 0.95f),
+                            )
+                            return@detectDragGestures
+                        }
+
+                        val trPropId = transformingPropId
+                        if (trPropId != null) {
+                            val pr = currentScene.props.firstOrNull { it.id == trPropId } ?: return@detectDragGestures
+                            val curWorld = CharacterCanvasRenderer.stageToWorldPoint(change.position.x, change.position.y, w, h, currentScene)
+                            val cx = pr.posX * w
+                            val cy = pr.posY * h
+                            val dist = hypot(curWorld.x - cx, curWorld.y - cy)
+                            val baseHalf = StagePropRenderer.getPropBaseSize(w, h) * 0.56f * 1.4142f
+                            val newScale = (dist / baseHalf.coerceAtLeast(24f)).coerceIn(0.35f, 3.0f)
+                            val angleDeg = Math.toDegrees(atan2((curWorld.y - cy).toDouble(), (curWorld.x - cx).toDouble())).toFloat() - 45f
+                            latestOnTransformProp(trPropId, newScale, angleDeg)
+                            return@detectDragGestures
+                        }
+
+                        val mvPropId = draggingPropId
+                        if (mvPropId != null) {
+                            val pr = currentScene.props.firstOrNull { it.id == mvPropId } ?: return@detectDragGestures
+                            val prevWorld = CharacterCanvasRenderer.stageToWorldPoint(change.position.x - dragAmount.x, change.position.y - dragAmount.y, w, h, currentScene)
+                            val curWorld = CharacterCanvasRenderer.stageToWorldPoint(change.position.x, change.position.y, w, h, currentScene)
+                            latestOnMoveProp(
+                                mvPropId,
+                                pr.posX + (curWorld.x - prevWorld.x) / w,
+                                pr.posY + (curWorld.y - prevWorld.y) / h,
                             )
                             return@detectDragGestures
                         }
@@ -412,6 +520,7 @@ fun StageViewport(
                         selectedCaption = !uiState.isPlaying && uiState.selectedCaption,
                         captionTimeSec = uiState.captionPreviewTimeSec ?: uiState.animTimeSec,
                         isPreviewingCaption = uiState.isPlaying || uiState.captionPreviewTimeSec != null,
+                        selectedPropId = if (uiState.isPlaying) null else uiState.selectedPropId,
                     )
                 }
             }
@@ -472,6 +581,22 @@ fun StageViewport(
                 ) {
                     Text(
                         text = "Subtitle · Geser bebas",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SketchYellow,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                    )
+                }
+            } else if (selectedProp != null && !uiState.isPlaying) {
+                Surface(
+                    color = ScrimHeavy,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp),
+                ) {
+                    Text(
+                        text = "${selectedProp.label} · ${if (selectedProp.behindCharacters) "Belakang" else "Depan"}",
                         style = MaterialTheme.typography.labelMedium,
                         color = SketchYellow,
                         maxLines = 1,

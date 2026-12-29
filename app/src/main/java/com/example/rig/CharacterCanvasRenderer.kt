@@ -63,6 +63,7 @@ object CharacterCanvasRenderer {
         selectedCaption: Boolean = false,
         captionTimeSec: Float = timeSec,
         isPreviewingCaption: Boolean = false,
+        selectedPropId: String? = null,
     ) {
         val filterPaint = resolveFrameFilterPaint(scene.activeVfx)
         val rootLayer = if (filterPaint != null) {
@@ -128,6 +129,18 @@ object CharacterCanvasRenderer {
             drawSpeedlines(canvas, stageW, stageH, focusX, focusY, timeSec)
         }
 
+        // 3b. Stage props placed BEHIND characters (chair, bed, door, tree, lamp, etc.)
+        StagePropRenderer.renderPropsPass(
+            canvas = canvas,
+            stageW = stageW,
+            stageH = stageH,
+            props = scene.props,
+            behindCharacters = true,
+            selectedPropId = selectedPropId,
+            isExport = isExport,
+            safeZoom = safeZoom,
+        )
+
         // 4. Characters
         val baseRigHeight = min(stageW * 0.92f, stageH * 0.72f)
         for (char in scene.characters) {
@@ -164,12 +177,24 @@ object CharacterCanvasRenderer {
                 eval = eval,
                 timeSec = timeSec,
                 boilSeed = boilSeed,
-                showHandles = !isExport && showHandles && char.id == selectedCharId && selectedStickerId == null,
-                showSelectionRing = !isExport && scene.characters.size > 1 && char.id == selectedCharId && showHandles && selectedStickerId == null,
+                showHandles = !isExport && showHandles && char.id == selectedCharId && selectedStickerId == null && selectedPropId == null,
+                showSelectionRing = !isExport && scene.characters.size > 1 && char.id == selectedCharId && showHandles && selectedStickerId == null && selectedPropId == null,
                 activeVfx = resolvedHeadVfx,
             )
             canvas.restore()
         }
+
+        // 4a. Stage props placed IN FRONT OF characters (table, scooter, bakso bowl, etc.)
+        StagePropRenderer.renderPropsPass(
+            canvas = canvas,
+            stageW = stageW,
+            stageH = stageH,
+            props = scene.props,
+            behindCharacters = false,
+            selectedPropId = selectedPropId,
+            isExport = isExport,
+            safeZoom = safeZoom,
+        )
 
         // 4b. Free-floating movable/scalable/rotatable Stickers (also rendered in MP4 export!)
         val stickerBaseSize = getStickerBaseSize(stageW, stageH)
@@ -286,13 +311,14 @@ object CharacterCanvasRenderer {
         selectedCaption: Boolean = false,
         captionTimeSec: Float = timeSec,
         isPreviewingCaption: Boolean = false,
+        selectedPropId: String? = null,
     ) {
         val activeTransition = transition != SceneTransition.NONE && transitionProgress in 0f..0.998f
         if (!activeTransition) {
             renderScene(
                 canvas, stageW, stageH, scene, timeSec, bgBitmap, audioMouth, audioNodY,
                 selectedCharId, showHandles, boilSeed, isExport, titleTypeface, selectedStickerId,
-                captionFonts, selectedCaption, captionTimeSec, isPreviewingCaption,
+                captionFonts, selectedCaption, captionTimeSec, isPreviewingCaption, selectedPropId,
             )
             return
         }
@@ -306,7 +332,7 @@ object CharacterCanvasRenderer {
             renderScene(
                 canvas, stageW, stageH, scene, timeSec, bgBitmap, audioMouth, audioNodY,
                 selectedCharId, showHandles, boilSeed, isExport, titleTypeface, selectedStickerId,
-                captionFonts, selectedCaption, captionTimeSec, isPreviewingCaption,
+                captionFonts, selectedCaption, captionTimeSec, isPreviewingCaption, selectedPropId,
             )
         }
 
@@ -315,7 +341,7 @@ object CharacterCanvasRenderer {
                 renderScene(
                     canvas, stageW, stageH, prevScene, prevTimeSec, prevBgBitmap, null, 0f,
                     null, false, 1, isExport, titleTypeface, null,
-                    captionFonts, false, prevTimeSec, isPreviewingCaption = true,
+                    captionFonts, false, prevTimeSec, isPreviewingCaption = true, selectedPropId = null,
                 )
             } else {
                 canvas.drawColor(Color.BLACK)

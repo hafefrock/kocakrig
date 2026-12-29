@@ -23,6 +23,22 @@ internal fun previewTimeForPreset(anim: AnimPreset): Float = when (anim) {
     AnimPreset.DANCE -> 0.22f
     AnimPreset.DIZZY -> 0.30f
     AnimPreset.IDLE -> 0.45f
+    AnimPreset.SNEAK -> 0.38f
+    AnimPreset.STOMP -> 0.27f
+    AnimPreset.CLAP -> 0.14f
+    AnimPreset.NOD -> 0.22f
+    AnimPreset.POINT -> 0.20f
+    AnimPreset.CRY -> 0.14f
+    AnimPreset.SHY -> 0.42f
+    AnimPreset.SHIVER -> 0.08f
+    AnimPreset.FACEPALM -> 0.65f
+    AnimPreset.SHRUG -> 0.45f
+    AnimPreset.SLEEPY -> 1.55f
+    AnimPreset.DAB -> 0.24f
+    AnimPreset.FLEX -> 0.30f
+    AnimPreset.BOW -> 1.10f
+    AnimPreset.PANIC -> 0.10f
+    AnimPreset.SLIP -> 0.14f
 }
 
 internal fun applyCaptionToScene(sc: SceneState, playhead: Long, text: String): SceneState {

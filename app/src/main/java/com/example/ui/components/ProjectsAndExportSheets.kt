@@ -73,7 +73,6 @@ fun ProjectsBottomSheet(
     currentProjectId: String,
     onOpenProject: (ProjectData) -> Unit,
     onCreateProject: (String) -> Unit,
-    onLoadSampleFilm: () -> Unit = {},
     onDeleteProject: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -129,18 +128,6 @@ fun ProjectsBottomSheet(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Buat")
                 }
-            }
-
-            Button(
-                onClick = onLoadSampleFilm,
-                colors = ButtonDefaults.buttonColors(containerColor = StudioSurfaceElevated, contentColor = SketchYellow),
-                border = androidx.compose.foundation.BorderStroke(1.dp, SketchYellow.copy(alpha = 0.7f)),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().height(42.dp),
-            ) {
-                Icon(Icons.Rounded.Movie, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Muat Contoh (2 Scene · 5 Shot)", maxLines = 1)
             }
 
             projects.forEach { proj ->

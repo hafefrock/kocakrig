@@ -25,6 +25,11 @@ enum class AnimPreset(val label: String, val badge: String) {
     WALK("Jalan", "JLN"),
     RUN("Lari Panik", "LAR"),
     JUMP("Lompat", "HOP"),
+    SNEAK("Mengendap", "ENP"),
+    STOMP("Hentak", "HTK"),
+    CLAP("Tepuk", "TPK"),
+    NOD("Angguk", "AGK"),
+    POINT("Tunjuk", "TNJ"),
     ANGRY("Ngegas", "GAS"),
     SHOCK("Kaget", "SYK"),
     SAD("Sedih", "SDH"),
@@ -32,6 +37,17 @@ enum class AnimPreset(val label: String, val badge: String) {
     LAUGH("Ngakak", "WKW"),
     DANCE("Joget", "JGT"),
     DIZZY("Pusing", "PSY"),
+    CRY("Nangis", "NNG"),
+    SHY("Malu", "MLU"),
+    SHIVER("Gemetar", "GMT"),
+    FACEPALM("Tepok Jidat", "FPJ"),
+    SHRUG("Bodo Amat", "BDO"),
+    SLEEPY("Ngantuk", "NTK"),
+    DAB("Dab", "DAB"),
+    FLEX("Pamer Otot", "FLX"),
+    BOW("Hormat", "HRM"),
+    PANIC("Panik", "PNK"),
+    SLIP("Kepeleset", "KPL"),
 }
 
 enum class BrowMode(val label: String) {
@@ -176,6 +192,68 @@ data class StickerOverlay(
     val customImagePath: String? = null,
 )
 
+enum class PropCategory(val label: String) {
+    ALL("Semua"),
+    HOME("Rumah"),
+    WARUNG("Warung"),
+    OUTDOOR("Luar"),
+    GALLERY("Galeri"),
+}
+
+enum class StagePropType(
+    val label: String,
+    val category: PropCategory,
+    val defaultBehind: Boolean = false,
+) {
+    // Rumah & Furnitur
+    TABLE("Meja", PropCategory.HOME, defaultBehind = false),
+    CHAIR("Kursi", PropCategory.HOME, defaultBehind = true),
+    PLASTIC_CHAIR("Bangku", PropCategory.HOME, defaultBehind = true),
+    BED("Kasur", PropCategory.HOME, defaultBehind = true),
+    DOOR("Pintu", PropCategory.HOME, defaultBehind = true),
+    TV("TV Tabung", PropCategory.HOME, defaultBehind = false),
+
+    // Warung & Barang
+    BAKSO_BOWL("Bakso", PropCategory.WARUNG, defaultBehind = false),
+    COFFEE_CUP("Kopi", PropCategory.WARUNG, defaultBehind = false),
+    GALLON("Galon", PropCategory.WARUNG, defaultBehind = false),
+    BUCKET("Ember", PropCategory.WARUNG, defaultBehind = false),
+    TRASH_BIN("Sampah", PropCategory.WARUNG, defaultBehind = false),
+    BOX("Kardus", PropCategory.WARUNG, defaultBehind = false),
+
+    // Outdoor & Kendaraan
+    SCOOTER("Motor", PropCategory.OUTDOOR, defaultBehind = false),
+    BIKE("Sepeda", PropCategory.OUTDOOR, defaultBehind = false),
+    TREE("Pohon", PropCategory.OUTDOOR, defaultBehind = true),
+    LAMP_POST("Lampu", PropCategory.OUTDOOR, defaultBehind = true),
+
+    // Custom Gallery Image
+    CUSTOM_IMAGE("Foto", PropCategory.GALLERY, defaultBehind = false),
+}
+
+@JsonClass(generateAdapter = true)
+data class StagePropItem(
+    val id: String = UUID.randomUUID().toString(),
+    val type: StagePropType = StagePropType.TABLE,
+    val label: String = type.label,
+    val posX: Float = 0.5f,
+    val posY: Float = 0.68f,
+    val scale: Float = 1.0f,
+    val rotation: Float = 0f,
+    val flipX: Boolean = false,
+    val behindCharacters: Boolean = false,
+    val opacity: Float = 1.0f,
+    val customImagePath: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class SavedPropItem(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val path: String,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
 enum class BackgroundPreset(val label: String) {
     CHECKER("Green Scr"),
     PINK("Pink"),
@@ -217,6 +295,7 @@ enum class StudioTab(val label: String) {
     ANIM("Animasi"),
     CHAR("Tokoh"),
     ACCESSORIES("Aksesoris"),
+    PROPS("Properti"),
     BG("Latar"),
     CAMERA("Kamera"),
     FX("Efek"),
@@ -277,7 +356,7 @@ data class RigPose(
 @JsonClass(generateAdapter = true)
 data class CharacterState(
     val id: String = UUID.randomUUID().toString(),
-    val name: String = "Budi",
+    val name: String = "Tokoh 1",
     val bodyColorHex: Long = 0xFFFFFE22,
     val lineColorHex: Long = 0xFF1A1A1A,
     val view: RigView = RigView.THREE_QUARTER_RIGHT,
@@ -424,6 +503,7 @@ data class SceneState(
     val caption: String = "",
     val captionStyle: CaptionStyle = CaptionStyle(),
     val characters: List<CharacterState> = listOf(CharacterState()),
+    val props: List<StagePropItem> = emptyList(),
     val stickers: List<StickerOverlay> = emptyList(),
     val cues: List<TimelineCue> = emptyList(),
     val audioPath: String? = null,
@@ -467,176 +547,27 @@ data class CustomCharacterTemplate(
     val createdAt: Long = System.currentTimeMillis(),
 )
 
-fun createStarterProject(): ProjectData {
-    val budi = CharacterState(
-        id = "char_budi",
-        name = "Budi",
-        bodyColorHex = 0xFFFFFE22,
-        view = RigView.THREE_QUARTER_RIGHT,
-        anim = AnimPreset.TALK,
-        accessory = AccessoryType.CAP,
-        handProp = HandPropType.COFFEE,
-        posX = 0.30f,
-        posY = 0.85f,
-        scale = 0.92f,
-        lipSyncEnabled = true,
-        pose = RigPose(
-            armL = Vec2(168f, 294f),
-            armR = Vec2(484f, 256f),
-            legL = Vec2(274f, 550f),
-            legR = Vec2(340f, 532f),
+fun createBlankProject(
+    id: String = UUID.randomUUID().toString(),
+    name: String = "Proyek Baru",
+    aspectMode: AspectMode = AspectMode.PORTRAIT_9_16,
+): ProjectData = ProjectData(
+    id = id,
+    name = name,
+    aspectMode = aspectMode,
+    updatedAt = System.currentTimeMillis(),
+    scenes = listOf(
+        SceneState(
+            id = UUID.randomUUID().toString(),
+            sceneGroupId = "group_1",
+            sceneGroupName = "Scene 1",
+            title = "Shot 1",
+            durationMs = 5000L,
+            background = BackgroundPreset.WHITE,
+            characters = emptyList(),
+            props = emptyList(),
+            stickers = emptyList(),
+            caption = "",
         ),
-    )
-    val asep = CharacterState(
-        id = "char_asep",
-        name = "Asep",
-        bodyColorHex = 0xFF38BDF8,
-        view = RigView.THREE_QUARTER_LEFT,
-        anim = AnimPreset.IDLE,
-        accessory = AccessoryType.GLASSES,
-        handProp = HandPropType.PHONE,
-        posX = 0.72f,
-        posY = 0.85f,
-        scale = 0.90f,
-        lipSyncEnabled = false,
-        pose = RigPose(
-            armL = Vec2(168f, 294f),
-            armR = Vec2(484f, 256f),
-            legL = Vec2(274f, 550f),
-            legR = Vec2(340f, 532f),
-        ),
-    )
-    val s1Shot1 = SceneState(
-        id = "s1_shot_1",
-        sceneGroupId = "group_warung",
-        sceneGroupName = "Di Warung",
-        title = "Wide Warung",
-        durationMs = 2200L,
-        background = BackgroundPreset.WARUNG,
-        camera = CameraPreset.NORMAL,
-        camZoom = 1.0f,
-        camX = 0.0f,
-        camY = 0.0f,
-        camTilt = 0.0f,
-        caption = "Bro, kok saldo gue tinggal goceng ya?",
-        characters = listOf(budi, asep),
-    )
-    val s1Shot2 = SceneState(
-        id = "s1_shot_2",
-        sceneGroupId = "group_warung",
-        sceneGroupName = "Di Warung",
-        title = "Close Budi",
-        durationMs = 1800L,
-        background = BackgroundPreset.WARUNG,
-        camera = CameraPreset.CLOSE_LEFT,
-        camZoom = 1.78f,
-        camX = -0.19f,
-        camY = -0.16f,
-        camTilt = -2.0f,
-        caption = "Padahal baru gajian kemarin...",
-        characters = listOf(
-            budi.copy(
-                anim = AnimPreset.SAD,
-                brow = BrowMode.SAD,
-                handProp = HandPropType.COFFEE,
-            ),
-            asep.copy(anim = AnimPreset.IDLE),
-        ),
-        stickers = listOf(
-            StickerOverlay(id = "stk_s1_2", type = StickerType.SWEAT, posX = 0.40f, posY = 0.32f, scale = 0.95f),
-        ),
-    )
-    val s1Shot3 = SceneState(
-        id = "s1_shot_3",
-        sceneGroupId = "group_warung",
-        sceneGroupName = "Di Warung",
-        title = "Close Asep",
-        durationMs = 2000L,
-        background = BackgroundPreset.WARUNG,
-        camera = CameraPreset.CLOSE_RIGHT,
-        camZoom = 1.80f,
-        camX = 0.20f,
-        camY = -0.16f,
-        camTilt = 2.5f,
-        caption = "Ya lo kan tiap hari beli es kopi susu...",
-        characters = listOf(
-            budi.copy(anim = AnimPreset.IDLE, lipSyncEnabled = false),
-            asep.copy(
-                anim = AnimPreset.THINK,
-                brow = BrowMode.SUSPECT,
-                lipSyncEnabled = true,
-            ),
-        ),
-        stickers = listOf(
-            StickerOverlay(id = "stk_s1_3", type = StickerType.QUESTION, posX = 0.80f, posY = 0.25f, scale = 1.0f),
-        ),
-    )
-    val s2Shot1 = SceneState(
-        id = "s2_shot_1",
-        sceneGroupId = "group_punchline",
-        sceneGroupName = "Punchline!",
-        title = "Budi Ngegas",
-        durationMs = 1900L,
-        background = BackgroundPreset.PINK,
-        camera = CameraPreset.DRAMATIC,
-        camZoom = 1.85f,
-        camX = 0.0f,
-        camY = -0.18f,
-        camTilt = -4.5f,
-        activeVfx = listOf(ComicVfx.SPEEDLINES, ComicVfx.SHAKE),
-        transitionIn = SceneTransition.FLASH,
-        transitionDurationMs = 400L,
-        caption = "HEH! ITU KEBUTUHAN POKOK!!",
-        characters = listOf(
-            budi.copy(
-                posX = 0.50f,
-                posY = 0.90f,
-                scale = 1.08f,
-                anim = AnimPreset.ANGRY,
-                brow = BrowMode.ANGRY,
-                mouth = MouthShape.SCREAM,
-                handProp = HandPropType.NONE,
-                lipSyncEnabled = true,
-            ),
-        ),
-        stickers = listOf(
-            StickerOverlay(id = "stk_s2_1", type = StickerType.ANGER_VEIN, posX = 0.41f, posY = 0.26f, scale = 1.05f),
-            StickerOverlay(id = "stk_s2_1b", type = StickerType.EXCL_QUEST, posX = 0.67f, posY = 0.22f, scale = 1.0f, rotation = 10f),
-        ),
-    )
-    val s2Shot2 = SceneState(
-        id = "s2_shot_2",
-        sceneGroupId = "group_punchline",
-        sceneGroupName = "Punchline!",
-        title = "Asep Hening",
-        durationMs = 1600L,
-        background = BackgroundPreset.WARUNG,
-        camera = CameraPreset.CLOSE_RIGHT,
-        camZoom = 1.90f,
-        camX = 0.22f,
-        camY = -0.18f,
-        camTilt = 0f,
-        activeVfx = listOf(ComicVfx.AWKWARD),
-        caption = "...",
-        characters = listOf(
-            asep.copy(
-                posX = 0.72f,
-                posY = 0.85f,
-                anim = AnimPreset.NONE,
-                brow = BrowMode.SUSPECT,
-                mouth = MouthShape.IDLE,
-                pupilX = 4f,
-                lipSyncEnabled = false,
-            ),
-        ),
-        stickers = listOf(
-            StickerOverlay(id = "stk_s2_2", type = StickerType.SWEAT, posX = 0.81f, posY = 0.30f, scale = 0.95f),
-        ),
-    )
-    return ProjectData(
-        id = "proj_starter_v3",
-        name = "Nongkrong Warung",
-        aspectMode = AspectMode.PORTRAIT_9_16,
-        scenes = listOf(s1Shot1, s1Shot2, s1Shot3, s2Shot1, s2Shot2),
-    )
-}
+    ),
+)

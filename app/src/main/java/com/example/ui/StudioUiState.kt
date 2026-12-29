@@ -9,11 +9,12 @@ import com.example.model.KeyframeEasing
 import com.example.model.MouthShape
 import com.example.model.ProjectData
 import com.example.model.SavedAudioItem
+import com.example.model.SavedPropItem
 import com.example.model.SceneGroupSummary
 import com.example.model.SceneState
 import com.example.model.SceneTransition
 import com.example.model.StudioTab
-import com.example.model.createStarterProject
+import com.example.model.createBlankProject
 import com.example.rig.KeyframeEvaluator
 import kotlin.math.abs
 
@@ -32,9 +33,10 @@ sealed interface ExportUiState {
 data class StudioUiState(
     val currentScreen: AppScreen = AppScreen.DASHBOARD,
     val projects: List<ProjectData> = emptyList(),
-    val project: ProjectData = createStarterProject(),
+    val project: ProjectData = createBlankProject(),
     val activeSceneIndex: Int = 0,
-    val selectedCharId: String? = "char_budi",
+    val selectedCharId: String? = null,
+    val selectedPropId: String? = null,
     val selectedStickerId: String? = null,
     val selectedCaption: Boolean = false,
     val captionPreviewTimeSec: Float? = null,
@@ -74,6 +76,7 @@ data class StudioUiState(
     val bgBitmap: Bitmap? = null,
     val prevBgBitmap: Bitmap? = null,
     val savedBackgrounds: List<String> = emptyList(),
+    val propLibrary: List<SavedPropItem> = emptyList(),
 ) {
     val activeScene: SceneState
         get() = project.scenes.getOrNull(activeSceneIndex) ?: project.scenes.first()
