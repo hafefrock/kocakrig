@@ -244,6 +244,9 @@ object CharacterCanvasRenderer {
             canvas.restore()
         }
 
+        // Coretan bebas ikut kamera, di atas tokoh, properti, dan stiker
+        DrawingRenderer.draw(canvas, scene.strokes, stageW, stageH)
+
         canvas.restore() // end camera transform
 
         // 5. Screen-space Cinematic FX (Rain, Snow, Sparkles, Confetti, Vignette)

@@ -55,7 +55,7 @@ Dokumen arah pengembangan **KocakRig** — **fitur inti tetap studio animasi vid
 Dipisahkan agar tidak mengganggu alur utama animasi video, fokus untuk mendukung pembuatan coretan efek, stiker, dan properti kustom.
 
 ### A. Tahap Dasar (Bisa Langsung Dikerjakan di Sini)
-- [ ] **Tab / Ikon Gambar Bebas:** Coret langsung di panggung (kuas, warna, ukuran garis, penghapus, Undo coretan) dan ikut terekspor ke MP4, atau gambar stiker/properti sendiri dengan jari lalu dipakai ulang di berbagai proyek.
+- [x] **Tab / Ikon Gambar Bebas:** Coret langsung di panggung (kuas, warna, ukuran garis, penghapus, Undo coretan) dan ikut terekspor ke MP4, atau gambar stiker/properti sendiri dengan jari lalu dipakai ulang di berbagai proyek.
 
 ### B. Tahap Lanjutan / Maksimal (Native C++/NDK & AI Offline)
 - [ ] **Brush Engine Native (`libmypaint` / custom C++):** Kuas bertekstur realistis (pensil arsir, spidol basah, cat air, *smudge/blend* warna halus, dan *stabilizer* garis super presisi) tanpa lag.

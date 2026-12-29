@@ -318,6 +318,7 @@ enum class StudioTab(val label: String) {
     STICKER("Stiker"),
     DIALOG("Dialog"),
     AUDIO("Audio"),
+    DRAW("Gambar"),
 }
 
 enum class AudioLibraryKind {
@@ -501,6 +502,21 @@ data class CaptionStyle(
     val showTail: Boolean = false,
 )
 
+/** Satu coretan bebas. Titik dinormalisasi 0..1 terhadap panggung; width = fraksi sisi terpendek. */
+@JsonClass(generateAdapter = true)
+data class DrawStroke(
+    val id: String = UUID.randomUUID().toString(),
+    val points: List<Vec2> = emptyList(),
+    val colorHex: Long = 0xFF1A1A1A,
+    val width: Float = 0.016f,
+)
+
+data class BrushSettings(
+    val colorHex: Long = 0xFF1A1A1A,
+    val width: Float = 0.016f,
+    val eraser: Boolean = false,
+)
+
 @JsonClass(generateAdapter = true)
 data class SceneState(
     val id: String = UUID.randomUUID().toString(),
@@ -521,6 +537,7 @@ data class SceneState(
     val characters: List<CharacterState> = listOf(CharacterState()),
     val props: List<StagePropItem> = emptyList(),
     val stickers: List<StickerOverlay> = emptyList(),
+    val strokes: List<DrawStroke> = emptyList(),
     val cues: List<TimelineCue> = emptyList(),
     val audioPath: String? = null,
     val audioName: String? = null,
