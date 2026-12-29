@@ -7,6 +7,8 @@ import android.graphics.DashPathEffect
 import android.graphics.DiscretePathEffect
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Typeface
 import com.example.model.AccessoryType
@@ -43,6 +45,11 @@ object CharacterCanvasRenderer {
     const val RIG_VIEW_W = 600f
     const val RIG_VIEW_H = 660f
     const val RIG_OFFSET_Y = -50f
+
+    private const val BLOOM_LONG_SIDE = 384f
+    private val bloomPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+    }
 
     fun renderScene(
         canvas: Canvas,
@@ -251,6 +258,33 @@ object CharacterCanvasRenderer {
 
         // 5. Screen-space Cinematic FX (Rain, Snow, Sparkles, Confetti, Vignette)
         drawCinematicScreenFx(canvas, stageW, stageH, scene.activeVfx, timeSec)
+
+        // 5b. Bloom GPU: scene dirender ulang berukuran kecil, lalu ditumpuk dengan mode Screen
+        if (scene.activeVfx.contains(ComicVfx.GLOW)) {
+            val ratio = BLOOM_LONG_SIDE / max(stageW, stageH).coerceAtLeast(1f)
+            val bw = (stageW * ratio).toInt().coerceAtLeast(1)
+            val bh = (stageH * ratio).toInt().coerceAtLeast(1)
+            val source = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+            renderScene(
+                canvas = Canvas(source),
+                stageW = bw.toFloat(),
+                stageH = bh.toFloat(),
+                scene = scene.copy(activeVfx = scene.activeVfx - ComicVfx.GLOW, caption = ""),
+                timeSec = timeSec,
+                bgBitmap = bgBitmap,
+                audioMouth = audioMouth,
+                audioNodY = audioNodY,
+                selectedCharId = null,
+                showHandles = false,
+                boilSeed = boilSeed,
+                isExport = true,
+                titleTypeface = titleTypeface,
+            )
+            GpuBloom.process(source)?.let { bloom ->
+                canvas.drawBitmap(bloom, null, RectF(0f, 0f, stageW, stageH), bloomPaint)
+            }
+            source.recycle()
+        }
 
         // 6. Screen-space Awkward Dots VFX (top corner)
         if (scene.activeVfx.contains(ComicVfx.AWKWARD)) {

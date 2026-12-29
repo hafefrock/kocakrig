@@ -491,6 +491,16 @@ fun drawVfxMiniPreviewInternal(
     canvas.drawCircle(s * 0.20f, -s * 0.28f, eyeR, pc.resetFillAlt(Color.rgb(24, 24, 28)))
     canvas.restore()
 
+    if (vfx == ComicVfx.GLOW) {
+        val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.RadialGradient(
+                w * 0.5f, h * 0.5f, min(w, h) * 0.5f,
+                Color.argb(150, 255, 244, 190), Color.TRANSPARENT, Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, w, h, halo)
+    }
+
     // Foreground screen FX
     drawCinematicScreenFx(canvas, w, h, listOf(vfx), timeSec)
     if (vfx == ComicVfx.AWKWARD) {

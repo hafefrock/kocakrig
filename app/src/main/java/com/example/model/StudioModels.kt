@@ -161,6 +161,7 @@ enum class ComicVfx(
     SEPIA("Jadul", false, VfxCategory.FILTER),
     VHS("VHS Glitch", false, VfxCategory.FILTER),
     SPOTLIGHT("Lampu Sorot", false, VfxCategory.FILTER),
+    GLOW("Glow GPU", false, VfxCategory.FILTER),
 
     // Head VFX
     ANGER_VEIN("Urat Marah", true, VfxCategory.HEAD),

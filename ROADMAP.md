@@ -37,6 +37,8 @@ Dokumen arah pengembangan **KocakRig** — **fitur inti tetap studio animasi vid
 
 #### Grafis, Animasi & Fisika
 - [ ] **Renderer GPU (Vulkan / OpenGL ES):** Pencahayaan 2D dramatis, *glow/bloom*, *motion blur* sungguhan, bayangan lembut, dan ribuan partikel (hujan, asap, api, debu) tetap mulus 60 FPS.
+  - [x] Tahap 1: **Glow/bloom** (OpenGL ES 2.0, filter **Glow GPU** di tab FX, ikut pratinjau & ekspor).
+  - [ ] Berikutnya: pencahayaan 2D, *motion blur*, bayangan lembut, partikel GPU.
 - [ ] **Mesh Warp Deformation (C++ / gaya Live2D):** Mengubah gambar karakter datar menjadi jaring elastis sehingga bisa menengok, melengkung, dan bernapas mulus tanpa harus digambar ulang tiap frame.
 - [ ] **Physics Engine (Box2D C++):** Rambut, topi, jubah, tali, atau benda jatuh ikut bergoyang dan memantul otomatis mengikuti gerak karakter.
 
