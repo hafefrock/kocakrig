@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Chair
 import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.EmojiEmotions
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -50,7 +49,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -78,7 +76,7 @@ import com.example.ui.theme.YellowTintBg
 /**
  * CapCut / Alight Motion-inspired bottom toolbar + collapsible low-scroll tool drawer.
  * On portrait phones, the drawer stays collapsed by default so the stage owns ~72% of the screen.
- * Tapping any tool icon opens a crisp, compact drawer above the toolstrip; tapping again or pressing ↓ closes it.
+ * Tapping any tool icon opens a crisp, compact drawer above the toolstrip; tapping it again or tapping empty stage area closes it.
  */
 @Composable
 fun StudioDock(
@@ -135,56 +133,35 @@ fun StudioDock(
                         .background(StudioSurfaceElevated.copy(alpha = 0.42f))
                         .border(width = 1.dp, color = StudioOutline.copy(alpha = 0.4f)),
                 ) {
-                    if (!alwaysExpanded) {
+                    if (!alwaysExpanded && parentTab != null) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(StudioSurface)
-                                .padding(start = if (parentTab != null) 2.dp else 12.dp, end = 4.dp),
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                if (parentTab != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .size(32.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable { viewModel.setTab(parentTab) }
-                                            .testTag("drawer_back_parent_tab"),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                            contentDescription = "Kembali ke ${parentTab.label}",
-                                            tint = SketchYellow,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = uiState.activeTab.label.uppercase(),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = SketchYellow,
-                                )
-                            }
-                            Box(
                                 modifier = Modifier
-                                    .defaultMinSize(minWidth = 40.dp, minHeight = 36.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = viewModel::closeToolDrawer)
-                                    .testTag("close_drawer_button"),
-                                contentAlignment = Alignment.Center,
+                                    .defaultMinSize(minHeight = 30.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .clickable { viewModel.setTab(parentTab) }
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                                    .testTag("drawer_back_parent_tab"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = "Tutup panel",
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(20.dp),
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Kembali ke ${parentTab.label}",
+                                    tint = SketchYellow,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Text(
+                                    text = parentTab.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SketchYellow,
+                                    maxLines = 1,
                                 )
                             }
                         }

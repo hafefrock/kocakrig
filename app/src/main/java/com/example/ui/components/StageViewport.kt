@@ -136,20 +136,35 @@ fun StageViewport(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(StudioBg)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .background(StudioBg),
         contentAlignment = Alignment.Center,
     ) {
+        // Tapping empty outer margin around the stage card returns to the collapsed default view
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures { latestOnTapEmpty() }
+                }
+                .testTag("stage_outer_empty_area"),
+        )
+
+        val availW = (maxWidth - 16.dp).coerceAtLeast(1.dp)
+        val availH = (maxHeight - 12.dp).coerceAtLeast(1.dp)
         val ratio = aspect.widthRatio / aspect.heightRatio
-        val fitByWidth = (maxWidth / maxHeight) < ratio
+        val fitByWidth = (availW / availH) < ratio
 
         val isCameraInteractive = uiState.isCameraMode && !uiState.isPlaying
 
-        val stageBoxModifier = (if (fitByWidth) {
-            Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = false)
-        } else {
-            Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = true)
-        })
+        val stageBoxModifier = Modifier
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .then(
+                if (fitByWidth) {
+                    Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = false)
+                } else {
+                    Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = true)
+                },
+            )
             .clip(RoundedCornerShape(14.dp))
             .border(
                 width = if (isCameraInteractive) 2.dp else 1.5.dp,

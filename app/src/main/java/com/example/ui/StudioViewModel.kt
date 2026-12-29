@@ -451,7 +451,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
     fun toggleTab(tab: StudioTab) = _uiState.update {
-        if (it.activeTab == tab && it.isToolDrawerOpen) {
+        val effectiveTab = when (it.activeTab) {
+            StudioTab.ACCESSORIES -> StudioTab.CHAR
+            StudioTab.STICKER -> StudioTab.PROPS
+            StudioTab.DIALOG -> StudioTab.AUDIO
+            else -> it.activeTab
+        }
+        if (it.isToolDrawerOpen && effectiveTab == tab) {
             it.copy(isToolDrawerOpen = false, isEditingCharacter = false, isCameraMode = false)
         } else {
             it.copy(
