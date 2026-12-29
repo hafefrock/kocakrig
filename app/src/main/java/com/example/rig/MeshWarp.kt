@@ -4,9 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import kotlin.math.exp
 import kotlin.math.max
-import kotlin.math.sin
 
 /**
  * Mesh warp gaya Live2D: tokoh dirender ke bitmap lalu dibengkokkan lewat jaring
@@ -34,6 +32,10 @@ internal object MeshWarp {
         override fun initialValue() = LinkedHashMap<String, Ring>(8, 0.75f, true)
     }
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+
+    init {
+        System.loadLibrary("meshwarp")
+    }
 
     fun draw(
         canvas: Canvas,
@@ -64,25 +66,13 @@ internal object MeshWarp {
 
     private fun vertices(time: Float, phase: Float): FloatArray {
         val out = FloatArray((COLS + 1) * (ROWS + 1) * 2)
-        val breath = sin(time * 2.4f + phase)
-        val sway = sin(time * 1.6f + phase)
-        val turn = sin(time * 0.7f + phase)
-        var i = 0
-        for (row in 0..ROWS) {
-            val y = TOP + HEIGHT * row / ROWS
-            // 0 di kaki (diam), makin ke atas makin lentur
-            val t = ((560f - y) / 460f).coerceIn(0f, 1.2f)
-            val chest = gauss((y - 330f) / 90f)
-            val lift = ((420f - y) / 120f).coerceIn(0f, 1f)
-            for (col in 0..COLS) {
-                val x = LEFT + WIDTH * col / COLS
-                val head = gauss((x - 300f) / 110f) * gauss((y - 170f) / 100f)
-                out[i++] = x + sway * 9f * t * t + (x - 300f) * 0.035f * breath * chest + turn * 16f * head
-                out[i++] = y - 4f * breath * lift
-            }
-        }
+        fillVertices(time, phase, COLS, ROWS, LEFT, TOP, WIDTH, HEIGHT, out)
         return out
     }
 
-    private fun gauss(v: Float) = exp(-v * v)
+    /** Implementasi C++ di src/main/cpp/meshwarp.cpp. */
+    private external fun fillVertices(
+        time: Float, phase: Float, cols: Int, rows: Int,
+        left: Float, top: Float, width: Float, height: Float, out: FloatArray,
+    )
 }
