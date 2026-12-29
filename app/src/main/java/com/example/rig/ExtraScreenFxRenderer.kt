@@ -463,6 +463,11 @@ fun drawVfxMiniPreviewInternal(
         drawFocusYellowRays(canvas, w, h, w * 0.5f, h * 0.52f, timeSec)
     }
 
+    if (vfx == ComicVfx.SOFT_SHADOW) {
+        val ground = min(w, h)
+        SoftShadow.draw(canvas, w * 0.5f, h * 0.56f + ground * 0.35f, ground * 0.32f)
+    }
+
     // Cute miniature character silhouette so filters, shake, vignette, spotlights are obvious!
     canvas.save()
     canvas.translate(w * 0.5f + shakeX, h * 0.56f + shakeY)

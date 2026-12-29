@@ -162,6 +162,7 @@ enum class ComicVfx(
     VHS("VHS Glitch", false, VfxCategory.FILTER),
     SPOTLIGHT("Lampu Sorot", false, VfxCategory.FILTER),
     GLOW("Glow GPU", false, VfxCategory.FILTER),
+    SOFT_SHADOW("Bayangan", false, VfxCategory.FILTER),
 
     // Head VFX
     ANGER_VEIN("Urat Marah", true, VfxCategory.HEAD),

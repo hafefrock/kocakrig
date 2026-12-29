@@ -164,6 +164,10 @@ object CharacterCanvasRenderer {
             val anchorX = char.posX * stageW
             val anchorY = char.posY * stageH
 
+            if (scene.activeVfx.contains(ComicVfx.SOFT_SHADOW)) {
+                SoftShadow.draw(canvas, anchorX, anchorY, 170f * drawScale)
+            }
+
             // Map rig local (300, 560) to (anchorX, anchorY)
             canvas.save()
             canvas.translate(anchorX - 300f * drawScale, anchorY - 560f * drawScale)
