@@ -103,16 +103,16 @@ fun CustomCharacterEditorDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 // Live preview card
                 Surface(
                     color = StudioSurfaceHighest,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, StudioOutline),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(148.dp),
+                        .height(104.dp),
                 ) {
                     Box(modifier = Modifier.padding(8.dp), contentAlignment = Alignment.Center) {
                         Canvas(modifier = Modifier.matchParentSize()) {

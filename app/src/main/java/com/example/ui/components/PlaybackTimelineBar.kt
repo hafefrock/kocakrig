@@ -257,11 +257,11 @@ fun PlaybackTimelineBar(
                     .fillMaxWidth()
                     .background(StudioSurface),
             ) {
-                val showInlineAspect = maxWidth >= 400.dp
+                val showInlineAspect = maxWidth >= 480.dp
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -417,15 +417,16 @@ fun PlaybackTimelineBar(
                             .background(if (uiState.autoKeyframe) YellowTintBg else StudioSurfaceHighest)
                             .border(1.dp, if (uiState.autoKeyframe) SketchYellow else StudioOutline, RoundedCornerShape(8.dp))
                             .clickable(onClick = onToggleAutoKeyframe)
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
                             .testTag("auto_kf_toggle"),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = if (uiState.autoKeyframe) "Auto" else "Man",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = if (uiState.autoKeyframe) SketchYellow else TextSecondary,
                             maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
@@ -518,7 +519,7 @@ fun PlaybackTimelineBar(
                     }
                 }
 
-                // Horizontally Scrollable Multi-Track Lane with 2-Finger Pinch Zoom & Fixed Center Playhead
+                // Horizontally Scrollable Multi-Track Lane with 2-Finger Pinch Zoom & Left-Anchored Playhead
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
@@ -661,7 +662,12 @@ fun PlaybackTimelineBar(
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxSize()
-                                                .padding(horizontal = if (isSelected) 9.dp else 5.dp, vertical = 3.dp),
+                                                .padding(
+                                                    start = if (isSelected) 11.dp else 6.dp,
+                                                    end = if (isSelected) 9.dp else 6.dp,
+                                                    top = 3.dp,
+                                                    bottom = 3.dp,
+                                                ),
                                             verticalArrangement = Arrangement.SpaceBetween,
                                         ) {
                                             Row(

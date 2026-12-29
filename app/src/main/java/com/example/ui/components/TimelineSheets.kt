@@ -1,19 +1,24 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -76,13 +81,23 @@ internal fun EditSceneBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = StudioSurface,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 8.dp, bottom = 2.dp)
+                    .size(width = 32.dp, height = 3.dp)
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(StudioOutline),
+            )
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -140,13 +155,13 @@ internal fun EditSceneBottomSheet(
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, if (selected) SketchYellow else StudioOutline),
                         modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(9.dp))
                             .clickable { onSelectSceneGroup(group.id) }
                             .testTag("scene_group_$gIdx"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
@@ -243,13 +258,13 @@ internal fun EditSceneBottomSheet(
                                 shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(1.dp, if (isSelected) HandleSky else StudioOutline),
                                 modifier = Modifier
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .heightIn(min = 36.dp)
+                                    .clip(RoundedCornerShape(9.dp))
                                     .clickable { onSetTransition(trans, null) }
                                     .testTag("scene_transition_${trans.name.lowercase()}"),
                             ) {
-                                androidx.compose.foundation.layout.Box(
-                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
@@ -294,28 +309,30 @@ internal fun EditSceneBottomSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Button(
                     onClick = onAddSceneGroup,
                     colors = ButtonDefaults.buttonColors(containerColor = HandleSky, contentColor = StudioBg),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("add_scene_group_button"),
+                    shape = RoundedCornerShape(9.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 40.dp).testTag("add_scene_group_button"),
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Scene Baru", maxLines = 1)
+                    Text("Scene Baru", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
                 if (uiState.sceneGroups.size > 1) {
                     Button(
                         onClick = onDeleteSceneGroup,
                         colors = ButtonDefaults.buttonColors(containerColor = ElectricCoral.copy(alpha = 0.2f), contentColor = ElectricCoral),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f).height(48.dp).testTag("delete_scene_group_button"),
+                        shape = RoundedCornerShape(9.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 40.dp).testTag("delete_scene_group_button"),
                     ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Hapus Scene", maxLines = 1)
+                        Text("Hapus Scene", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                     }
                 }
             }
@@ -343,13 +360,23 @@ internal fun EditShotBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = StudioSurface,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 8.dp, bottom = 2.dp)
+                    .size(width = 32.dp, height = 3.dp)
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(StudioOutline),
+            )
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -407,60 +434,65 @@ internal fun EditShotBottomSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Button(
                     onClick = onAddShot,
                     colors = ButtonDefaults.buttonColors(containerColor = SketchYellow, contentColor = OnSketchYellow),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("add_scene_button"),
+                    shape = RoundedCornerShape(9.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 40.dp).testTag("add_scene_button"),
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Shot Baru", maxLines = 1)
+                    Text("Shot Baru", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
                 Button(
                     onClick = onDuplicateShot,
                     colors = ButtonDefaults.buttonColors(containerColor = StudioSurfaceElevated, contentColor = HandleSky),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(9.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 40.dp),
                 ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Duplikat", maxLines = 1)
+                    Text("Duplikat", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Button(
                     onClick = { onMoveShot(-1) },
                     enabled = localIdx > 0,
                     colors = ButtonDefaults.buttonColors(containerColor = StudioSurfaceElevated, contentColor = TextPrimary),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(9.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 40.dp),
                 ) {
-                    Text("◀ Geser", maxLines = 1)
+                    Text("◀ Geser", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
                 Button(
                     onClick = { onMoveShot(1) },
                     enabled = localIdx < groupShots.lastIndex,
                     colors = ButtonDefaults.buttonColors(containerColor = StudioSurfaceElevated, contentColor = TextPrimary),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(9.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 40.dp),
                 ) {
-                    Text("Geser ▶", maxLines = 1)
+                    Text("Geser ▶", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
                 if (totalShots > 1) {
                     Button(
                         onClick = onDeleteShot,
                         colors = ButtonDefaults.buttonColors(containerColor = ElectricCoral.copy(alpha = 0.2f), contentColor = ElectricCoral),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f).height(48.dp),
+                        shape = RoundedCornerShape(9.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 40.dp),
                     ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "Hapus shot", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Delete, contentDescription = "Hapus shot", modifier = Modifier.size(16.dp))
                     }
                 }
             }

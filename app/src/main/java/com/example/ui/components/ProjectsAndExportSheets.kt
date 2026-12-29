@@ -1,13 +1,17 @@
 package com.example.ui.components
 
 import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -82,14 +87,23 @@ fun ProjectsBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = StudioSurface,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 8.dp, bottom = 4.dp)
+                    .size(width = 32.dp, height = 3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(StudioOutline),
+            )
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -121,11 +135,12 @@ fun ProjectsBottomSheet(
                         newName = ""
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = SketchYellow, contentColor = OnSketchYellow),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.height(52.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.heightIn(min = 42.dp),
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null)
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
                     Text("Buat")
                 }
             }
@@ -141,7 +156,7 @@ fun ProjectsBottomSheet(
                     modifier = Modifier.fillMaxWidth().clickable { onOpenProject(proj) },
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -340,25 +355,27 @@ fun ExportOptionsDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Resolusi", color = TextSecondary, style = MaterialTheme.typography.labelLarge)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Resolusi", color = TextSecondary, style = MaterialTheme.typography.labelMedium)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         ExportResolution.entries.forEach { res ->
                             val selected = res == resolution
                             Surface(
                                 color = if (selected) SketchYellow else StudioSurfaceElevated,
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(9.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
                                     .clickable { onSelectResolution(res) }
                                     .testTag("export_res_${res.shortEdge}"),
                             ) {
-                                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                androidx.compose.foundation.layout.Box(
+                                    modifier = Modifier.padding(vertical = 9.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     Text(
                                         text = res.label,
                                         style = MaterialTheme.typography.labelLarge,
@@ -371,24 +388,26 @@ fun ExportOptionsDialog(
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Frame Rate (FPS)", color = TextSecondary, style = MaterialTheme.typography.labelLarge)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Frame Rate (FPS)", color = TextSecondary, style = MaterialTheme.typography.labelMedium)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         ExportFps.entries.forEach { fps ->
                             val selected = fps == fpsOption
                             Surface(
                                 color = if (selected) SketchYellow else StudioSurfaceElevated,
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(9.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
                                     .clickable { onSelectFps(fps) }
                                     .testTag("export_fps_${fps.fps}"),
                             ) {
-                                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                androidx.compose.foundation.layout.Box(
+                                    modifier = Modifier.padding(vertical = 9.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     Text(
                                         text = fps.label,
                                         style = MaterialTheme.typography.labelLarge,
@@ -409,9 +428,9 @@ fun ExportOptionsDialog(
 
                 TextButton(
                     onClick = onExportGif,
-                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("export_gif_button"),
+                    modifier = Modifier.fillMaxWidth().testTag("export_gif_button"),
                 ) {
-                    Text("Ekspor GIF saja (tanpa suara, 360p · 10 FPS)", color = SketchYellow)
+                    Text("Ekspor GIF (tanpa suara · 360p · 10 FPS)", color = SketchYellow, style = MaterialTheme.typography.labelMedium)
                 }
             }
         },
@@ -419,16 +438,13 @@ fun ExportOptionsDialog(
             Button(
                 onClick = onStartExport,
                 colors = ButtonDefaults.buttonColors(containerColor = SketchYellow, contentColor = OnSketchYellow),
-                modifier = Modifier.height(48.dp).testTag("export_confirm_button"),
+                modifier = Modifier.testTag("export_confirm_button"),
             ) {
                 Text("Mulai Ekspor")
             }
         },
         dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.height(48.dp),
-            ) {
+            TextButton(onClick = onDismiss) {
                 Text("Batal", color = TextSecondary)
             }
         },

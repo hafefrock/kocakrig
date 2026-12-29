@@ -174,8 +174,7 @@ fun StudioDock(
                             }
                             Box(
                                 modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(30.dp)
+                                    .defaultMinSize(minWidth = 40.dp, minHeight = 36.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable(onClick = viewModel::closeToolDrawer)
                                     .testTag("close_drawer_button"),
@@ -285,7 +284,7 @@ private fun ToolStripRow(
             }
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 52.dp, minHeight = 50.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 50.dp)
                     .clickable { onTapTab(tab) }
                     .testTag("tab_${tab.name.lowercase()}"),
                 contentAlignment = Alignment.Center,
@@ -299,7 +298,7 @@ private fun ToolStripRow(
                             color = if (selected) SketchYellow.copy(alpha = 0.55f) else Color.Transparent,
                             shape = RoundedCornerShape(10.dp),
                         )
-                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -396,7 +395,7 @@ internal fun StudioChip(
 ) {
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = 38.dp)
             .clickable(onClick = onClick)
             .let { if (tag != null) it.testTag(tag) else it },
         contentAlignment = Alignment.Center,
@@ -410,7 +409,7 @@ internal fun StudioChip(
             ),
         ) {
             Box(
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

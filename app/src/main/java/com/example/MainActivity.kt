@@ -363,7 +363,7 @@ fun KocakRigStudioApp(
                                     )
                                 }
                             } else {
-                                val maxDrawerHeight = (maxHeight * 0.37f).coerceIn(184.dp, 264.dp)
+                                val maxDrawerHeight = (maxHeight * 0.32f).coerceIn(170.dp, 232.dp)
                                 Column(modifier = Modifier.fillMaxSize()) {
                                     StageViewport(
                                         uiState = uiState,
