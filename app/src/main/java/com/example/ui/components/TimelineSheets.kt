@@ -58,6 +58,8 @@ import com.example.ui.theme.TextSecondary
 @Composable
 internal fun EditSceneBottomSheet(
     uiState: StudioUiState,
+    aspectLabel: String = "16:9",
+    onCycleAspect: () -> Unit = {},
     onSelectSceneGroup: (String) -> Unit,
     onRename: (String) -> Unit,
     onSetTransition: (SceneTransition, Long?) -> Unit,
@@ -102,6 +104,25 @@ internal fun EditSceneBottomSheet(
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = "Tutup", tint = TextSecondary)
                 }
+            }
+
+            // Screen aspect ratio toggle (always reachable even on narrow phones)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Rasio Layar",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = TextSecondary,
+                )
+                StudioChip(
+                    label = aspectLabel,
+                    selected = true,
+                    onClick = onCycleAspect,
+                    tag = "sheet_aspect_ratio_button",
+                )
             }
 
             // Quick switcher between all Scenes in this project

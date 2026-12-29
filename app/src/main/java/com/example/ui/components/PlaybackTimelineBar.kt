@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -130,7 +131,7 @@ private const val DEFAULT_DP_PER_SECOND = 104f
 private const val MIN_DP_PER_SECOND = 36f
 private const val MAX_DP_PER_SECOND = 360f
 private val PLAYHEAD_START_OFFSET = 18.dp
-private val TRACK_RAIL_WIDTH = 48.dp
+private val TRACK_RAIL_WIDTH = 52.dp
 private val RULER_HEIGHT = 20.dp
 private val SHOT_TRACK_HEIGHT = 38.dp
 private val TEXT_TRACK_HEIGHT = 20.dp
@@ -250,99 +251,106 @@ fun PlaybackTimelineBar(
             .border(width = 1.dp, color = StudioOutline.copy(alpha = 0.45f)),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // 1. Sleek Transport Strip (CapCut-style single bar)
-            Row(
+            // 1. Responsive Transport Strip (never overflows on 320–360dp phones or enlarged font scales)
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(StudioSurface)
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .background(StudioSurface),
             ) {
-                // Left: Timecode + Scene dropdown pill
+                val showInlineAspect = maxWidth >= 400.dp
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column(modifier = Modifier.padding(start = 2.dp)) {
-                        Text(
-                            text = formatTimeMs(currentGroupTimeMs),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary,
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = formatTimeMs(totalGroupMs),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted,
-                            maxLines = 1,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .height(28.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(StudioSurfaceElevated)
-                            .border(1.dp, StudioOutline, RoundedCornerShape(7.dp))
-                            .clickable { showEditSceneSheet = true }
-                            .padding(horizontal = 7.dp)
-                            .testTag("timeline_add_scene_button"),
-                        contentAlignment = Alignment.Center,
+                    // Left: Timecode + Scene dropdown (+ inline aspect ratio on wider screens)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(1.dp),
-                        ) {
-                            val activeGroupTrans = uiState.sceneGroups.getOrNull(uiState.activeSceneGroupIndex)?.transitionIn
+                        Column(modifier = Modifier.padding(start = 2.dp, end = 2.dp)) {
                             Text(
-                                text = "S${uiState.activeSceneGroupIndex + 1}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = SketchYellow,
+                                text = formatTimeMs(currentGroupTimeMs),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = TextPrimary,
                                 maxLines = 1,
                             )
-                            if (uiState.activeSceneGroupIndex > 0 && activeGroupTrans != null && activeGroupTrans != SceneTransition.NONE) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(5.dp)
-                                        .clip(CircleShape)
-                                        .background(HandleSky),
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = "Pilih atau kelola scene",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(14.dp),
+                            Text(
+                                text = formatTimeMs(totalGroupMs),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted,
+                                maxLines = 1,
                             )
                         }
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 28.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(StudioSurfaceElevated)
+                                .border(1.dp, StudioOutline, RoundedCornerShape(7.dp))
+                                .clickable { showEditSceneSheet = true }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .testTag("timeline_add_scene_button"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(1.dp),
+                            ) {
+                                val activeGroupTrans = uiState.sceneGroups.getOrNull(uiState.activeSceneGroupIndex)?.transitionIn
+                                Text(
+                                    text = "S${uiState.activeSceneGroupIndex + 1}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = SketchYellow,
+                                    maxLines = 1,
+                                )
+                                if (uiState.activeSceneGroupIndex > 0 && activeGroupTrans != null && activeGroupTrans != SceneTransition.NONE) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(HandleSky),
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = "Pilih atau kelola scene",
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
+                        if (showInlineAspect) {
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 28.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(StudioSurfaceElevated)
+                                    .border(1.dp, StudioOutline, RoundedCornerShape(7.dp))
+                                    .clickable(onClick = onCycleAspect)
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .testTag("aspect_ratio_button"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = aspectLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                     }
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .height(28.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(StudioSurfaceElevated)
-                            .border(1.dp, StudioOutline, RoundedCornerShape(7.dp))
-                            .clickable(onClick = onCycleAspect)
-                            .padding(horizontal = 6.dp)
-                            .testTag("aspect_ratio_button"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = aspectLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = TextPrimary,
-                            maxLines = 1,
-                        )
-                    }
-                }
 
-                // Center: Play/Pause + Stop/Rewind
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
+                    // Center: Play/Pause + Stop/Rewind
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                     Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
@@ -404,12 +412,12 @@ fun PlaybackTimelineBar(
                     Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .height(28.dp)
+                            .heightIn(min = 28.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(if (uiState.autoKeyframe) YellowTintBg else StudioSurfaceHighest)
                             .border(1.dp, if (uiState.autoKeyframe) SketchYellow else StudioOutline, RoundedCornerShape(8.dp))
                             .clickable(onClick = onToggleAutoKeyframe)
-                            .padding(horizontal = 6.dp)
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
                             .testTag("auto_kf_toggle"),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -421,6 +429,7 @@ fun PlaybackTimelineBar(
                         )
                     }
                 }
+            }
             }
 
             // 2. Collapsible Multi-Track Timeline Surface (collapses while tool drawer is open on phones)
@@ -1095,6 +1104,8 @@ fun PlaybackTimelineBar(
     if (showEditSceneSheet) {
         EditSceneBottomSheet(
             uiState = uiState,
+            aspectLabel = aspectLabel,
+            onCycleAspect = onCycleAspect,
             onSelectSceneGroup = onSelectSceneGroup,
             onRename = onRenameSceneGroup,
             onSetTransition = onSetSceneTransition,

@@ -97,8 +97,8 @@ fun DrawTabContent(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             StudioChip("Undo", false, viewModel::undo, Modifier.weight(1f), tag = "draw_undo")
-            StudioChip("Hapus semua", false, viewModel::clearStrokes, Modifier.weight(1f), tag = "draw_clear")
-            StudioChip("Jadi properti", false, viewModel::saveStrokesAsProp, Modifier.weight(1f), tag = "draw_save_prop")
+            StudioChip("Hapus", false, viewModel::clearStrokes, Modifier.weight(1f), tag = "draw_clear")
+            StudioChip("Simpan", false, viewModel::saveStrokesAsProp, Modifier.weight(1f), tag = "draw_save_prop")
         }
 
         Text(

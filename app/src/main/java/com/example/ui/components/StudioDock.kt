@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.model.StudioTab
 import com.example.ui.StudioUiState
@@ -91,6 +92,7 @@ fun StudioDock(
     onPickCustomSticker: () -> Unit = {},
     onPickCustomProp: () -> Unit = {},
     alwaysExpanded: Boolean = false,
+    maxDrawerHeight: Dp = 256.dp,
     modifier: Modifier = Modifier,
 ) {
     val drawerVisible = alwaysExpanded || uiState.isToolDrawerOpen
@@ -192,7 +194,7 @@ fun StudioDock(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(if (!alwaysExpanded) Modifier.heightIn(max = 272.dp) else Modifier)
+                            .then(if (!alwaysExpanded) Modifier.heightIn(max = maxDrawerHeight) else Modifier)
                             .verticalScroll(scrollState)
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
@@ -338,6 +340,7 @@ internal fun SubToggleBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
 ) {
+    val compactText = options.size >= 4
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -360,14 +363,16 @@ internal fun SubToggleBar(
                         color = if (active) SketchYellow.copy(alpha = 0.7f) else Color.Transparent,
                         shape = RoundedCornerShape(7.dp),
                     )
-                    .clickable { onSelect(idx) },
+                    .clickable { onSelect(idx) }
+                    .padding(horizontal = 3.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = if (compactText) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                     color = if (active) SketchYellow else TextSecondary,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -376,8 +381,8 @@ internal fun SubToggleBar(
 
 /**
  * Compact mobile pill chip:
- * Draws a sleek 32dp visual pill inside an accessible 48dp touch zone so the UI feels
- * razor-sharp and never bloated on phone screens while keeping taps easy and forgiving.
+ * Draws a sleek pill inside an accessible 48dp touch height so text never clips
+ * at enlarged phone font scales or narrow widths.
  */
 @Composable
 internal fun StudioChip(
@@ -391,7 +396,7 @@ internal fun StudioChip(
 ) {
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clickable(onClick = onClick)
             .let { if (tag != null) it.testTag(tag) else it },
         contentAlignment = Alignment.Center,
@@ -403,15 +408,14 @@ internal fun StudioChip(
                 width = 1.dp,
                 color = if (selected) accent else StudioOutline,
             ),
-            modifier = Modifier.height(32.dp),
         ) {
             Box(
-                modifier = Modifier.padding(horizontal = 10.dp),
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
                     color = if (selected) onAccent else TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -432,7 +436,7 @@ internal fun CompactSliderRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(32.dp),
+            .heightIn(min = 38.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -440,7 +444,8 @@ internal fun CompactSliderRow(
             style = MaterialTheme.typography.bodySmall,
             color = TextPrimary,
             maxLines = 1,
-            modifier = Modifier.width(62.dp),
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(58.dp),
         )
         Slider(
             value = value,
@@ -453,6 +458,7 @@ internal fun CompactSliderRow(
             style = MaterialTheme.typography.labelSmall,
             color = SketchYellow,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.width(42.dp),
         )
     }

@@ -363,6 +363,7 @@ fun KocakRigStudioApp(
                                     )
                                 }
                             } else {
+                                val maxDrawerHeight = (maxHeight * 0.37f).coerceIn(184.dp, 264.dp)
                                 Column(modifier = Modifier.fillMaxSize()) {
                                     StageViewport(
                                         uiState = uiState,
@@ -420,6 +421,7 @@ fun KocakRigStudioApp(
                                         onPickCustomSticker = triggerPickCustomSticker,
                                         onPickCustomProp = triggerPickCustomProp,
                                         alwaysExpanded = false,
+                                        maxDrawerHeight = maxDrawerHeight,
                                     )
                                 }
                             }
@@ -587,7 +589,7 @@ private fun TopStudioBar(
                 )
             }
 
-            // Export MP4 Primary Action (compact 34dp visual inside 48dp touch zone)
+            // Export MP4 Primary Action (flexible height for enlarged font scales)
             Box(
                 modifier = Modifier
                     .height(48.dp)
@@ -599,10 +601,9 @@ private fun TopStudioBar(
                 Surface(
                     color = SketchYellow,
                     shape = RoundedCornerShape(9.dp),
-                    modifier = Modifier.height(34.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 9.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(

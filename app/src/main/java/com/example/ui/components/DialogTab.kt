@@ -399,10 +399,9 @@ private fun CaptionStylePanel(
                     color = MintPlay.copy(alpha = 0.16f),
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, MintPlay.copy(alpha = 0.65f)),
-                    modifier = Modifier.height(32.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -496,10 +495,9 @@ private fun CaptionStylePanel(
                         color = if (selected) SketchYellow else StudioSurfaceElevated,
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, if (selected) SketchYellow else StudioOutline),
-                        modifier = Modifier.height(34.dp),
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 12.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(

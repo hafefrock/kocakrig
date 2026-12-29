@@ -143,10 +143,9 @@ fun FxTabContent(
                         color = StudioSurfaceElevated,
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, StudioOutline),
-                        modifier = Modifier.height(32.dp),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 9.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {

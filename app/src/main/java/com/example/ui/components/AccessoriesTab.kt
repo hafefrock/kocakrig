@@ -116,10 +116,9 @@ fun AccessoriesTabContent(
                                 width = if (isSelected) 1.5.dp else 1.dp,
                                 color = if (isSelected) Color.White else StudioOutline,
                             ),
-                            modifier = Modifier.height(34.dp),
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
@@ -159,10 +158,9 @@ fun AccessoriesTabContent(
                         color = StudioSurfaceElevated,
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, StudioOutline),
-                        modifier = Modifier.height(32.dp),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
