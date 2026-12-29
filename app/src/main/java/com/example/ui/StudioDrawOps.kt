@@ -1,0 +1,130 @@
+package com.example.ui
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.lifecycle.viewModelScope
+import com.example.data.PropLibraryStore
+import com.example.model.BrushSettings
+import com.example.model.DrawStroke
+import com.example.model.SavedPropItem
+import com.example.model.Vec2
+import com.example.rig.DrawingRenderer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.math.ceil
+import kotlin.math.hypot
+
+fun StudioViewModel.setBrush(brush: BrushSettings) {
+    _uiState.update { it.copy(brush = brush) }
+}
+
+/** Selesai satu gerakan jari: tambah coretan, atau hapus coretan yang tersentuh penghapus. */
+fun StudioViewModel.commitStroke(stroke: DrawStroke) {
+    if (stroke.points.isEmpty()) return
+    val state = _uiState.value
+    val aspect = state.project.aspectMode
+    val next = if (state.brush.eraser) {
+        eraseStrokes(state.activeScene.strokes, stroke, aspect.widthRatio / aspect.heightRatio)
+    } else {
+        state.activeScene.strokes + stroke
+    }
+    if (next == state.activeScene.strokes) return
+    recordUndoSnapshot(force = true)
+    updateActiveScene { it.copy(strokes = next) }
+}
+
+fun StudioViewModel.clearStrokes() {
+    if (_uiState.value.activeScene.strokes.isEmpty()) return
+    recordUndoSnapshot(force = true)
+    updateActiveScene { it.copy(strokes = emptyList()) }
+}
+
+/** Simpan coretan shot aktif sebagai PNG transparan di library Properti. */
+fun StudioViewModel.saveStrokesAsProp() {
+    val state = _uiState.value
+    val strokes = state.activeScene.strokes
+    if (strokes.isEmpty()) return
+    val aspect = state.project.aspectMode
+    viewModelScope.launch {
+        val app = getApplication<Application>()
+        val file = withContext(Dispatchers.IO) {
+            runCatching { renderStrokesPng(app, strokes, aspect.exportW, aspect.exportH) }.getOrNull()
+        }
+        if (file == null) {
+            _uiState.update { it.copy(statusToast = "Gagal menyimpan gambar.") }
+            return@launch
+        }
+        var n = 1
+        val used = _uiState.value.propLibrary.map { it.name }.toSet()
+        while ("Gambar $n" in used) n++
+        val item = SavedPropItem(name = "Gambar $n", path = file.absolutePath)
+        _uiState.update { it.copy(propLibrary = listOf(item) + it.propLibrary, statusToast = "${item.name} masuk ke Properti") }
+        PropLibraryStore.saveAll(app, _uiState.value.propLibrary)
+    }
+}
+
+private fun renderStrokesPng(app: Application, strokes: List<DrawStroke>, w: Int, h: Int): File {
+    val side = minOf(w, h)
+    val pad = strokes.maxOf { it.width } * side / 2f + 4f
+    val points = strokes.flatMap { it.points }
+    val left = (points.minOf { it.x } * w - pad).toInt().coerceIn(0, w - 1)
+    val top = (points.minOf { it.y } * h - pad).toInt().coerceIn(0, h - 1)
+    val right = ceil(points.maxOf { it.x } * w + pad).toInt().coerceIn(left + 1, w)
+    val bottom = ceil(points.maxOf { it.y } * h + pad).toInt().coerceIn(top + 1, h)
+    val bitmap = Bitmap.createBitmap(right - left, bottom - top, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    canvas.translate(-left.toFloat(), -top.toFloat())
+    DrawingRenderer.draw(canvas, strokes, w.toFloat(), h.toFloat())
+    val dir = File(app.filesDir, "prop_images").apply { mkdirs() }
+    val file = File(dir, "draw_${System.currentTimeMillis()}.png")
+    FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    bitmap.recycle()
+    return file
+}
+
+/** Penghapus vektor: coretan yang tersentuh dihapus utuh. */
+internal fun eraseStrokes(strokes: List<DrawStroke>, eraser: DrawStroke, ratio: Float): List<DrawStroke> {
+    val sx = if (ratio >= 1f) ratio else 1f
+    val sy = if (ratio >= 1f) 1f else 1f / ratio
+    fun scaled(p: Vec2) = Vec2(p.x * sx, p.y * sy)
+
+    val path = eraser.points.map(::scaled)
+    // Rapatkan lintasan agar geseran cepat tidak melompati garis
+    val samples = buildList {
+        add(path.first())
+        for (i in 1 until path.size) {
+            val a = path[i - 1]
+            val b = path[i]
+            val steps = ceil(hypot(b.x - a.x, b.y - a.y) / (eraser.width / 2f)).toInt().coerceAtLeast(1)
+            for (s in 1..steps) {
+                val t = s.toFloat() / steps
+                add(Vec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
+            }
+        }
+    }
+
+    fun distance(p: Vec2, a: Vec2, b: Vec2): Float {
+        val dx = b.x - a.x
+        val dy = b.y - a.y
+        val len = dx * dx + dy * dy
+        val t = if (len == 0f) 0f else (((p.x - a.x) * dx + (p.y - a.y) * dy) / len).coerceIn(0f, 1f)
+        return hypot(p.x - a.x - dx * t, p.y - a.y - dy * t)
+    }
+
+    return strokes.filterNot { stroke ->
+        val pts = stroke.points.map(::scaled)
+        val reach = (stroke.width + eraser.width) / 2f
+        samples.any { p ->
+            if (pts.size == 1) {
+                distance(p, pts[0], pts[0]) <= reach
+            } else {
+                (1 until pts.size).any { distance(p, pts[it - 1], pts[it]) <= reach }
+            }
+        }
+    }
+}

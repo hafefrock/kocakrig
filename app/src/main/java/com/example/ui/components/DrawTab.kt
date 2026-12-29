@@ -1,0 +1,110 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.example.ui.StudioUiState
+import com.example.ui.StudioViewModel
+import com.example.ui.clearStrokes
+import com.example.ui.saveStrokesAsProp
+import com.example.ui.setBrush
+import com.example.ui.theme.SketchYellow
+import com.example.ui.theme.StudioOutline
+import com.example.ui.theme.TextSecondary
+
+private val BrushColors = listOf(
+    0xFF1A1A1AL, 0xFFFFFFFFL, 0xFFEF4444L, 0xFFFB923CL,
+    0xFFFFFE22L, 0xFF4ADE80L, 0xFF38BDF8L, 0xFFC084FCL,
+)
+
+private val BrushSizes = listOf("Tipis" to 0.008f, "Sedang" to 0.016f, "Tebal" to 0.032f, "Jumbo" to 0.06f)
+
+@Composable
+fun DrawTabContent(
+    uiState: StudioUiState,
+    viewModel: StudioViewModel,
+) {
+    val brush = uiState.brush
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SubToggleBar(
+            options = listOf("Kuas", "Penghapus"),
+            selectedIndex = if (brush.eraser) 1 else 0,
+            onSelect = { viewModel.setBrush(brush.copy(eraser = it == 1)) },
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            BrushColors.forEach { hex ->
+                val selected = !brush.eraser && brush.colorHex == hex
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .clickable { viewModel.setBrush(brush.copy(colorHex = hex, eraser = false)) }
+                        .testTag("brush_color_$hex"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(if (selected) 32.dp else 26.dp)
+                            .clip(CircleShape)
+                            .background(Color(hex))
+                            .border(
+                                width = if (selected) 3.dp else 1.dp,
+                                color = if (selected) SketchYellow else StudioOutline,
+                                shape = CircleShape,
+                            ),
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            BrushSizes.forEach { (label, width) ->
+                StudioChip(
+                    label = label,
+                    selected = brush.width == width,
+                    onClick = { viewModel.setBrush(brush.copy(width = width)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            StudioChip("Undo", false, viewModel::undo, Modifier.weight(1f), tag = "draw_undo")
+            StudioChip("Hapus semua", false, viewModel::clearStrokes, Modifier.weight(1f), tag = "draw_clear")
+            StudioChip("Jadi properti", false, viewModel::saveStrokesAsProp, Modifier.weight(1f), tag = "draw_save_prop")
+        }
+
+        Text(
+            text = "Gambar langsung di panggung. Penghapus membuang satu garis utuh.",
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+        )
+    }
+}

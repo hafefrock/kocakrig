@@ -32,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Chair
 import androidx.compose.material.icons.rounded.Checkroom
@@ -182,6 +183,7 @@ fun StudioDock(
                                 StudioTab.STICKER -> StickerTabContent(uiState, viewModel, onPickCustomSticker)
                                 StudioTab.DIALOG -> DialogTabContent(uiState, viewModel, onUploadAudio, onToggleRecord)
                                 StudioTab.AUDIO -> AudioTabContent(uiState, viewModel, onImportBgm, onImportSfx)
+                                StudioTab.DRAW -> DrawTabContent(uiState, viewModel)
                             }
                         }
                     }
@@ -229,6 +231,7 @@ private fun ToolStripRow(
                 StudioTab.STICKER -> Icons.Rounded.EmojiEmotions
                 StudioTab.DIALOG -> Icons.Rounded.RecordVoiceOver
                 StudioTab.AUDIO -> Icons.Rounded.MusicNote
+                StudioTab.DRAW -> Icons.Rounded.Brush
             }
             Box(
                 modifier = Modifier

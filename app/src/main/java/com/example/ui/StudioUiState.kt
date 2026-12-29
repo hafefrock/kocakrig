@@ -77,6 +77,7 @@ data class StudioUiState(
     val prevBgBitmap: Bitmap? = null,
     val savedBackgrounds: List<String> = emptyList(),
     val propLibrary: List<SavedPropItem> = emptyList(),
+    val brush: com.example.model.BrushSettings = com.example.model.BrushSettings(),
     val savedPoses: List<com.example.model.SavedPose> = emptyList(),
 ) {
     val activeScene: SceneState

@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.ui.commitStroke
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -319,6 +320,7 @@ fun KocakRigStudioApp(
                                             onTransformCamera = viewModel::transformCameraByStage,
                                             onExitCameraMode = { viewModel.setCameraMode(false) },
                                             onTapEmpty = viewModel::clearStageSelection,
+                                            onDrawStroke = viewModel::commitStroke,
                                             modifier = Modifier.weight(1f),
                                         )
                                         PlaybackTimelineBar(
@@ -377,6 +379,7 @@ fun KocakRigStudioApp(
                                         onTransformCamera = viewModel::transformCameraByStage,
                                         onExitCameraMode = { viewModel.setCameraMode(false) },
                                         onTapEmpty = viewModel::clearStageSelection,
+                                        onDrawStroke = viewModel::commitStroke,
                                         modifier = Modifier.weight(1f),
                                     )
                                     PlaybackTimelineBar(
