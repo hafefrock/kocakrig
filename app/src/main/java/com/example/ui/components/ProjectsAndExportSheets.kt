@@ -221,10 +221,10 @@ fun ExportProgressDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (state) {
-                    is ExportUiState.Running -> Text("Merender Video MP4...", color = TextPrimary)
+                    is ExportUiState.Running -> Text("Merender...", color = TextPrimary)
                     is ExportUiState.Success -> {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MintPlay)
-                        Text("Video Siap!", color = TextPrimary)
+                        Text("Hasil Siap!", color = TextPrimary)
                     }
                     is ExportUiState.Error -> {
                         Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = ElectricCoral)
@@ -258,7 +258,7 @@ fun ExportProgressDialog(
                 }
                 is ExportUiState.Success -> {
                     Text(
-                        "Tersimpan di folder Movies/KocakRig (${formatTimeMs(state.result.durationMs)}). Siap dibagikan ke TikTok, Reels, atau YouTube Shorts!",
+                        "Tersimpan di folder ${if (state.result.cacheFile.extension == "gif") "Pictures" else "Movies"}/KocakRig (${formatTimeMs(state.result.durationMs)}). Siap dibagikan ke TikTok, Reels, atau YouTube Shorts!",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                     )
@@ -279,11 +279,11 @@ fun ExportProgressDialog(
                             state.result.cacheFile,
                         )
                         val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = "video/mp4"
+                            type = if (state.result.cacheFile.extension == "gif") "image/gif" else "video/mp4"
                             putExtra(Intent.EXTRA_STREAM, shareUri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
-                        context.startActivity(Intent.createChooser(intent, "Bagikan Video KocakRig"))
+                        context.startActivity(Intent.createChooser(intent, "Bagikan dari KocakRig"))
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = SketchYellow, contentColor = OnSketchYellow),
                 ) {
@@ -311,6 +311,7 @@ fun ExportOptionsDialog(
     onSelectResolution: (ExportResolution) -> Unit,
     onSelectFps: (ExportFps) -> Unit,
     onStartExport: () -> Unit,
+    onExportGif: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val (outW, outH) = aspectMode.exportDimensions(resolution)
@@ -330,7 +331,7 @@ fun ExportOptionsDialog(
         containerColor = StudioSurface,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Pengaturan Ekspor MP4", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+                Text("Pengaturan Ekspor", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                 Text(
                     text = "Rasio ${aspectMode.label} · ${outW}×${outH} px · ${fpsOption.label}",
                     color = SketchYellow,
@@ -405,6 +406,13 @@ fun ExportOptionsDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
                 )
+
+                TextButton(
+                    onClick = onExportGif,
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("export_gif_button"),
+                ) {
+                    Text("Ekspor GIF saja (tanpa suara, 360p · 10 FPS)", color = SketchYellow)
+                }
             }
         },
         confirmButton = {

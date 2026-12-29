@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.ui.commitStroke
+import com.example.ui.exportGif
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -469,6 +470,7 @@ fun KocakRigStudioApp(
             onSelectResolution = viewModel::setExportResolution,
             onSelectFps = viewModel::setExportFps,
             onStartExport = viewModel::exportVideo,
+            onExportGif = viewModel::exportGif,
             onDismiss = viewModel::dismissExportOptions,
         )
     }

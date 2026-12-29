@@ -38,6 +38,7 @@ Dokumen arah pengembangan **KocakRig** — **fitur inti tetap studio animasi vid
 - [ ] **Physics Engine (Box2D C++):** Rambut, topi, jubah, tali, atau benda jatuh ikut bergoyang dan memantul otomatis mengikuti gerak karakter.
 
 #### Video & Audio Pro
+- [x] **Ekspor GIF (tanpa FFmpeg):** 360p · 10 FPS · tanpa suara.
 - [ ] **FFmpeg Penuh:** *Chroma key* (green screen), transisi video kompleks (*glitch, warp, wipe*), ekspor **GIF / WebM transparan (alpha)**, serta kontrol kualitas video tinggi (**60 FPS / 4K / HEVC**).
 - [ ] **Audio DSP Native (C++ / Oboe):** Rekam dubbing dengan *latency* sangat rendah, hapus noise mikrofon real-time, EQ/kompresor studio, dan efek suara (*pitch/formant shift*) halus tanpa pecah.
 
