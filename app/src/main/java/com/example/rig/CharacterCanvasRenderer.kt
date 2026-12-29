@@ -182,16 +182,24 @@ object CharacterCanvasRenderer {
                 emptyList()
             }
 
-            drawCharacter(
-                canvas = canvas,
-                char = char,
-                eval = eval,
-                timeSec = timeSec,
-                boilSeed = boilSeed,
-                showHandles = !isExport && showHandles && char.id == selectedCharId && selectedStickerId == null && selectedPropId == null,
-                showSelectionRing = !isExport && scene.characters.size > 1 && char.id == selectedCharId && showHandles && selectedStickerId == null && selectedPropId == null,
-                activeVfx = resolvedHeadVfx,
-            )
+            val paintCharacter: (Canvas) -> Unit = { target ->
+                drawCharacter(
+                    canvas = target,
+                    char = char,
+                    eval = eval,
+                    timeSec = timeSec,
+                    boilSeed = boilSeed,
+                    showHandles = !isExport && showHandles && char.id == selectedCharId && selectedStickerId == null && selectedPropId == null,
+                    showSelectionRing = !isExport && scene.characters.size > 1 && char.id == selectedCharId && showHandles && selectedStickerId == null && selectedPropId == null,
+                    activeVfx = resolvedHeadVfx,
+                )
+            }
+            val editing = !isExport && showHandles && char.id == selectedCharId
+            if (scene.activeVfx.contains(ComicVfx.MESH_WARP) && !editing) {
+                MeshWarp.draw(canvas, char.id, drawScale, timeSec, paintCharacter)
+            } else {
+                paintCharacter(canvas)
+            }
             canvas.restore()
         }
 

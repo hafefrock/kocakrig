@@ -165,6 +165,7 @@ enum class ComicVfx(
     SOFT_SHADOW("Bayangan", false, VfxCategory.FILTER),
     MOTION_BLUR("Blur Gerak", false, VfxCategory.FILTER),
     LIGHT_2D("Cahaya 2D", false, VfxCategory.FILTER),
+    MESH_WARP("Lentur Mesh", false, VfxCategory.FILTER),
     GPU_RAIN("Hujan GPU", false, VfxCategory.WEATHER),
     GPU_SMOKE("Asap GPU", false, VfxCategory.WEATHER),
     GPU_FIRE("Api GPU", false, VfxCategory.WEATHER),

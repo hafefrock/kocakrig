@@ -36,13 +36,15 @@ Dokumen arah pengembangan **KocakRig** — **fitur inti tetap studio animasi vid
 *(Tidak masalah soal ukuran APK karena untuk pemakaian pribadi.)*
 
 #### Grafis, Animasi & Fisika
-- [ ] **Renderer GPU (Vulkan / OpenGL ES):** Pencahayaan 2D dramatis, *glow/bloom*, *motion blur* sungguhan, bayangan lembut, dan ribuan partikel (hujan, asap, api, debu) tetap mulus 60 FPS.
+- [x] **Renderer GPU (Vulkan / OpenGL ES):** Pencahayaan 2D dramatis, *glow/bloom*, *motion blur* sungguhan, bayangan lembut, dan ribuan partikel (hujan, asap, api, debu) tetap mulus 60 FPS.
   - [x] Tahap 1: **Glow/bloom** (OpenGL ES 2.0, filter **Glow GPU** di tab FX, ikut pratinjau & ekspor).
   - [x] Tahap 2: **Bayangan lembut** di bawah tokoh (filter **Bayangan** di tab FX).
   - [x] Tahap 3: **Motion blur** temporal (filter **Blur Gerak**, khusus ekspor MP4).
   - [x] Tahap 4: **Pencahayaan 2D** (filter **Cahaya 2D** di tab FX, ikut pratinjau & ekspor).
   - [x] Tahap 5: **Partikel GPU** (OpenGL ES 2.0: **Hujan, Asap, Api, Debu GPU** di tab FX, ikut pratinjau & ekspor).
 - [ ] **Mesh Warp Deformation (C++ / gaya Live2D):** Mengubah gambar karakter datar menjadi jaring elastis sehingga bisa menengok, melengkung, dan bernapas mulus tanpa harus digambar ulang tiap frame.
+  - [x] Tahap 1: **Lentur Mesh** (filter di tab FX: napas, goyang lentur, tengok kepala; ikut pratinjau & ekspor).
+  - [ ] Berikutnya: pengaturan kekuatan per tokoh & tengok mengikuti arah pandang.
 - [ ] **Physics Engine (Box2D C++):** Rambut, topi, jubah, tali, atau benda jatuh ikut bergoyang dan memantul otomatis mengikuti gerak karakter.
 
 #### Video & Audio Pro
