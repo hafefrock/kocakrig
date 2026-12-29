@@ -164,6 +164,7 @@ enum class ComicVfx(
     GLOW("Glow GPU", false, VfxCategory.FILTER),
     SOFT_SHADOW("Bayangan", false, VfxCategory.FILTER),
     MOTION_BLUR("Blur Gerak", false, VfxCategory.FILTER),
+    LIGHT_2D("Cahaya 2D", false, VfxCategory.FILTER),
 
     // Head VFX
     ANGER_VEIN("Urat Marah", true, VfxCategory.HEAD),

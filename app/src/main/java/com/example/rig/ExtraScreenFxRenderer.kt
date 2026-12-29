@@ -121,6 +121,9 @@ internal fun drawExtraScreenFx(
     if (activeVfx.contains(ComicVfx.FLASH)) {
         drawCameraFlash(canvas, w, h, timeSec)
     }
+    if (activeVfx.contains(ComicVfx.LIGHT_2D)) {
+        Light2D.draw(canvas, w, h, timeSec)
+    }
     if (activeVfx.contains(ComicVfx.SPOTLIGHT)) {
         drawStageSpotlight(canvas, w, h, timeSec)
     }
