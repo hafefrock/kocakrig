@@ -91,7 +91,7 @@ fun AnimTabContent(
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SubToggleBar(
-            options = listOf("Badan", "Wajah", "KF (${charCues.size})"),
+            options = listOf("Badan", "Wajah", "Pose (${uiState.savedPoses.size})", "KF (${charCues.size})"),
             selectedIndex = subTab,
             onSelect = { subTab = it },
         )
@@ -116,6 +116,14 @@ fun AnimTabContent(
                 chBrow = ch.brow,
                 chMouth = ch.mouth,
                 viewModel = viewModel,
+            )
+
+            2 -> PoseLibrarySubTab(
+                poses = uiState.savedPoses,
+                chName = ch.name,
+                onSave = viewModel::saveCurrentPose,
+                onApply = viewModel::applySavedPose,
+                onDelete = viewModel::deleteSavedPose,
             )
 
             else -> KeyframeAnimSubTab(

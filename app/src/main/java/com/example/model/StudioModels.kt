@@ -254,6 +254,22 @@ data class SavedPropItem(
     val createdAt: Long = System.currentTimeMillis(),
 )
 
+/** Pose sendi + ekspresi favorit yang bisa dipakai ulang di semua proyek. */
+@JsonClass(generateAdapter = true)
+data class SavedPose(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val pose: RigPose,
+    val view: RigView = RigView.THREE_QUARTER_RIGHT,
+    val bodyStyle: BodyStyle = BodyStyle.CLASSIC,
+    val brow: BrowMode = BrowMode.NORMAL,
+    val mouth: MouthShape = MouthShape.IDLE,
+    val eyeScaleY: Float = 1f,
+    val pupilX: Float = 0f,
+    val pupilY: Float = 0f,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
 enum class BackgroundPreset(val label: String) {
     CHECKER("Green Scr"),
     PINK("Pink"),

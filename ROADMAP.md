@@ -26,7 +26,7 @@ Dokumen arah pengembangan **KocakRig** — **fitur inti tetap studio animasi vid
 ### A. Bisa Langsung Dikerjakan di Sini
 - [x] **Transisi Antar Scene & Efek Sinematik:** *Fade*, *Flash Putih*, *Slide/Geser*, *Wipe*, *Iris* (khusus antar scene, durasi bisa diatur + tombol Lihat), *Vignette*, dan partikel ringan (hujan, salju, kilau, konfeti).
 - [x] **Subtitle / Balon Kata Animasi:** Gaya *pop-in*, ketik otomatis, ganti font/warna, dan posisi bebas di layar.
-- [ ] **Library Pose & Ekspresi Kustom:** Simpan pose sendi (IK) favorit agar bisa dipakai dengan 1 ketuk.
+- [x] **Library Pose & Ekspresi Kustom:** Simpan pose sendi (IK) favorit agar bisa dipakai dengan 1 ketuk.
 - [x] **Opsi Ekspor Tambahan:** Pilihan resolusi (**720p / 1080p**) dan FPS (**24 / 30 / 60**).
 
 ### B. Upgrade Lanjutan / Maksimal (Native C++/NDK, GPU & AI Offline)
