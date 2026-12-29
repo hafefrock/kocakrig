@@ -379,12 +379,12 @@ private fun PropMiniToolButton(
     Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .height(28.dp)
+            .heightIn(min = 28.dp)
             .clip(RoundedCornerShape(7.dp))
             .background(if (active) SketchYellow else StudioSurfaceElevated)
             .border(1.dp, if (active) SketchYellow else StudioOutline, RoundedCornerShape(7.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
             .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {

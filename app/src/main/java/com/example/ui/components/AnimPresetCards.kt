@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -133,7 +134,7 @@ internal fun AnimCategoryBar(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(30.dp)
+                    .heightIn(min = 32.dp)
                     .clip(RoundedCornerShape(7.dp))
                     .background(if (active) StudioSurfaceElevated else Color.Transparent)
                     .border(
@@ -142,6 +143,7 @@ internal fun AnimCategoryBar(
                         shape = RoundedCornerShape(7.dp),
                     )
                     .clickable { onSelect(cat) }
+                    .padding(horizontal = 2.dp, vertical = 4.dp)
                     .testTag("anim_cat_${cat.name.lowercase()}"),
                 contentAlignment = Alignment.Center,
             ) {

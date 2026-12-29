@@ -589,14 +589,12 @@ private fun CharacterEditView(
                     color = StudioSurfaceElevated,
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, if (ch.lipSyncEnabled) SketchYellow.copy(alpha = 0.7f) else StudioOutline),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(34.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.RecordVoiceOver,

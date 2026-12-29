@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -200,13 +201,13 @@ fun DashboardScreen(
                                         shape = RoundedCornerShape(10.dp),
                                         border = BorderStroke(1.dp, HandleSky.copy(alpha = 0.6f)),
                                         modifier = Modifier
-                                            .height(36.dp)
+                                            .heightIn(min = 36.dp)
                                             .clip(RoundedCornerShape(10.dp))
                                             .clickable(onClick = onImportBackup)
                                             .testTag("dashboard_import_backup_button"),
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                                         ) {

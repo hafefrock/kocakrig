@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -155,7 +156,7 @@ private fun SfxSubTab(
                 bgColor = HandleSky,
                 fgColor = StudioBg,
                 onClick = onImportSfx,
-                modifier = Modifier.width(126.dp),
+                modifier = Modifier.widthIn(min = 112.dp),
                 tag = "import_sfx_button",
             )
         }
@@ -656,18 +657,17 @@ private fun MixerSubTab(
                 color = StudioSurfaceElevated,
                 shape = RoundedCornerShape(9.dp),
                 border = BorderStroke(1.dp, SketchYellow.copy(alpha = 0.55f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(36.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.RecordVoiceOver,
@@ -680,6 +680,7 @@ private fun MixerSubTab(
                             style = MaterialTheme.typography.labelLarge,
                             color = TextPrimary,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Icon(

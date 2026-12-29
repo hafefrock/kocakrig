@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +27,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.StudioOutline
 import com.example.ui.theme.StudioSurfaceElevated
@@ -43,7 +45,7 @@ internal fun CompactActionButton(
 ) {
     Box(
         modifier = modifier
-            .height(42.dp)
+            .heightIn(min = 44.dp)
             .clickable(onClick = onClick)
             .let { if (tag != null) it.testTag(tag) else it },
         contentAlignment = Alignment.Center,
@@ -52,18 +54,22 @@ internal fun CompactActionButton(
             color = bgColor,
             shape = RoundedCornerShape(9.dp),
             border = if (bgColor == StudioSurfaceElevated) BorderStroke(1.dp, StudioOutline) else null,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(34.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 8.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
             ) {
                 Icon(icon, contentDescription = null, tint = fgColor, modifier = Modifier.size(15.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(label, style = MaterialTheme.typography.labelLarge, color = fgColor, maxLines = 1)
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = fgColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -78,11 +84,20 @@ internal fun CompactSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(34.dp),
+            .heightIn(min = 38.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = TextPrimary, maxLines = 1)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp),
+        )
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,

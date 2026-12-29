@@ -1069,7 +1069,7 @@ fun PlaybackTimelineBar(
                                 .align(Alignment.TopEnd)
                                 .padding(end = 6.dp)
                                 .minimumInteractiveComponentSize()
-                                .height(20.dp)
+                                .heightIn(min = 20.dp)
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
                                     if (isPinching) SketchYellow else StudioSurfaceElevated.copy(alpha = 0.92f),
@@ -1080,7 +1080,7 @@ fun PlaybackTimelineBar(
                                     shape = RoundedCornerShape(999.dp),
                                 )
                                 .clickable(enabled = !isPinching) { dpPerSecond = DEFAULT_DP_PER_SECOND }
-                                .padding(horizontal = 7.dp)
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
                                 .testTag("timeline_zoom_badge"),
                             contentAlignment = Alignment.Center,
                         ) {

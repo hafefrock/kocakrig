@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -88,7 +90,7 @@ fun CameraTabContent(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .heightIn(min = 42.dp)
                     .clip(RoundedCornerShape(9.dp))
                     .background(if (uiState.isCameraMode) HandleSky else StudioSurfaceElevated)
                     .border(
@@ -103,7 +105,7 @@ fun CameraTabContent(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.padding(horizontal = 8.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.OpenWith,
@@ -127,7 +129,7 @@ fun CameraTabContent(
                 bgColor = if (uiState.isPreviewingCamera) ElectricCoral else MintPlay,
                 fgColor = StudioBg,
                 onClick = viewModel::previewCameraMotion,
-                modifier = Modifier.width(88.dp),
+                modifier = Modifier.widthIn(min = 80.dp),
                 tag = "preview_camera_button",
             )
         }

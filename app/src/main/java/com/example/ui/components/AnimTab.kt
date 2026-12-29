@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -203,12 +205,12 @@ private fun BodyAnimSubTab(
         Box(
             modifier = Modifier
                 .minimumInteractiveComponentSize()
-                .height(34.dp)
+                .heightIn(min = 34.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(StudioSurfaceElevated)
                 .border(1.dp, StudioOutline, RoundedCornerShape(8.dp))
                 .clickable(onClick = onResetPose)
-                .padding(horizontal = 10.dp)
+                .padding(horizontal = 10.dp, vertical = 6.dp)
                 .testTag("reset_pose_button"),
             contentAlignment = Alignment.Center,
         ) {
@@ -300,7 +302,8 @@ private fun FaceAnimSubTab(
             style = MaterialTheme.typography.bodySmall,
             color = TextSecondary,
             maxLines = 1,
-            modifier = Modifier.width(34.dp),
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(min = 36.dp),
         )
         eyeOptions.forEach { (scale, label) ->
             val selected = when (scale) {
@@ -331,7 +334,8 @@ private fun FaceAnimSubTab(
             style = MaterialTheme.typography.bodySmall,
             color = TextSecondary,
             maxLines = 1,
-            modifier = Modifier.width(34.dp),
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(min = 36.dp),
         )
         StudioChip("Kiri", chPupilX < -4f, { viewModel.lookAt(-11f, 0f) }, Modifier.weight(1f), tag = "look_left")
         StudioChip("Tengah", chPupilX == 0f && chPupilY == 0f, { viewModel.lookAt(0f, 0f) }, Modifier.weight(1f), tag = "look_center")
