@@ -503,8 +503,11 @@ class AudioEngine(private val context: Context) {
             audioRecord?.release()
         }
         audioRecord = null
+        val finished = recordThread?.isAlive != true
         recordThread = null
-        return recordingFile?.takeIf { it.exists() && it.length() > 44 }
+        val result = recordingFile?.takeIf { it.exists() && it.length() > 44 }
+        if (finished && result != null) runCatching { VoiceCleanup.clean(result, 16000) }
+        return result
     }
 
     private fun writeWavHeader(file: File, totalAudioLen: Long, sampleRate: Int, channels: Int, bitsPerSample: Int) {

@@ -1,0 +1,33 @@
+# Daftar Pengujian per Tahap
+
+Pasang APK dari GitHub Actions (Build APK, artefak KocakRig-debug-apk).
+Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
+
+## Renderer GPU
+- [ ] Tahap 1 Glow: nyalakan **Glow GPU**, pendar terlihat di pratinjau dan MP4.
+- [ ] Tahap 2 Bayangan: nyalakan **Bayangan**, bayangan lembut ada di bawah kaki dan ikut tokoh.
+- [ ] Tahap 3 Motion blur: nyalakan **Blur Gerak**, ekspor MP4, gerak cepat tampak kabur (pratinjau tidak).
+- [ ] Tahap 4 Cahaya 2D: nyalakan **Cahaya 2D**, kiri atas hangat, sisi jauh gelap, sama di MP4.
+- [ ] Tahap 5 Partikel: nyalakan **Hujan, Asap, Api, Debu GPU** satu per satu lalu bersamaan; lancar dan ikut MP4.
+
+## Mesh Warp
+- [ ] Tahap 1: nyalakan **Lentur Mesh**; tokoh bernapas dan bergoyang, kaki diam, tidak terpotong (coba Klasik, Alien, badan diubah).
+- [ ] Tahap 1: saat tokoh diedit, titik sendi tetap pas.
+- [ ] Tahap 2: tab Tokoh > Detail, geser **Lentur** 0% (diam) sampai 200% (kuat); hanya tokoh terpilih yang berubah.
+- [ ] Tahap 2: ubah arah pandang mata; kepala ikut menengok ke arah yang sama.
+- [ ] Tahap 2: tutup lalu buka proyek; nilai Lentur tersimpan. Proyek lama tetap terbuka.
+
+## Fisika
+- [ ] Tahap 1: nyalakan **Jubah Fisika** (tab FX); jubah merah ada di belakang tokoh dan berkibar saat diputar.
+- [ ] Tahap 1: pilih animasi yang banyak bergerak; jubah mengikuti dengan jeda, tidak lepas dari bahu.
+- [ ] Tahap 1: coba semua arah hadap, 3 tokoh sekaligus, dan ukuran besar/kecil; tetap lancar.
+- [ ] Tahap 1: ekspor MP4; gerak jubah sama dengan pratinjau.
+
+## Audio DSP
+- [ ] Tahap 1: rekam dubbing di ruangan berkipas; desis saat jeda jauh berkurang, suara tidak pecah.
+- [ ] Tahap 1: rekam dengan suara pelan; hasilnya lebih keras. Lip-sync tetap bergerak.
+- [ ] Tahap 1: rekam tanpa jeda bicara; awal dan akhir kata tidak terpotong.
+
+## Umum
+- [ ] Buka, simpan, backup (.kocak), dan ekspor MP4/GIF tetap normal.
+- [ ] Tidak ada force close saat menyalakan semua efek sekaligus.

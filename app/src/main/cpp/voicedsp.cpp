@@ -1,0 +1,72 @@
+// Pembersih rekaman suara: high-pass 80 Hz, noise gate, kompresor, normalisasi.
+#include <jni.h>
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace {
+
+void process(int16_t *pcm, int n, int rate) {
+    if (n <= 0 || rate <= 0) return;
+    std::vector<float> x(n);
+    // High-pass biquad (Butterworth) untuk membuang dengung
+    const float w = 2.0f * 3.14159265f * 80.0f / rate;
+    const float cw = std::cos(w), alpha = std::sin(w) / 1.41421356f;
+    const float a0 = 1 + alpha, b0 = (1 + cw) / 2 / a0, b1 = -(1 + cw) / a0;
+    const float a1 = -2 * cw / a0, a2 = (1 - alpha) / a0;
+    float x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (int i = 0; i < n; ++i) {
+        const float in = pcm[i] / 32768.0f;
+        const float y = b0 * in + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1; x1 = in; y2 = y1; y1 = y;
+        x[i] = y;
+    }
+
+    // Lantai derau = persentil ke-10 dari RMS per 20 ms
+    const int frame = std::max(1, rate / 50);
+    std::vector<float> rms;
+    for (int s = 0; s < n; s += frame) {
+        const int end = std::min(n, s + frame);
+        float sum = 0;
+        for (int i = s; i < end; ++i) sum += x[i] * x[i];
+        rms.push_back(std::sqrt(sum / (end - s)));
+    }
+    std::vector<float> sorted = rms;
+    std::sort(sorted.begin(), sorted.end());
+    // Dibatasi agar rekaman tanpa jeda tidak ikut teredam
+    const float threshold = std::min(sorted[sorted.size() / 10] * 2.5f, sorted.back() * 0.2f);
+
+    const float attack = std::exp(-1.0f / (0.005f * rate));
+    const float release = std::exp(-1.0f / (0.080f * rate));
+    float gate = 1.0f, env = 0.0f, peak = 0.0f;
+    for (int i = 0; i < n; ++i) {
+        const float target = rms[i / frame] < threshold ? 0.15f : 1.0f;
+        const float g = target > gate ? attack : release;
+        gate = g * gate + (1 - g) * target;
+        const float v = x[i] * gate;
+        const float level = std::fabs(v);
+        const float c = level > env ? attack : release;
+        env = c * env + (1 - c) * level;
+        // Kompresor 3:1 di atas -18 dB
+        const float comp = env > 0.125f ? std::pow(env / 0.125f, 1.0f / 3.0f - 1.0f) : 1.0f;
+        x[i] = v * comp;
+        peak = std::max(peak, std::fabs(x[i]));
+    }
+
+    const float gain = peak > 0.001f ? std::min(4.0f, 0.707f / peak) : 1.0f;
+    for (int i = 0; i < n; ++i) {
+        pcm[i] = static_cast<int16_t>(std::clamp(x[i] * gain, -1.0f, 1.0f) * 32767.0f);
+    }
+}
+
+}  // namespace
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_audio_VoiceCleanup_process(JNIEnv *env, jobject, jshortArray pcm, jint rate) {
+    const jsize n = env->GetArrayLength(pcm);
+    std::vector<int16_t> buffer(n);
+    env->GetShortArrayRegion(pcm, 0, n, reinterpret_cast<jshort *>(buffer.data()));
+    process(buffer.data(), n, rate);
+    env->SetShortArrayRegion(pcm, 0, n, reinterpret_cast<const jshort *>(buffer.data()));
+}

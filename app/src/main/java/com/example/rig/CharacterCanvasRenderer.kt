@@ -183,6 +183,9 @@ object CharacterCanvasRenderer {
             }
 
             val paintCharacter: (Canvas) -> Unit = { target ->
+                if (scene.activeVfx.contains(ComicVfx.CAPE)) {
+                    CapePhysics.draw(target, char, timeSec, scene.animSpeed * char.animSpeed)
+                }
                 drawCharacter(
                     canvas = target,
                     char = char,
@@ -196,7 +199,7 @@ object CharacterCanvasRenderer {
             }
             val editing = !isExport && showHandles && char.id == selectedCharId
             if (scene.activeVfx.contains(ComicVfx.MESH_WARP) && !editing) {
-                MeshWarp.draw(canvas, char.id, drawScale, timeSec, paintCharacter)
+                MeshWarp.draw(canvas, char.id, drawScale, timeSec, char.meshStrength, eval.pupilX, paintCharacter)
             } else {
                 paintCharacter(canvas)
             }

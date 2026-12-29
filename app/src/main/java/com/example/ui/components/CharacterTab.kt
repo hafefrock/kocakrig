@@ -556,6 +556,13 @@ private fun CharacterEditView(
                 )
             }
             CompactSliderRow(
+                label = "Lentur",
+                value = ch.meshStrength,
+                range = 0f..2f,
+                valueLabel = "${(ch.meshStrength * 100).toInt()}%",
+                onValueChange = viewModel::setMeshStrength,
+            )
+            CompactSliderRow(
                 label = "Kasar",
                 value = ch.roughness,
                 range = 0f..8f,

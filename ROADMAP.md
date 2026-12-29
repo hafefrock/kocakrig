@@ -44,13 +44,17 @@ Dokumen arah pengembangan **KocakRig** — **fitur inti tetap studio animasi vid
   - [x] Tahap 5: **Partikel GPU** (OpenGL ES 2.0: **Hujan, Asap, Api, Debu GPU** di tab FX, ikut pratinjau & ekspor).
 - [ ] **Mesh Warp Deformation (C++ / gaya Live2D):** Mengubah gambar karakter datar menjadi jaring elastis sehingga bisa menengok, melengkung, dan bernapas mulus tanpa harus digambar ulang tiap frame.
   - [x] Tahap 1: **Lentur Mesh** (jaring dihitung di C++/NDK; filter di tab FX: napas, goyang lentur, tengok kepala; ikut pratinjau & ekspor).
-  - [ ] Berikutnya: pengaturan kekuatan per tokoh & tengok mengikuti arah pandang.
+  - [x] Tahap 2: slider **Lentur** per tokoh (tab Tokoh, Detail) & tengok mengikuti arah pandang.
 - [ ] **Physics Engine (Box2D C++):** Rambut, topi, jubah, tali, atau benda jatuh ikut bergoyang dan memantul otomatis mengikuti gerak karakter.
+  - [x] Tahap 1: **Jubah Fisika** (Box2D, filter di tab FX).
+  - [ ] Berikutnya: rambut, topi, tali, dan benda jatuh.
 
 #### Video & Audio Pro
 - [x] **Ekspor GIF (tanpa FFmpeg):** 360p · 10 FPS · tanpa suara.
 - [ ] **FFmpeg Penuh:** *Chroma key* (green screen), transisi video kompleks (*glitch, warp, wipe*), ekspor **GIF / WebM transparan (alpha)**, serta kontrol kualitas video tinggi (**60 FPS / 4K / HEVC**).
 - [ ] **Audio DSP Native (C++ / Oboe):** Rekam dubbing dengan *latency* sangat rendah, hapus noise mikrofon real-time, EQ/kompresor studio, dan efek suara (*pitch/formant shift*) halus tanpa pecah.
+  - [x] Tahap 1: rekaman dubbing otomatis dibersihkan (high-pass, noise gate, kompresor, normalisasi).
+  - [ ] Berikutnya: latency rendah (Oboe), EQ, pitch/formant shift.
 
 #### AI Offline Besar (`.onnx` / `.bin` — 100% Tanpa Internet)
 - [ ] **Auto Lip-Sync Fonem Akurat (`Rhubarb` / `Wav2Vec2` C++ / ONNX):** Mulut tokoh otomatis membaca bunyi huruf (*A, I, U, E, O, M, B, P, F, V*) dari rekaman dubbing, bukan sekadar volume suara.

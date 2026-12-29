@@ -1327,6 +1327,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setOutlineEnabled(enabled: Boolean) = updateSelectedChar { it.copy(outlineEnabled = enabled) }
+    fun setMeshStrength(value: Float) = updateSelectedChar { it.copy(meshStrength = value.coerceIn(0f, 2f)) }
     fun setOutlineWidth(width: Float) = updateSelectedChar { it.copy(outlineWidth = width.coerceIn(2f, 14f)) }
     fun setWithFeet(withFeet: Boolean) = updateSelectedChar { it.copy(withFeet = withFeet) }
     fun updateCharacterMorph(

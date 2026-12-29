@@ -42,6 +42,8 @@ internal object MeshWarp {
         key: String,
         drawScale: Float,
         timeSec: Float,
+        strength: Float,
+        gaze: Float,
         content: (Canvas) -> Unit,
     ) {
         val res = (drawScale * 1.25f).coerceIn(0.1f, MAX_SIDE / max(WIDTH, HEIGHT))
@@ -61,18 +63,18 @@ internal object MeshWarp {
         offscreen.translate(-LEFT, -TOP)
         content(offscreen)
 
-        canvas.drawBitmapMesh(bitmap, COLS, ROWS, vertices(timeSec, (key.hashCode() and 0xFF) * 0.1f), 0, null, 0, paint)
+        canvas.drawBitmapMesh(bitmap, COLS, ROWS, vertices(timeSec, (key.hashCode() and 0xFF) * 0.1f, strength, gaze), 0, null, 0, paint)
     }
 
-    private fun vertices(time: Float, phase: Float): FloatArray {
+    private fun vertices(time: Float, phase: Float, strength: Float, gaze: Float): FloatArray {
         val out = FloatArray((COLS + 1) * (ROWS + 1) * 2)
-        fillVertices(time, phase, COLS, ROWS, LEFT, TOP, WIDTH, HEIGHT, out)
+        fillVertices(time, phase, strength, gaze, COLS, ROWS, LEFT, TOP, WIDTH, HEIGHT, out)
         return out
     }
 
     /** Implementasi C++ di src/main/cpp/meshwarp.cpp. */
     private external fun fillVertices(
-        time: Float, phase: Float, cols: Int, rows: Int,
+        time: Float, phase: Float, strength: Float, gaze: Float, cols: Int, rows: Int,
         left: Float, top: Float, width: Float, height: Float, out: FloatArray,
     )
 }
