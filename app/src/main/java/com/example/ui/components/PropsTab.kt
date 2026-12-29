@@ -51,6 +51,7 @@ import com.example.model.PropCategory
 import com.example.model.SavedPropItem
 import com.example.model.StagePropItem
 import com.example.model.StagePropType
+import com.example.model.StudioTab
 import com.example.rig.StagePropRenderer
 import com.example.ui.StudioUiState
 import com.example.ui.StudioViewModel
@@ -92,6 +93,14 @@ fun PropsTabContent(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SubToggleBar(
+            options = listOf("Properti", "Stiker"),
+            selectedIndex = 0,
+            onSelect = { idx ->
+                if (idx == 1) viewModel.setTab(StudioTab.STICKER)
+            },
+        )
+
         // 1. Selected Prop Quick Controls (Layer, Flip, Duplicate, Delete + Sliders)
         if (selectedProp != null) {
             SelectedPropInspectorCard(

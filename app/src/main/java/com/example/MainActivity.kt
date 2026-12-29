@@ -279,15 +279,12 @@ fun KocakRigStudioApp(
                         // Top Studio Toolbar with Back to Dashboard + tappable Rename title + Undo/Redo
                         TopStudioBar(
                             projectName = uiState.project.name,
-                            aspectLabel = uiState.project.aspectMode.label,
                             canUndo = uiState.canUndo,
                             canRedo = uiState.canRedo,
                             onUndo = viewModel::undo,
                             onRedo = viewModel::redo,
                             onBackToDashboard = viewModel::openDashboard,
                             onRenameProject = { showRenameDialog = true },
-                            onOpenGuide = { viewModel.setShowGuideSheet(true) },
-                            onCycleAspect = viewModel::cycleAspectMode,
                             onExport = viewModel::openExportOptions,
                         )
 
@@ -326,6 +323,9 @@ fun KocakRigStudioApp(
                                         )
                                         PlaybackTimelineBar(
                                             uiState = uiState,
+                                            aspectLabel = uiState.project.aspectMode.label,
+                                            onCycleAspect = viewModel::cycleAspectMode,
+                                            compactMode = false,
                                             onTogglePlay = viewModel::togglePlay,
                                             onStop = viewModel::stopPlayback,
                                             onSeek = viewModel::seekTo,
@@ -385,6 +385,9 @@ fun KocakRigStudioApp(
                                     )
                                     PlaybackTimelineBar(
                                         uiState = uiState,
+                                        aspectLabel = uiState.project.aspectMode.label,
+                                        onCycleAspect = viewModel::cycleAspectMode,
+                                        compactMode = uiState.isToolDrawerOpen,
                                         onTogglePlay = viewModel::togglePlay,
                                         onStop = viewModel::stopPlayback,
                                         onSeek = viewModel::seekTo,
@@ -496,15 +499,12 @@ fun KocakRigStudioApp(
 @Composable
 private fun TopStudioBar(
     projectName: String,
-    aspectLabel: String,
     canUndo: Boolean,
     canRedo: Boolean,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onBackToDashboard: () -> Unit,
     onRenameProject: () -> Unit,
-    onOpenGuide: () -> Unit,
-    onCycleAspect: () -> Unit,
     onExport: () -> Unit,
 ) {
     Surface(
@@ -517,9 +517,9 @@ private fun TopStudioBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                .padding(horizontal = 4.dp, vertical = 1.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             // Back to Dashboard button (full 48dp touch target)
             IconButton(
@@ -534,47 +534,34 @@ private fun TopStudioBar(
                 )
             }
 
-            // Tappable Project Name pill (opens Rename dialog)
-            Box(
+            // Clean borderless tappable Project Title (plenty of horizontal room!)
+            Row(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
                     .clickable(onClick = onRenameProject)
+                    .padding(horizontal = 4.dp)
                     .testTag("projects_button"),
-                contentAlignment = Alignment.CenterStart,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    color = StudioSurfaceElevated,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, StudioOutline),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(36.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = projectName,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = stringResource(R.string.cd_rename_project),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
+                Text(
+                    text = projectName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = stringResource(R.string.cd_rename_project),
+                    tint = TextSecondary,
+                    modifier = Modifier.size(14.dp),
+                )
             }
 
-            // Undo / Redo compact buttons (full 48dp touch targets)
+            // Undo / Redo buttons (full 48dp touch targets)
             IconButton(
                 onClick = onUndo,
                 enabled = canUndo,
@@ -600,62 +587,34 @@ private fun TopStudioBar(
                 )
             }
 
-            // Aspect ratio switch pill (compact 36dp visual inside 48dp touch zone)
+            // Export MP4 Primary Action (compact 34dp visual inside 48dp touch zone)
             Box(
                 modifier = Modifier
                     .height(48.dp)
-                    .clickable(onClick = onCycleAspect)
-                    .testTag("aspect_ratio_button"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Surface(
-                    color = StudioSurfaceElevated,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, StudioOutline),
-                    modifier = Modifier.height(36.dp),
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = aspectLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = TextPrimary,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-
-            // Export MP4 Primary Action (compact 36dp visual inside 48dp touch zone)
-            Box(
-                modifier = Modifier
-                    .height(48.dp)
-                    .padding(end = 4.dp)
+                    .padding(start = 2.dp, end = 4.dp)
                     .clickable(onClick = onExport)
                     .testTag("export_button"),
                 contentAlignment = Alignment.Center,
             ) {
                 Surface(
                     color = SketchYellow,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.height(36.dp),
+                    shape = RoundedCornerShape(9.dp),
+                    modifier = Modifier.height(34.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 11.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.MovieCreation,
                             contentDescription = stringResource(R.string.cd_export_button),
                             tint = OnSketchYellow,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(15.dp),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = stringResource(R.string.action_export),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelMedium,
                             color = OnSketchYellow,
                             maxLines = 1,
                         )

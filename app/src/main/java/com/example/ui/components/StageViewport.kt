@@ -646,28 +646,28 @@ fun StageViewport(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                     )
                 }
-            } else if (selectedChar != null && uiState.showHandles && !uiState.isPlaying && uiState.selectedStickerId == null) {
+            } else if (selectedChar != null && uiState.showHandles && !uiState.isPlaying && !uiState.isToolDrawerOpen && uiState.selectedStickerId == null) {
                 Surface(
-                    color = ScrimHeavy,
+                    color = ScrimHeavy.copy(alpha = 0.76f),
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(6.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(7.dp)
+                                .size(6.dp)
                                 .clip(CircleShape)
                                 .background(Color(selectedChar.bodyColorHex)),
                         )
                         Text(
                             text = "${selectedChar.name} · ${selectedChar.anim.label}",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             color = TextPrimary,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

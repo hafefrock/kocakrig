@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -123,12 +129,13 @@ import kotlin.math.roundToInt
 private const val DEFAULT_DP_PER_SECOND = 104f
 private const val MIN_DP_PER_SECOND = 36f
 private const val MAX_DP_PER_SECOND = 360f
+private val PLAYHEAD_START_OFFSET = 18.dp
 private val TRACK_RAIL_WIDTH = 48.dp
 private val RULER_HEIGHT = 20.dp
-private val SHOT_TRACK_HEIGHT = 40.dp
+private val SHOT_TRACK_HEIGHT = 38.dp
 private val TEXT_TRACK_HEIGHT = 20.dp
 private val KF_TRACK_HEIGHT = 16.dp
-private val VOICE_TRACK_HEIGHT = 22.dp
+private val VOICE_TRACK_HEIGHT = 21.dp
 private val SFX_TRACK_HEIGHT = 20.dp
 private val BGM_TRACK_HEIGHT = 17.dp
 private val TRACK_GAP = 2.dp
@@ -142,6 +149,9 @@ private val TRACK_GAP = 2.dp
 @Composable
 fun PlaybackTimelineBar(
     uiState: StudioUiState,
+    aspectLabel: String = "16:9",
+    onCycleAspect: () -> Unit = {},
+    compactMode: Boolean = false,
     onTogglePlay: () -> Unit,
     onStop: () -> Unit,
     onSeek: (Long) -> Unit,
@@ -166,6 +176,7 @@ fun PlaybackTimelineBar(
 ) {
     val activeShots = uiState.shotsInActiveGroup
     val hasKfHere = uiState.hasKeyframeAtPlayhead
+    val hasAnyKeyframes = remember(activeShots) { activeShots.any { it.second.cues.isNotEmpty() } }
     val hasBgm = uiState.project.bgmPreset == BgmPreset.CUSTOM && !uiState.project.bgmPath.isNullOrBlank()
     var showEditSceneSheet by remember { mutableStateOf(false) }
     var showEditShotSheet by remember { mutableStateOf(false) }
@@ -306,6 +317,25 @@ fun PlaybackTimelineBar(
                             )
                         }
                     }
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(StudioSurfaceElevated)
+                            .border(1.dp, StudioOutline, RoundedCornerShape(7.dp))
+                            .clickable(onClick = onCycleAspect)
+                            .padding(horizontal = 6.dp)
+                            .testTag("aspect_ratio_button"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = aspectLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                        )
+                    }
                 }
 
                 // Center: Play/Pause + Stop/Rewind
@@ -393,7 +423,12 @@ fun PlaybackTimelineBar(
                 }
             }
 
-            // 2. Multi-Track Timeline Surface with Fixed Left Icon Rail & Fixed Center Playhead
+            // 2. Collapsible Multi-Track Timeline Surface (collapses while tool drawer is open on phones)
+            AnimatedVisibility(
+                visible = !compactMode,
+                enter = expandVertically(tween(170)) + fadeIn(tween(140)),
+                exit = shrinkVertically(tween(140)) + fadeOut(tween(100)),
+            ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -401,7 +436,7 @@ fun PlaybackTimelineBar(
                     .border(width = 1.dp, color = StudioOutlineSubtle)
                     .padding(bottom = 4.dp),
             ) {
-                // Fixed Left Labeled Track Rail (unambiguously separates Shot, Teks, KF, Suara, SFX & BGM)
+                // Fixed Left Labeled Track Rail (unambiguously separates Shot, Teks, optional KF, Suara, SFX & BGM)
                 Column(
                     modifier = Modifier
                         .width(TRACK_RAIL_WIDTH)
@@ -428,16 +463,18 @@ fun PlaybackTimelineBar(
                         onClick = { onJumpToTab(StudioTab.DIALOG) },
                         tag = "track_dialog_chip",
                     )
-                    Spacer(modifier = Modifier.height(TRACK_GAP))
-                    TrackRailHeader(
-                        icon = Icons.Rounded.Diamond,
-                        label = "KF",
-                        tint = ElectricCoral,
-                        height = KF_TRACK_HEIGHT,
-                        contentDescription = "Buka tab Animasi & Keyframe",
-                        onClick = { onJumpToTab(StudioTab.ANIM) },
-                        tag = "track_kf_chip",
-                    )
+                    if (hasAnyKeyframes) {
+                        Spacer(modifier = Modifier.height(TRACK_GAP))
+                        TrackRailHeader(
+                            icon = Icons.Rounded.Diamond,
+                            label = "KF",
+                            tint = ElectricCoral,
+                            height = KF_TRACK_HEIGHT,
+                            contentDescription = "Buka tab Animasi & Keyframe",
+                            onClick = { onJumpToTab(StudioTab.ANIM) },
+                            tag = "track_kf_chip",
+                        )
+                    }
                     Spacer(modifier = Modifier.height(TRACK_GAP))
                     TrackRailHeader(
                         icon = Icons.Rounded.Mic,
@@ -509,7 +546,7 @@ fun PlaybackTimelineBar(
                         }
                         .testTag("timeline_scrubber"),
                 ) {
-                    val halfViewportDp = maxWidth / 2
+                    val viewportWidthDp = maxWidth
                     val timelineWidthDp = ((totalGroupMs / 1000f) * dpPerSecond).dp
 
                     Row(
@@ -517,7 +554,7 @@ fun PlaybackTimelineBar(
                             .fillMaxWidth()
                             .horizontalScroll(scrollState, enabled = !isPinching),
                     ) {
-                        Spacer(modifier = Modifier.width(halfViewportDp))
+                        Spacer(modifier = Modifier.width(PLAYHEAD_START_OFFSET))
 
                         Column(modifier = Modifier.width(timelineWidthDp)) {
                             // A. Adaptive Time Ruler
@@ -699,14 +736,15 @@ fun PlaybackTimelineBar(
                                                 color = TextMuted,
                                                 maxLines = 1,
                                                 modifier = Modifier
-                                                    .align(Alignment.CenterStart)
-                                                    .padding(horizontal = 5.dp),
+                                                    .align(Alignment.CenterEnd)
+                                                    .padding(horizontal = 8.dp),
                                             )
                                         }
                                     }
                                 }
                             }
 
+                            if (hasAnyKeyframes) {
                             Spacer(modifier = Modifier.height(TRACK_GAP))
 
                             // D. Keyframe ◆ Track ONLY (yellow = pose, blue = kamera, coral = ekspresi)
@@ -764,6 +802,7 @@ fun PlaybackTimelineBar(
                                         }
                                     }
                                 }
+                            }
                             }
 
                             Spacer(modifier = Modifier.height(TRACK_GAP))
@@ -833,13 +872,13 @@ fun PlaybackTimelineBar(
                                             )
                                         } else if (isSelected) {
                                             Text(
-                                                text = "+ Rekam Dialog",
+                                                text = "+ Suara",
                                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                                                 color = HandleSky.copy(alpha = 0.65f),
                                                 maxLines = 1,
                                                 modifier = Modifier
-                                                    .align(Alignment.CenterStart)
-                                                    .padding(horizontal = 5.dp),
+                                                    .align(Alignment.CenterEnd)
+                                                    .padding(horizontal = 8.dp),
                                             )
                                         }
                                     }
@@ -916,8 +955,8 @@ fun PlaybackTimelineBar(
                                                 color = SketchYellow.copy(alpha = 0.55f),
                                                 maxLines = 1,
                                                 modifier = Modifier
-                                                    .align(Alignment.CenterStart)
-                                                    .padding(horizontal = 5.dp),
+                                                    .align(Alignment.CenterEnd)
+                                                    .padding(horizontal = 8.dp),
                                             )
                                         }
                                     }
@@ -989,13 +1028,13 @@ fun PlaybackTimelineBar(
                             )
                         }
 
-                        // Trailing spacer so the very end of the last clip can scroll under center playhead
-                        Spacer(modifier = Modifier.width((halfViewportDp - 38.dp).coerceAtLeast(16.dp)))
+                        // Trailing spacer so the very end of the last clip can scroll under the left playhead
+                        Spacer(modifier = Modifier.width((viewportWidthDp - PLAYHEAD_START_OFFSET - 38.dp).coerceAtLeast(16.dp)))
                     }
 
-                    // Fixed Center Vertical Playhead Line + Diamond Cap (CapCut signature!)
+                    // Fixed Left-Anchored Vertical Playhead Line + Cap (zero dead left space at 00:00!)
                     Canvas(modifier = Modifier.matchParentSize()) {
-                        val cx = size.width / 2f
+                        val cx = PLAYHEAD_START_OFFSET.toPx()
                         val capR = 4.dp.toPx()
                         val lineTop = 4.dp.toPx()
                         val cap = Path().apply {
@@ -1048,6 +1087,7 @@ fun PlaybackTimelineBar(
                         }
                     }
                 }
+            }
             }
         }
     }

@@ -32,8 +32,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Chair
 import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.EmojiEmotions
@@ -71,6 +72,7 @@ import com.example.ui.theme.StudioSurfaceElevated
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.YellowTintBg
 
 /**
  * CapCut / Alight Motion-inspired bottom toolbar + collapsible low-scroll tool drawer.
@@ -116,8 +118,14 @@ fun StudioDock(
                 exit = shrinkVertically(tween(140)) + fadeOut(tween(100)),
             ) {
                 val scrollState = rememberScrollState()
-                LaunchedEffect(uiState.activeTab) {
+                LaunchedEffect(uiState.activeTab, uiState.isEditingCharacter) {
                     scrollState.scrollTo(0)
+                }
+                val parentTab: StudioTab? = when (uiState.activeTab) {
+                    StudioTab.ACCESSORIES -> StudioTab.CHAR
+                    StudioTab.STICKER -> StudioTab.PROPS
+                    StudioTab.DIALOG -> StudioTab.AUDIO
+                    else -> null
                 }
                 Column(
                     modifier = Modifier
@@ -130,15 +138,38 @@ fun StudioDock(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(StudioSurface)
-                                .padding(start = 12.dp, end = 4.dp),
+                                .padding(start = if (parentTab != null) 2.dp else 12.dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(
-                                text = uiState.activeTab.label.uppercase(),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = SketchYellow,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                if (parentTab != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .size(32.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { viewModel.setTab(parentTab) }
+                                            .testTag("drawer_back_parent_tab"),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                            contentDescription = "Kembali ke ${parentTab.label}",
+                                            tint = SketchYellow,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = uiState.activeTab.label.uppercase(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = SketchYellow,
+                                )
+                            }
                             Box(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
@@ -161,9 +192,9 @@ fun StudioDock(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(if (!alwaysExpanded) Modifier.heightIn(max = 228.dp) else Modifier)
+                            .then(if (!alwaysExpanded) Modifier.heightIn(max = 272.dp) else Modifier)
                             .verticalScroll(scrollState)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         AnimatedContent(
                             targetState = uiState.activeTab,
@@ -202,24 +233,41 @@ fun StudioDock(
     }
 }
 
+private val PRIMARY_DOCK_TABS = listOf(
+    StudioTab.ANIM,
+    StudioTab.CHAR,
+    StudioTab.PROPS,
+    StudioTab.BG,
+    StudioTab.CAMERA,
+    StudioTab.FX,
+    StudioTab.AUDIO,
+    StudioTab.DRAW,
+)
+
 @Composable
 private fun ToolStripRow(
     activeTab: StudioTab,
     isDrawerOpen: Boolean,
     onTapTab: (StudioTab) -> Unit,
 ) {
+    val effectiveTab = when (activeTab) {
+        StudioTab.ACCESSORIES -> StudioTab.CHAR
+        StudioTab.STICKER -> StudioTab.PROPS
+        StudioTab.DIALOG -> StudioTab.AUDIO
+        else -> activeTab
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(StudioSurface)
             .border(width = 1.dp, color = StudioOutline.copy(alpha = 0.45f))
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StudioTab.entries.forEach { tab ->
-            val selected = isDrawerOpen && tab == activeTab
+        PRIMARY_DOCK_TABS.forEach { tab ->
+            val selected = isDrawerOpen && tab == effectiveTab
             val icon: ImageVector = when (tab) {
                 StudioTab.ANIM -> Icons.Rounded.PlayCircle
                 StudioTab.CHAR -> Icons.Rounded.Person
@@ -235,7 +283,7 @@ private fun ToolStripRow(
             }
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 54.dp, minHeight = 52.dp)
+                    .defaultMinSize(minWidth = 52.dp, minHeight = 50.dp)
                     .clickable { onTapTab(tab) }
                     .testTag("tab_${tab.name.lowercase()}"),
                 contentAlignment = Alignment.Center,
@@ -243,22 +291,27 @@ private fun ToolStripRow(
                 Column(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) SketchYellow else Color.Transparent)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .background(if (selected) YellowTintBg else Color.Transparent)
+                        .border(
+                            width = if (selected) 1.dp else 0.dp,
+                            color = if (selected) SketchYellow.copy(alpha = 0.55f) else Color.Transparent,
+                            shape = RoundedCornerShape(10.dp),
+                        )
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = tab.label,
-                        tint = if (selected) OnSketchYellow else TextMuted,
+                        tint = if (selected) SketchYellow else TextMuted,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(modifier = Modifier.height(1.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = tab.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (selected) OnSketchYellow else TextSecondary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) SketchYellow else TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Clip,
                     )

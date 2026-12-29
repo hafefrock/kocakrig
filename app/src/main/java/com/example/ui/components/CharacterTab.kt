@@ -282,12 +282,14 @@ private fun CharacterEditView(
     var renameDraft by remember(ch.id) { mutableStateOf(ch.name) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         // Edit mode header: Back to gallery + character name + Rename + Delete
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             IconButton(
                 onClick = viewModel::closeCharacterEditor,
@@ -373,13 +375,20 @@ private fun CharacterEditView(
                 }
             }
 
-            // 3. Warna badan
-            LabeledTokohRow(label = "Warna") {
+            // 3. Warna badan (full-width row so circles never clip awkwardly beside a label)
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Text(
+                    text = "Warna",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 2.dp),
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SwatchPalette.forEachIndexed { idx, color ->
@@ -399,7 +408,7 @@ private fun CharacterEditView(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(if (isSelected) 30.dp else 26.dp)
+                                    .size(if (isSelected) 30.dp else 25.dp)
                                     .clip(CircleShape)
                                     .background(color)
                                     .border(

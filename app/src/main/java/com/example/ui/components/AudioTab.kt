@@ -78,9 +78,12 @@ fun AudioTabContent(
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SubToggleBar(
-            options = listOf("SFX", "Musik", "Mixer"),
-            selectedIndex = subTab,
-            onSelect = { subTab = it },
+            options = listOf("Dialog", "SFX", "Musik", "Mixer"),
+            selectedIndex = subTab + 1,
+            onSelect = { idx ->
+                if (idx == 0) viewModel.setTab(StudioTab.DIALOG)
+                else subTab = idx - 1
+            },
         )
 
         when (subTab) {
