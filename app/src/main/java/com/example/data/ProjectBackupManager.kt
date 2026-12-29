@@ -17,7 +17,7 @@ import java.util.zip.ZipOutputStream
 
 /**
  * Portable `.kocak` ZIP backup & restore utility.
- * Bundles `project.json` plus any referenced local media (backgrounds, voiceover, BGM, custom SFX, image stickers).
+ * Bundles `project.json` plus any referenced local media (backgrounds, voiceover, BGM, custom SFX, image stickers, image props).
  */
 object ProjectBackupManager {
     private const val PROJECT_ENTRY = "project.json"
@@ -61,6 +61,9 @@ object ProjectBackupManager {
                         },
                         stickers = sc.stickers.map { stk ->
                             stk.copy(customImagePath = registerAsset(stk.customImagePath))
+                        },
+                        props = sc.props.map { pr ->
+                            pr.copy(customImagePath = registerAsset(pr.customImagePath))
                         },
                     )
                 },
@@ -161,6 +164,9 @@ object ProjectBackupManager {
                         },
                         stickers = sc.stickers.map { stk ->
                             stk.copy(customImagePath = resolveAsset(stk.customImagePath))
+                        },
+                        props = sc.props.map { pr ->
+                            pr.copy(customImagePath = resolveAsset(pr.customImagePath))
                         },
                     )
                 },
