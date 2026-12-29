@@ -121,6 +121,7 @@ internal fun drawExtraScreenFx(
     if (activeVfx.contains(ComicVfx.FLASH)) {
         drawCameraFlash(canvas, w, h, timeSec)
     }
+    GpuParticles.draw(canvas, w, h, activeVfx, timeSec)
     if (activeVfx.contains(ComicVfx.LIGHT_2D)) {
         Light2D.draw(canvas, w, h, timeSec)
     }
