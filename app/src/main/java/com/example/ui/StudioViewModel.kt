@@ -76,7 +76,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private val repository = ProjectRepository(AppDatabase.getInstance(application).projectDao())
     private val audioEngine = AudioEngine(application)
 
-    private val _uiState = MutableStateFlow(StudioUiState())
+    internal val _uiState = MutableStateFlow(StudioUiState())
     val uiState: StateFlow<StudioUiState> = _uiState.asStateFlow()
 
     private val audioEnvelopes = mutableMapOf<String, AudioEnvelope>()
@@ -364,7 +364,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun recordUndoSnapshot(force: Boolean = false) {
+    internal fun recordUndoSnapshot(force: Boolean = false) {
         val now = System.currentTimeMillis()
         if (!force && now - lastUndoPushMs < 380L) return
         lastUndoPushMs = now
@@ -420,7 +420,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         scheduleAutoSave()
     }
 
-    private fun updateActiveScene(transform: (SceneState) -> SceneState) {
+    internal fun updateActiveScene(transform: (SceneState) -> SceneState) {
         recordUndoSnapshot()
         _uiState.update { state ->
             val scenes = state.project.scenes.toMutableList()
