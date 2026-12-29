@@ -53,7 +53,7 @@ internal object GpuBloom {
         private val fbos = IntArray(2)
         private var width = 0
         private var height = 0
-        private val outputs = arrayOfNulls<Bitmap>(2)
+        private val outputs = arrayOfNulls<Bitmap>(8)
         private var outputIndex = 0
         private var pixels: ByteBuffer? = null
         private val quad = ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -134,8 +134,8 @@ internal object GpuBloom {
                 check(
                     GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE,
                 ) { "framebuffer" }
-                outputs[i] = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             }
+            for (i in outputs.indices) outputs[i] = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             pixels = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
             width = w
             height = h
@@ -178,7 +178,7 @@ internal object GpuBloom {
             check(GLES20.glGetError() == GLES20.GL_NO_ERROR) { "glError" }
             buffer.position(0)
             // Dua bitmap bergantian agar dua scene dalam satu frame transisi tidak saling menimpa.
-            outputIndex = 1 - outputIndex
+            outputIndex = (outputIndex + 1) % outputs.size
             return checkNotNull(outputs[outputIndex]).also { it.copyPixelsFromBuffer(buffer) }
         }
     }

@@ -184,13 +184,15 @@ object VideoExporter {
                         } else {
                             inputSurface.lockCanvas(null)
                         }
+                        val blurMs = if (effectiveScene.activeVfx.contains(com.example.model.ComicVfx.MOTION_BLUR)) 1000L / fps else 0L
                         try {
+                            com.example.rig.MotionBlur.draw(canvas, width.toFloat(), height.toFloat(), localMs, blurMs) { sampleMs ->
                             CharacterCanvasRenderer.renderSceneWithTransition(
                                 canvas = canvas,
                                 stageW = width.toFloat(),
                                 stageH = height.toFloat(),
-                                scene = effectiveScene,
-                                timeSec = timeSec,
+                                scene = if (sampleMs == localMs) effectiveScene else applyCuesAtTime(scene, sampleMs),
+                                timeSec = sampleMs / 1000f,
                                 bgBitmap = bgBmp,
                                 audioMouth = lipMouth,
                                 audioNodY = nodY,
@@ -209,6 +211,7 @@ object VideoExporter {
                                 captionTimeSec = timeSec,
                                 isPreviewingCaption = true,
                             )
+                            }
                         } finally {
                             inputSurface.unlockCanvasAndPost(canvas)
                         }
