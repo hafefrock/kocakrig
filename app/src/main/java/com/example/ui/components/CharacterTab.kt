@@ -119,13 +119,13 @@ private fun CharacterGalleryView(
     onEditCharacter: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // 1. Plain mini-preview picker (Classic & Alien, no text labels on cards)
+        // 1. Plain mini-preview picker (no text labels on cards)
         SectionLabel("Tambah Karakter")
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            BodyStyle.entries.forEach { style ->
+            BodyStyle.selectable.forEach { style ->
                 val plainPreview = remember(style) {
                     CharacterState(
                         id = "preview_${style.name}",
