@@ -96,6 +96,20 @@ fun DrawTabContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            listOf("Bebas" to 0f, "Halus" to 0.55f, "Super" to 0.82f).forEach { (label, strength) ->
+                StudioChip(
+                    label = label,
+                    selected = brush.stabilizer == strength,
+                    onClick = { viewModel.setBrush(brush.copy(stabilizer = strength)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             StudioChip("Undo", false, viewModel::undo, Modifier.weight(1f), tag = "draw_undo")
             StudioChip("Hapus", false, viewModel::clearStrokes, Modifier.weight(1f), tag = "draw_clear")
             StudioChip("Simpan", false, viewModel::saveStrokesAsProp, Modifier.weight(1f), tag = "draw_save_prop")

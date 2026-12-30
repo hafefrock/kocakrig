@@ -201,17 +201,28 @@ fun StageViewport(
                         }
                         val points = mutableListOf(toPoint(down.position.x, down.position.y))
                         var last = down.position
+                        var finger = down.position
+                        val stabilizer = com.example.rig.StrokeStabilizer(
+                            down.position.x, down.position.y, if (brush.eraser) 0f else brush.stabilizer,
+                        )
                         var stroke = DrawStroke(points = points.toList(), colorHex = brush.colorHex, width = brush.width)
                         if (!brush.eraser) liveStroke = stroke
                         while (true) {
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) break
                             change.consume()
-                            if (hypot(change.position.x - last.x, change.position.y - last.y) < 3f) continue
-                            last = change.position
-                            points.add(toPoint(last.x, last.y))
+                            finger = change.position
+                            if (hypot(finger.x - last.x, finger.y - last.y) < 3f) continue
+                            last = finger
+                            stabilizer.move(finger.x, finger.y)
+                            points.add(toPoint(stabilizer.x, stabilizer.y))
                             stroke = stroke.copy(points = points.toList())
                             if (!brush.eraser) liveStroke = stroke
+                        }
+                        val tail = stabilizer.finish(finger.x, finger.y)
+                        if (tail.isNotEmpty()) {
+                            points.addAll(tail.map { toPoint(it.first, it.second) })
+                            stroke = stroke.copy(points = points.toList())
                         }
                         latestOnDrawStroke(stroke)
                         liveStroke = null

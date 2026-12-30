@@ -8,6 +8,7 @@
 ## Menggambar
 
 - [ ] **Brush Engine Native (`libmypaint` / custom C++):** Kuas bertekstur realistis (pensil arsir, spidol basah, cat air, *smudge/blend* warna halus, dan *stabilizer* garis super presisi) tanpa lag.
+  - Sudah ada: stabilizer garis (Bebas/Halus/Super). Sisa: tekstur pensil, spidol, cat air, smudge/blend.
 - [ ] **Low-Latency Front-Buffer Drawing (Vulkan / OpenGL ES Native):** Menggambar langsung ke *front buffer* layar supaya ujung garis mengikuti jari/stylus hampir tanpa jeda (*delay*).
 - [ ] **Tile Engine Resolusi Tinggi:** Kanvas 2K/4K, puluhan layer, *clipping mask*, *alpha lock*, *blend mode* (*Multiply / Overlay / Screen*), dan alat *warp/liquify* real-time tanpa boros RAM.
 - [ ] **OpenCV (Pemrosesan Gambar Cepat):** *Magic wand / flood fill* tajam tanpa bocor, *auto-trace* sketsa tangan kasar jadi garis tinta bersih, dan merapikan tepi stiker/latar.

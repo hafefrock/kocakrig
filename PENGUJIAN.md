@@ -54,3 +54,4 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Lip-Sync suara: kosongkan teks dialog, rekam 'a i u e o' pelan-pelan; mulut A, I, U, E, O berurutan. Cek MP4.
 - [ ] Lip-Sync MP3: kosongkan teks dialog, impor MP3 suara 'a i u e o'; bentuk mulut mengikuti vokal. Cek MP4 dan GIF.
 - [ ] Mulut F/V: isi teks dialog 'vivo fafa'; gigi atas menyentuh bibir bawah.
+- [ ] Stabilizer: di tab gambar pilih 'Super', buat garis bergelombang kecil; garis jadi lebih halus dan ujungnya tetap sampai ke jari.

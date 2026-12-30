@@ -544,6 +544,7 @@ data class BrushSettings(
     val colorHex: Long = 0xFF1A1A1A,
     val width: Float = 0.016f,
     val eraser: Boolean = false,
+    val stabilizer: Float = 0f,
 )
 
 @JsonClass(generateAdapter = true)
