@@ -356,7 +356,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun scheduleAutoSave() {
+    internal fun scheduleAutoSave() {
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(450L)

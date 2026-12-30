@@ -64,7 +64,7 @@ Dokumen arah pengembangan **KocakRig** — **fitur inti tetap studio animasi vid
 
 #### AI Offline Besar (`.onnx` / `.bin` — 100% Tanpa Internet)
 - [ ] **Auto Lip-Sync Fonem Akurat (`Rhubarb` / `Wav2Vec2` C++ / ONNX):** Mulut tokoh otomatis membaca bunyi huruf (*A, I, U, E, O, M, B, P, F, V*) dari rekaman dubbing, bukan sekadar volume suara.
-- [ ] **Auto-Cutout Background (RMBG / U2Net):** Foto galeri langsung terpotong rapi menjadi stiker/properti transparan.
+- [x] **Auto-Cutout Background (RMBG / U2Net):** Foto galeri langsung terpotong rapi menjadi stiker/properti transparan.
 - [ ] **Auto-Subtitle Offline (`whisper.cpp`):** Suara dubbing otomatis diubah menjadi teks subtitle sesuai ketukan bicara.
 - [ ] **Voice Cleanup & Voice Changer AI (DeepFilterNet / RVC):** Membersihkan suara bising dan mengubah suara karakter langsung di HP.
 - [ ] **Frame Interpolation AI:** Memperhalus gerakan antar pose/gambar kasar agar terasa jauh lebih mulus.

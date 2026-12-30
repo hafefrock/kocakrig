@@ -39,6 +39,8 @@ import com.example.model.StickerType
 import com.example.rig.CharacterCanvasRenderer
 import com.example.ui.StudioUiState
 import com.example.ui.StudioViewModel
+import com.example.ui.cutoutSticker
+import androidx.compose.material3.TextButton
 import com.example.ui.theme.ElectricCoral
 import com.example.ui.theme.HandleSky
 import com.example.ui.theme.StudioOutline
@@ -140,6 +142,16 @@ fun StickerTabContent(
         }
 
         if (selectedSticker != null) {
+            if (selectedSticker.type == StickerType.CUSTOM_IMAGE &&
+                selectedSticker.customImagePath?.endsWith("_cut.png") == false
+            ) {
+                TextButton(
+                    onClick = { viewModel.cutoutSticker(selectedSticker.id) },
+                    modifier = Modifier.testTag("cutout_selected_sticker"),
+                ) {
+                    Text("Potong Latar", color = HandleSky)
+                }
+            }
             CompactSliderRow(
                 label = "Ukuran",
                 value = selectedSticker.scale,

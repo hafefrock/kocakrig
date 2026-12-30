@@ -8,6 +8,20 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+// Model Auto-Cutout (U2Net-p, Apache 2.0) diunduh sekali saat build, lalu ikut di dalam APK.
+val cutoutModel = file("src/main/assets/u2netp.onnx")
+if (!cutoutModel.exists()) {
+  cutoutModel.parentFile.mkdirs()
+  val bytes = uri("https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx")
+    .toURL().readBytes()
+  val hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+    .joinToString("") { "%02x".format(it) }
+  check(hash == "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8") {
+    "Checksum u2netp.onnx tidak cocok"
+  }
+  cutoutModel.writeBytes(bytes)
+}
+
 android {
   namespace = "com.example"
   compileSdk { version = release(37) { minorApiLevel = 0 } }
@@ -126,6 +140,7 @@ dependencies {
   implementation(libs.moshi.kotlin)
   // FFmpeg (fork komunitas ffmpeg-kit, LGPL). Hanya arm64-v8a & x86_64.
   implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7")
+  implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
   // implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)

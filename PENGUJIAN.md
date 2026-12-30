@@ -44,3 +44,4 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Fisika tahap 3: **Topi Goyang** dan **Tali Fisika** di semua arah hadap; sama di MP4.
 - [ ] FFmpeg tahap 2: latar Green Scr, ekspor GIF transparan; ekspor **1080p HEVC** bisa diputar.
 - [ ] Audio tahap 3: rekam dubbing (Oboe) dengan mikrofon HP dan headset; coba EQ Jernih & Hangat.
+- [ ] Auto-Cutout: **+ Foto**, pilih stikernya, tekan **Potong Latar** dalam mode pesawat; latar hilang, Undo mengembalikan, hasil ikut MP4.
