@@ -865,6 +865,32 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun cleanVoiceAi() {
+        val scene = _uiState.value.activeScene
+        val source = com.example.audio.VoiceCleanup.sourceOf(scene.audioPath) ?: return
+        stopPlayback()
+        _uiState.update { it.copy(statusToast = "Membersihkan suara...") }
+        viewModelScope.launch {
+            val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { com.example.audio.VoiceCleanup.aiClean(source) }.getOrNull()
+            }
+            if (file == null || _uiState.value.activeScene.audioPath != scene.audioPath) {
+                _uiState.update { it.copy(statusToast = "Suara tidak dibersihkan.") }
+                return@launch
+            }
+            val env = audioEngine.analyzeAudioFile(file.absolutePath)
+            audioEnvelopes[scene.id] = env
+            updateActiveScene { if (it.id == scene.id) it.copy(audioPath = file.absolutePath) else it }
+            _uiState.update {
+                it.copy(
+                    waveformBars = env.waveformBars,
+                    waveformMap = it.waveformMap + (scene.id to env.waveformBars),
+                    statusToast = "Suara dibersihkan",
+                )
+            }
+        }
+    }
+
     fun applyVoiceEffect(mode: Int) {
         val scene = _uiState.value.activeScene
         val source = com.example.audio.VoiceCleanup.sourceOf(scene.audioPath) ?: return

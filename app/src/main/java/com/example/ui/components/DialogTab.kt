@@ -280,6 +280,13 @@ fun DialogTabContent(
                 }
             }
 
+            val recording = scene.audioPath?.substringAfterLast('/').orEmpty()
+            if (recording.startsWith("dub_") && !recording.contains("_ai")) {
+                androidx.compose.material3.TextButton(onClick = { viewModel.cleanVoiceAi() }) {
+                    Text("Bersihkan bising (AI)", color = SketchYellow)
+                }
+            }
+
             // 3. Who speaks (controls lipSyncEnabled right inside Dialog!)
             if (chars.isNotEmpty()) {
                 Row(

@@ -52,6 +52,19 @@ internal object VoiceCleanup {
         return File(source.parentFile, source.nameWithoutExtension + "_fx$mode.wav").apply { writeBytes(bytes) }
     }
 
+    /** Membuat salinan [source] tanpa bising; [source] tidak diubah. */
+    fun aiClean(source: File): File {
+        val bytes = source.readBytes()
+        val count = (bytes.size - HEADER) / 2
+        val pcm = ShortArray(count)
+        ByteBuffer.wrap(bytes, HEADER, count * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm)
+        denoise(pcm)
+        ByteBuffer.wrap(bytes, HEADER, count * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(pcm)
+        return File(source.parentFile, source.nameWithoutExtension + "_ai.wav").apply { writeBytes(bytes) }
+    }
+
+    private external fun denoise(pcm: ShortArray)
+
     private external fun effect(pcm: ShortArray, sampleRate: Int, mode: Int)
 
     private external fun process(pcm: ShortArray, sampleRate: Int)

@@ -69,6 +69,7 @@ Dokumen arah pengembangan **KocakRig** — **fitur inti tetap studio animasi vid
 - [ ] **Auto-Subtitle Offline (`whisper.cpp`):** Suara dubbing otomatis diubah menjadi teks subtitle sesuai ketukan bicara.
   - [x] Tahap 1: tombol **Teks otomatis dari suara** (model base, bahasa Indonesia) mengisi teks dialog shot. Waktu per ketukan bicara belum ada.
 - [ ] **Voice Cleanup & Voice Changer AI (DeepFilterNet / RVC):** Membersihkan suara bising dan mengubah suara karakter langsung di HP.
+  - [x] Tahap 1: tombol **Bersihkan bising (AI)** untuk rekaman dubbing (RNNoise, pengganti DeepFilterNet yang lebih ringan). Voice changer AI belum ada.
 - [ ] **Frame Interpolation AI:** Memperhalus gerakan antar pose/gambar kasar agar terasa jauh lebih mulus.
 
 ---

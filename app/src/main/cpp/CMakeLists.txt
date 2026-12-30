@@ -38,3 +38,14 @@ FetchContent_MakeAvailable(whisper)
 add_library(whisperjni SHARED whisperjni.cpp)
 target_link_libraries(whisperjni PRIVATE whisper)
 target_link_options(whisperjni PRIVATE "-Wl,-z,max-page-size=16384")
+
+# Peredam bising AI (RNNoise, BSD). v0.1.1 sudah membawa bobot modelnya.
+FetchContent_Declare(rnnoise
+    GIT_REPOSITORY https://github.com/xiph/rnnoise.git
+    GIT_TAG v0.1.1)
+FetchContent_MakeAvailable(rnnoise)
+set(RN ${rnnoise_SOURCE_DIR}/src)
+target_sources(meshwarp PRIVATE aidenoise.cpp
+    ${RN}/denoise.c ${RN}/rnn.c ${RN}/rnn_data.c ${RN}/rnn_reader.c
+    ${RN}/pitch.c ${RN}/kiss_fft.c ${RN}/celt_lpc.c)
+target_include_directories(meshwarp PRIVATE ${rnnoise_SOURCE_DIR}/include)
