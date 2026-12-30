@@ -167,6 +167,8 @@ enum class ComicVfx(
     LIGHT_2D("Cahaya 2D", false, VfxCategory.FILTER),
     MESH_WARP("Lentur Mesh", false, VfxCategory.FILTER),
     CAPE("Jubah Fisika", false, VfxCategory.FILTER),
+    HEAD_PHYSICS("Topi Goyang", false, VfxCategory.FILTER),
+    ROPE("Tali Fisika", false, VfxCategory.FILTER),
     PHYSICS_DROP("Benda Jatuh", false, VfxCategory.ACTION),
     GPU_RAIN("Hujan GPU", false, VfxCategory.WEATHER),
     GPU_SMOKE("Asap GPU", false, VfxCategory.WEATHER),
@@ -294,6 +296,7 @@ enum class BackgroundPreset(val label: String) {
 enum class ExportResolution(val label: String, val shortEdge: Int, val baseBitrate: Int) {
     HD_720P("720p HD", 720, 3_500_000),
     FHD_1080P("1080p FHD", 1080, 6_500_000),
+    FHD_HEVC("1080p HEVC", 1080, 4_500_000),
 }
 
 enum class ExportFps(val label: String, val fps: Int, val bitrateMultiplier: Float) {

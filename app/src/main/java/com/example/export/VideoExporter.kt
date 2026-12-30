@@ -242,6 +242,8 @@ object VideoExporter {
                 bgBitmaps.values.forEach { it?.recycle() }
             }
 
+            if (resolution == ExportResolution.FHD_HEVC) FfmpegPost.toHevc(outFile, bitrate)
+
             // Copy to MediaStore Movies/KocakRig on API 29+ (zero permission!)
             val galleryUri = saveToMediaStore(context, outFile, "${safeName}_${System.currentTimeMillis()}.mp4")
             onProgress(1f)

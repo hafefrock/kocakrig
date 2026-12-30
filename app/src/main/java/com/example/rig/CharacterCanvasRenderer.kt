@@ -216,7 +216,13 @@ object CharacterCanvasRenderer {
                     showHandles = !isExport && showHandles && char.id == selectedCharId && selectedStickerId == null && selectedPropId == null,
                     showSelectionRing = !isExport && scene.characters.size > 1 && char.id == selectedCharId && showHandles && selectedStickerId == null && selectedPropId == null,
                     activeVfx = resolvedHeadVfx,
+                    headSwing = if (scene.activeVfx.contains(ComicVfx.HEAD_PHYSICS)) {
+                        CapePhysics.headSwing(char, timeSec, scene.animSpeed * char.animSpeed)
+                    } else 0f,
                 )
+                if (scene.activeVfx.contains(ComicVfx.ROPE)) {
+                    CapePhysics.drawRope(target, char, timeSec, scene.animSpeed * char.animSpeed)
+                }
             }
             val editing = !isExport && showHandles && char.id == selectedCharId
             if (scene.activeVfx.contains(ComicVfx.MESH_WARP) && !editing) {
@@ -793,6 +799,7 @@ object CharacterCanvasRenderer {
         showHandles: Boolean,
         showSelectionRing: Boolean,
         activeVfx: List<ComicVfx>,
+        headSwing: Float = 0f,
     ) {
         val mode34 = char.view.is34
         val flipped = char.view.isFlipped
@@ -1070,7 +1077,11 @@ object CharacterCanvasRenderer {
             }
         }
         orderedAcc.forEach { acc ->
+            canvas.save()
+            // Topi dan rambut tertinggal mengikuti gerak kepala
+            if (acc.isHeadSlot) canvas.rotate(headSwing, fPivotX, fPivotY - 40f)
             drawAccessory(canvas, acc, mode34, lineColor, boilEffect)
+            canvas.restore()
         }
 
         canvas.restore() // end face group

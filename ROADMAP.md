@@ -46,15 +46,16 @@ Dokumen arah pengembangan **KocakRig** — **fitur inti tetap studio animasi vid
 - [ ] **Mesh Warp Deformation (C++ / gaya Live2D):** Mengubah gambar karakter datar menjadi jaring elastis sehingga bisa menengok, melengkung, dan bernapas mulus tanpa harus digambar ulang tiap frame.
   - [x] Tahap 1: **Lentur Mesh** (jaring dihitung di C++/NDK; filter di tab FX: napas, goyang lentur, tengok kepala; ikut pratinjau & ekspor).
   - [x] Tahap 2: slider **Lentur** per tokoh (tab Tokoh, Detail) & tengok mengikuti arah pandang.
-- [ ] **Physics Engine (Box2D C++):** Rambut, topi, jubah, tali, atau benda jatuh ikut bergoyang dan memantul otomatis mengikuti gerak karakter.
+- [x] **Physics Engine (Box2D C++):** Rambut, topi, jubah, tali, atau benda jatuh ikut bergoyang dan memantul otomatis mengikuti gerak karakter.
   - [x] Tahap 1: **Jubah Fisika** (Box2D, filter di tab FX).
   - [x] Tahap 2: **Benda Jatuh** memantul (Box2D, tab FX).
-  - [ ] Berikutnya: rambut, topi, dan tali.
+  - [x] Tahap 3: **Topi Goyang** (topi & rambut) dan **Tali Fisika** (tab FX).
 
 #### Video & Audio Pro
 - [x] **Ekspor GIF (tanpa FFmpeg):** 360p · 10 FPS · tanpa suara.
-- [ ] **FFmpeg Penuh:** *Chroma key* (green screen), transisi video kompleks (*glitch, warp, wipe*), ekspor **GIF transparan (alpha)**, serta HEVC maksimal **1080p 60 FPS**.
+- [x] **FFmpeg Penuh:** *Chroma key* (green screen), transisi video kompleks (*glitch, warp, wipe*), ekspor **GIF transparan (alpha)**, serta HEVC maksimal **1080p 60 FPS**.
   - [x] Tahap 1: FFmpeg terpasang; **green screen** otomatis pada **+ Foto** stiker.
+  - [x] Tahap 2: **GIF transparan** (latar Green Scr) dan ekspor **1080p HEVC**. Glitch & Warp memakai renderer sendiri.
   - [x] Transisi **Glitch** dan **Warp** (tanpa FFmpeg).
 - [ ] **Audio DSP Native (C++ / Oboe):** Rekam dubbing dengan *latency* sangat rendah, hapus noise mikrofon real-time, EQ/kompresor studio, dan efek suara (*pitch/formant shift*) halus tanpa pecah.
   - [x] Tahap 1: rekaman dubbing otomatis dibersihkan (high-pass, noise gate, kompresor, normalisasi).

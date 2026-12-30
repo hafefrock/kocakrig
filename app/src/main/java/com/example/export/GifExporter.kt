@@ -139,6 +139,8 @@ object GifExporter {
             frame.recycle()
             bgBitmaps.values.forEach { it?.recycle() }
 
+            // Latar "Green Scr" di semua shot: hasilkan GIF transparan
+            if (project.scenes.all { it.background == BackgroundPreset.CHECKER }) FfmpegPost.transparentGif(outFile)
             val galleryUri = saveToPictures(context, outFile, fileName)
             onProgress(1f)
             ExportResult(outFile, galleryUri, totalDurationMs)
