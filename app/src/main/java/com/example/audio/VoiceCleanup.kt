@@ -30,7 +30,7 @@ internal object VoiceCleanup {
         }
     }
 
-    private val suffix = Regex("_fx[0-9]$")
+    private val suffix = Regex("_fx[0-9]+$")
 
     /** Rekaman asli (tanpa efek) dari [path], atau null jika bukan rekaman aplikasi. */
     fun sourceOf(path: String?): File? {

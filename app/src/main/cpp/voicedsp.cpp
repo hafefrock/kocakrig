@@ -125,6 +125,128 @@ void equalize(std::vector<float> &x, int rate, int type, float freq, float db) {
     }
 }
 
+using Buf = std::vector<float>;
+constexpr float TAU = 6.28318531f;
+
+// Filter satu kutub, dua tahap
+void lowpass(Buf &x, int rate, float hz) {
+    const float k = 1 - std::exp(-TAU * hz / rate);
+    float a = 0, b = 0;
+    for (float &v : x) { a += k * (v - a); b += k * (a - b); v = b; }
+}
+
+void highpass(Buf &x, int rate, float hz) {
+    Buf low = x;
+    lowpass(low, rate, hz);
+    for (size_t i = 0; i < x.size(); ++i) x[i] -= low[i];
+}
+
+void tremolo(Buf &x, int rate, float hz, float depth) {
+    for (size_t i = 0; i < x.size(); ++i)
+        x[i] *= 1 - depth * (0.5f + 0.5f * std::sin(TAU * hz * i / rate));
+}
+
+// Nada naik turun lewat jeda yang berubah-ubah
+void vibrato(Buf &x, int rate, float hz, float ms) {
+    const Buf in = x;
+    const float depth = ms * rate / 1000.0f;
+    for (size_t i = 0; i < x.size(); ++i) {
+        const float s = std::max(0.0f, i - depth * (1 + std::sin(TAU * hz * i / rate)));
+        const size_t k = static_cast<size_t>(s);
+        const float f = s - k;
+        x[i] = in[k] * (1 - f) + in[std::min(k + 1, in.size() - 1)] * f;
+    }
+}
+
+void ring(Buf &x, int rate, float hz, float mix) {
+    for (size_t i = 0; i < x.size(); ++i)
+        x[i] *= 1 - mix + mix * std::sin(TAU * hz * i / rate);
+}
+
+void echo(Buf &x, int rate, float ms, float feedback) {
+    const size_t d = static_cast<size_t>(ms * rate / 1000.0f);
+    for (size_t i = d; i < x.size(); ++i) x[i] += x[i - d] * feedback;
+}
+
+void drive(Buf &x, float gain) {
+    for (float &v : x) v = std::tanh(v * gain);
+}
+
+// Desis yang hanya muncul saat ada suara
+void hiss(Buf &x, float level) {
+    unsigned seed = 1;
+    float env = 0;
+    for (float &v : x) {
+        env = std::max(std::fabs(v), env * 0.999f);
+        seed = seed * 1103515245u + 12345u;
+        v += ((seed >> 16 & 0x7fff) / 16384.0f - 1) * env * level;
+    }
+}
+
+float peakOf(const Buf &x) {
+    float p = 0;
+    for (float v : x) p = std::max(p, std::fabs(v));
+    return p;
+}
+
+void extraVoice(Buf &x, int rate, int mode) {
+    const float before = peakOf(x);
+    switch (mode) {
+        case 6:  // anak kecil
+            x = shiftPitch(x, 1.28f, rate); equalize(x, rate, 2, 3500.0f, 3.0f); break;
+        case 7:  // kakek
+            x = shiftPitch(x, 0.9f, rate); vibrato(x, rate, 5.5f, 1.2f);
+            tremolo(x, rate, 6.0f, 0.35f); lowpass(x, rate, 3200); break;
+        case 8:  // robot
+            ring(x, rate, 55, 0.85f); echo(x, rate, 9, 0.6f); break;
+        case 9:  // monster
+            x = shiftPitch(x, 0.62f, rate); drive(x, 2.5f); tremolo(x, rate, 28, 0.45f); break;
+        case 10:  // alien
+            x = shiftPitch(x, 1.15f, rate); ring(x, rate, 180, 0.45f); vibrato(x, rate, 9, 1.5f); break;
+        case 11:  // hantu
+            vibrato(x, rate, 3, 3.5f); echo(x, rate, 170, 0.45f); echo(x, rate, 53, 0.4f);
+            highpass(x, rate, 300); break;
+        case 12:  // gema
+            echo(x, rate, 260, 0.45f); break;
+        case 13:  // telepon
+            highpass(x, rate, 400); lowpass(x, rate, 3000); drive(x, 2.0f); break;
+        case 14:  // bawah air
+            vibrato(x, rate, 7, 2.5f); lowpass(x, rate, 600); tremolo(x, rate, 9, 0.4f); break;
+        case 15:  // megafon
+            highpass(x, rate, 600); lowpass(x, rate, 3500); drive(x, 7.0f); echo(x, rate, 60, 0.25f); break;
+        case 16:  // bayi
+            x = shiftPitch(x, 1.7f, rate); highpass(x, rate, 250); vibrato(x, rate, 6, 0.8f); break;
+        case 17:  // ibu-ibu
+            x = shiftPitch(x, 1.18f, rate); equalize(x, rate, 1, 2500.0f, 4.0f); break;
+        case 18:  // bapak-bapak
+            x = shiftPitch(x, 0.84f, rate); equalize(x, rate, 0, 250.0f, 4.0f); break;
+        case 19:  // raja iblis
+            x = shiftPitch(x, 0.55f, rate); echo(x, rate, 35, 0.55f); echo(x, rate, 210, 0.3f); drive(x, 1.8f); break;
+        case 20:  // cempreng
+            x = shiftPitch(x, 1.2f, rate); highpass(x, rate, 700); equalize(x, rate, 1, 2800.0f, 9.0f); break;
+        case 21:  // pilek
+            equalize(x, rate, 1, 300.0f, 8.0f); equalize(x, rate, 1, 1800.0f, -12.0f); lowpass(x, rate, 2800); break;
+        case 22:  // gemetar
+            vibrato(x, rate, 8, 1.6f); tremolo(x, rate, 8, 0.6f); break;
+        case 23:  // walkie-talkie
+            highpass(x, rate, 500); lowpass(x, rate, 2600); drive(x, 5.0f); hiss(x, 0.25f); break;
+        case 24:  // TV jadul
+            highpass(x, rate, 250); lowpass(x, rate, 4000); drive(x, 1.8f); hiss(x, 0.12f);
+            tremolo(x, rate, 50, 0.15f); break;
+        case 25:  // speaker masjid
+            highpass(x, rate, 450); lowpass(x, rate, 3200); drive(x, 3.0f);
+            echo(x, rate, 190, 0.4f); echo(x, rate, 330, 0.25f); break;
+        default:
+            return;
+    }
+    // Samakan kerasnya dengan rekaman asli
+    const float after = peakOf(x);
+    if (after > 0.001f) {
+        const float gain = std::min(0.95f, before) / after;
+        for (float &v : x) v *= gain;
+    }
+}
+
 // mode: 1 tupai, 2 raksasa, 3 radio, 4 jernih, 5 hangat
 void effect(std::vector<int16_t> &pcm, int rate, int mode) {
     const int n = pcm.size();
@@ -152,6 +274,7 @@ void effect(std::vector<int16_t> &pcm, int rate, int mode) {
         equalize(x, rate, 0, 250.0f, 6.0f);
         equalize(x, rate, 2, 4000.0f, -4.0f);
     }
+    if (mode >= 6) extraVoice(x, rate, mode);
     if (mode >= 4) {
         float peak = 0;
         for (float v : x) peak = std::max(peak, std::fabs(v));

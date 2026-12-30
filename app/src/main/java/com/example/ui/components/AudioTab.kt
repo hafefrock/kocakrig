@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -628,8 +630,13 @@ private fun MixerSubTab(
         )
 
         if (com.example.audio.VoiceCleanup.sourceOf(scene.audioPath) != null) {
-            listOf("Normal", "Tupai", "Raksasa", "Radio", "Jernih", "Hangat").withIndex().chunked(3).forEach { baris ->
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(
+                "Normal", "Tupai", "Raksasa", "Radio", "Jernih", "Hangat",
+                "Anak Kecil", "Kakek", "Robot", "Monster", "Alien", "Hantu", "Gema", "Telepon",
+                "Bawah Air", "Megafon", "Bayi", "Ibu-ibu", "Bapak-bapak", "Raja Iblis", "Cempreng",
+                "Pilek", "Gemetar", "Walkie-Talkie", "TV Jadul", "Speaker Masjid",
+            ).withIndex().chunked(9).forEach { baris ->
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                     baris.forEach { (mode, nama) ->
                         val path = scene.audioPath.orEmpty()
                         StudioChip(
@@ -638,7 +645,6 @@ private fun MixerSubTab(
                             onClick = { viewModel.applyVoiceEffect(mode) },
                             accent = HandleSky,
                             onAccent = StudioBg,
-                            modifier = Modifier.weight(1f),
                             tag = "voice_fx_$mode",
                         )
                     }
