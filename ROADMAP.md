@@ -11,7 +11,7 @@ Dokumen arah pengembangan **KocakRig** — **fitur inti tetap studio animasi vid
   - Titik sendi (IK), kotak stiker, dan label tokoh otomatis muncul saat objek disentuh/diedit.
   - Mengetuk area kosong otomatis menutup panel bawah, mode Edit tokoh, dan semua tanda bantu.
   - Menekan **Putar** otomatis menutup panel bawah & tanda bantu agar pratinjau lega.
-- **Tab Tokoh Berbasis Mini-Preview:** Galeri polos (Klasik & Alien) tanpa batas 3 tokoh, nama default `Tokoh 1`, `Tokoh 2`, dst., dan mode Edit baru terbuka saat tokoh ditekan.
+- **Tab Tokoh Berbasis Mini-Preview:** Galeri polos (Klasik) tanpa batas 3 tokoh, nama default `Tokoh 1`, `Tokoh 2`, dst., dan mode Edit baru terbuka saat tokoh ditekan.
 - **Tab Audio Lengkap:** 12 SFX komik bawaan, musik latar (BGM) looping, impor MP3/WAV/M4A, Mixer volume/mute, dan **Auto-Ducking** (musik otomatis mengecil saat dialog, ikut aktif saat ekspor MP4).
 - **Undo / Redo & Urutan Layer:** Tombol Undo/Redo di bar atas Studio + **Layer Mundur / Maju** untuk tokoh dan stiker.
 - **Timeline Visual:** Gelombang suara (*waveform*) untuk tiap shot + penanda titik kuning posisi SFX.

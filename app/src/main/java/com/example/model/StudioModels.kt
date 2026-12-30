@@ -14,7 +14,12 @@ enum class RigView(val label: String) {
 
 enum class BodyStyle(val label: String) {
     CLASSIC("Klasik"),
-    ALIEN("Alien"),
+    ALIEN("Alien");
+
+    companion object {
+        /** Pilihan yang ditawarkan di UI. ALIEN disimpan hanya agar proyek lama tetap bisa dibuka. */
+        val selectable: List<BodyStyle> get() = entries.filter { it != ALIEN }
+    }
 }
 
 enum class AnimPreset(val label: String, val badge: String) {

@@ -179,7 +179,7 @@ fun CustomCharacterEditorDialog(
                 // Body Style
                 Text("Bentuk", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    BodyStyle.entries.forEach { style ->
+                    BodyStyle.selectable.forEach { style ->
                         StudioChip(
                             label = style.label,
                             selected = draft.bodyStyle == style,
