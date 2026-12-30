@@ -171,7 +171,10 @@ object VideoExporter {
                             val zcr = env.zcr[idx]
                             val primaryAnim = effectiveScene.characters.firstOrNull { it.lipSyncEnabled }?.anim
                                 ?: effectiveScene.characters.firstOrNull()?.anim ?: com.example.model.AnimPreset.IDLE
-                            lipMouth = RigAnimator.solveLipSyncMouth(vol, zcr, primaryAnim)
+                            lipMouth = com.example.rig.TextLipSync.refine(
+                                RigAnimator.solveLipSyncMouth(vol, zcr, primaryAnim),
+                                scene.caption, env.rms, idx, scene.lipSensitivity,
+                            )
                             nodY = if (scene.headNodOnTalk) vol * 6f * kotlin.math.sin(timeSec * 9f) else 0f
                         }
 

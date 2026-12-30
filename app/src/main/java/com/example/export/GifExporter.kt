@@ -91,7 +91,10 @@ object GifExporter {
                             val vol = (envelope.rms[idx] * scene.lipSensitivity).coerceIn(0f, 1f)
                             val anim = effective.characters.firstOrNull { it.lipSyncEnabled }?.anim
                                 ?: effective.characters.firstOrNull()?.anim ?: AnimPreset.IDLE
-                            mouth = RigAnimator.solveLipSyncMouth(vol, envelope.zcr[idx], anim)
+                            mouth = com.example.rig.TextLipSync.refine(
+                                RigAnimator.solveLipSyncMouth(vol, envelope.zcr[idx], anim),
+                                scene.caption, envelope.rms, idx, scene.lipSensitivity,
+                            )
                             nodY = if (scene.headNodOnTalk) vol * 6f * sin(timeSec * 9f) else 0f
                         }
 

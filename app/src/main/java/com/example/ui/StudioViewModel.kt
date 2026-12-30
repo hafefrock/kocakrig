@@ -191,7 +191,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         newLevel = vol
                         newNodY = if (scene.headNodOnTalk) vol * 6f * sin((newPlayhead / 1000f) * 9f) else 0f
                         if (nowMs - lastMouthSwitchMs >= 75L) {
-                            val nextM = RigAnimator.solveLipSyncMouth(vol, zcr, state.selectedCharacter?.anim ?: AnimPreset.NONE)
+                            val nextM = com.example.rig.TextLipSync.refine(
+                                RigAnimator.solveLipSyncMouth(vol, zcr, state.selectedCharacter?.anim ?: AnimPreset.NONE),
+                                scene.caption, env.rms, idx, scene.lipSensitivity,
+                            )
                             if (nextM != lastLipMouth) {
                                 lastLipMouth = nextM
                                 lastMouthSwitchMs = nowMs
