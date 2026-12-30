@@ -79,6 +79,7 @@ internal fun drawSpeedlines(
     cy: Float,
     timeSec: Float,
 ) {
+    if (GpuFx.draw(canvas, cx - w, cy - h, w * 2f, h * 2f, listOf(ComicVfx.SPEEDLINES), timeSec, 2f, 1280f)) return
     val pc = rendererPaints()
     val paint = pc.resetFill(RendererPalette.SPEED_WHITE)
     val blackLine = pc.resetFillAlt(RendererPalette.SPEED_DARK)
@@ -225,10 +226,13 @@ internal fun drawCinematicScreenFx(
     canvas: Canvas,
     w: Float,
     h: Float,
-    activeVfx: List<ComicVfx>,
+    semuaVfx: List<ComicVfx>,
     timeSec: Float,
 ) {
-    if (activeVfx.isEmpty()) return
+    if (semuaVfx.isEmpty()) return
+    // Efek versi GPU; jika gagal, gambar Canvas di bawah dipakai
+    val gpu = GpuFx.SCREEN.filter { it in semuaVfx }
+    val activeVfx = if (GpuFx.draw(canvas, 0f, 0f, w, h, gpu, timeSec)) semuaVfx - gpu.toSet() else semuaVfx
 
     if (activeVfx.contains(ComicVfx.RAIN)) {
         val pc = rendererPaints()

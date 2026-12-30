@@ -1,19 +1,4 @@
-import os
-
-R = "app/src/main/java/com/example/rig/"
-
-def baca(p):
-    return open(p, encoding="utf-8").read()
-
-def tulis(p, s):
-    open(p, "w", encoding="utf-8").write(s)
-
-def ganti(p, lama, baru):
-    s = baca(p)
-    assert s.count(lama) == 1, f"anchor tidak unik/hilang: {p}: {lama!r}"
-    tulis(p, s.replace(lama, baru))
-
-tulis(R + "GpuFx.kt", r'''package com.example.rig
+package com.example.rig
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -551,54 +536,3 @@ internal object GpuFx {
         }
     """
 }
-''')
-
-S = R + "SceneOverlaysRenderer.kt"
-s = baca(S)
-i = s.index("internal fun drawCinematicScreenFx(")
-kepala, badan = s[:i], s[i:]
-for lama, baru in [
-    ("    activeVfx: List<ComicVfx>,\n", "    semuaVfx: List<ComicVfx>,\n"),
-    ("    if (activeVfx.isEmpty()) return\n",
-     "    if (semuaVfx.isEmpty()) return\n"
-     "    // Efek versi GPU; jika gagal, gambar Canvas di bawah dipakai\n"
-     "    val gpu = GpuFx.SCREEN.filter { it in semuaVfx }\n"
-     "    val activeVfx = if (GpuFx.draw(canvas, 0f, 0f, w, h, gpu, timeSec)) semuaVfx - gpu.toSet() else semuaVfx\n"),
-]:
-    assert lama in badan, lama
-    badan = badan.replace(lama, baru, 1)
-tulis(S, kepala + badan)
-
-# Speedlines: digambar dua kali ukuran panggung agar tetap menutup saat kamera menjauh
-s = baca(S)
-i = s.index("internal fun drawSpeedlines(")
-j = s.index("    val pc = rendererPaints()\n", i)
-tulis(S, s[:j] +
-      "    if (GpuFx.draw(canvas, cx - w, cy - h, w * 2f, h * 2f, listOf(ComicVfx.SPEEDLINES), timeSec, 2f, 1280f)) return\n"
-      + s[j:])
-
-E = R + "ExtraScreenFxRenderer.kt"
-a = "    val maxR = hypot(w, h) * 0.95f\n"
-ganti(E, a,
-      "    // Dasar kuning untuk area di luar lapisan GPU saat kamera menjauh\n"
-      "    canvas.drawRect(cx - w * 2f, cy - h * 2f, cx + w * 2f, cy + h * 2f, rendererPaints().resetFill(Color.rgb(255, 190, 30)))\n"
-      "    if (GpuFx.draw(canvas, cx - w, cy - h, w * 2f, h * 2f, listOf(ComicVfx.FOCUS_YELLOW), timeSec, 2f, 1280f)) return\n" + a)
-ganti(E,
-      "    if (activeVfx.contains(ComicVfx.SPOTLIGHT)) {\n"
-      "        drawStageSpotlight(canvas, w, h, timeSec)\n"
-      "    }\n"
-      "    if (activeVfx.contains(ComicVfx.VHS)) {\n"
-      "        drawVhsOverlay(canvas, w, h, timeSec)\n"
-      "    }\n",
-      "    if (!GpuFx.draw(canvas, 0f, 0f, w, h, GpuFx.TOP.filter { it in activeVfx }, timeSec)) {\n"
-      "        if (activeVfx.contains(ComicVfx.SPOTLIGHT)) drawStageSpotlight(canvas, w, h, timeSec)\n"
-      "        if (activeVfx.contains(ComicVfx.VHS)) drawVhsOverlay(canvas, w, h, timeSec)\n"
-      "    }\n")
-
-P = "ROADMAP.md"
-baris = next(l for l in baca(P).splitlines(True) if l.startswith("  - [x] Tahap 5: **Partikel GPU**"))
-ganti(P, baris, baris + "  - [x] Tahap 6: 16 efek bawaan tab FX digambar ulang dengan shader GPU.\n")
-tulis("PENGUJIAN.md", baca("PENGUJIAN.md") +
-      "- [ ] Efek bawaan GPU: nyalakan 16 efek satu per satu dan beberapa sekaligus; cek pratinjau, kartu FX, dan MP4.\n")
-
-os.remove(__file__)

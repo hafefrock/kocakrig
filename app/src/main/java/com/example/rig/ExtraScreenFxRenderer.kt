@@ -57,6 +57,9 @@ internal fun drawFocusYellowRays(
     cy: Float,
     timeSec: Float,
 ) {
+    // Dasar kuning untuk area di luar lapisan GPU saat kamera menjauh
+    canvas.drawRect(cx - w * 2f, cy - h * 2f, cx + w * 2f, cy + h * 2f, rendererPaints().resetFill(Color.rgb(255, 190, 30)))
+    if (GpuFx.draw(canvas, cx - w, cy - h, w * 2f, h * 2f, listOf(ComicVfx.FOCUS_YELLOW), timeSec, 2f, 1280f)) return
     val maxR = hypot(w, h) * 0.95f
     val pc = rendererPaints()
     val bgPaint = pc.resetFill(Color.rgb(255, 224, 62))
@@ -126,11 +129,9 @@ internal fun drawExtraScreenFx(
     if (activeVfx.contains(ComicVfx.LIGHT_2D)) {
         Light2D.draw(canvas, w, h, timeSec)
     }
-    if (activeVfx.contains(ComicVfx.SPOTLIGHT)) {
-        drawStageSpotlight(canvas, w, h, timeSec)
-    }
-    if (activeVfx.contains(ComicVfx.VHS)) {
-        drawVhsOverlay(canvas, w, h, timeSec)
+    if (!GpuFx.draw(canvas, 0f, 0f, w, h, GpuFx.TOP.filter { it in activeVfx }, timeSec)) {
+        if (activeVfx.contains(ComicVfx.SPOTLIGHT)) drawStageSpotlight(canvas, w, h, timeSec)
+        if (activeVfx.contains(ComicVfx.VHS)) drawVhsOverlay(canvas, w, h, timeSec)
     }
 }
 
