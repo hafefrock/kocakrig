@@ -29,7 +29,8 @@ inline void wetInk(uint8_t* px, int w, int h, int stride, int rim) {
 
 /** Lukis satu coretan pensil libmypaint ke buffer RGBA (premultiplied). xy = x0,y0,x1,y1,... dalam piksel. */
 inline void renderPencil(const float* xy, int n, float radius, uint32_t argb,
-                         uint8_t* out, int w, int h, int stride, bool marker = false) {
+                         uint8_t* out, int w, int h, int stride, int mode = 0) {
+    const bool marker = mode == 1, wet = mode >= 2;  // wet: membaca warna yang sudah ada di buffer
     MyPaintBrush* brush = mypaint_brush_new();  // benih acak tetap: hasil sama di preview dan ekspor
     mypaint_brush_from_defaults(brush);
 
@@ -62,6 +63,17 @@ inline void renderPencil(const float* xy, int n, float radius, uint32_t argb,
         set(MYPAINT_BRUSH_SETTING_RADIUS_BY_RANDOM, 0.0f);
     }
 
+    if (wet) {
+        const bool water = mode == 2;
+        set(MYPAINT_BRUSH_SETTING_RADIUS_LOGARITHMIC, logf(fmaxf(radius * (water ? 1.3f : 1.1f), 0.8f)));
+        set(MYPAINT_BRUSH_SETTING_OPAQUE, water ? 0.65f : 1.0f);
+        set(MYPAINT_BRUSH_SETTING_HARDNESS, water ? 0.25f : 0.45f);
+        set(MYPAINT_BRUSH_SETTING_SMUDGE, water ? 0.35f : 1.0f);
+        set(MYPAINT_BRUSH_SETTING_SMUDGE_LENGTH, water ? 0.5f : 0.7f);
+        set(MYPAINT_BRUSH_SETTING_OFFSET_BY_RANDOM, 0.0f);
+        set(MYPAINT_BRUSH_SETTING_RADIUS_BY_RANDOM, 0.0f);
+    }
+
     MyPaintFixedTiledSurface* fixed = mypaint_fixed_tiled_surface_new(w, h);
     MyPaintSurface* surface = mypaint_fixed_tiled_surface_interface(fixed);
     // libmypaint mengisi buffer awal dengan 0xFF, jadi kosongkan dulu setiap tile
@@ -73,6 +85,14 @@ inline void renderPencil(const float* xy, int n, float radius, uint32_t argb,
             mypaint_tile_request_init(&req, 0, tx, ty, 0);
             mypaint_tiled_surface_tile_request_start(tiled, &req);
             memset(req.buffer, 0, T * T * 4 * sizeof(uint16_t));
+            if (wet) {
+                for (int y = 0; y < T && ty * T + y < h; y++)
+                    for (int x = 0; x < T && tx * T + x < w; x++) {
+                        const uint8_t* src = out + (size_t)(ty * T + y) * stride + (tx * T + x) * 4;
+                        for (int c = 0; c < 4; c++)
+                            req.buffer[(y * T + x) * 4 + c] = (uint16_t)((src[c] * 32768u + 127u) / 255u);
+                    }
+            }
             mypaint_tiled_surface_tile_request_end(tiled, &req);
         }
     }
@@ -96,7 +116,7 @@ inline void renderPencil(const float* xy, int n, float radius, uint32_t argb,
                     const uint16_t* src = req.buffer + (y * T + x) * 4;
                     uint8_t* dst = out + (size_t)(ty * T + y) * stride + (tx * T + x) * 4;
                     // Serat kertas: acak tapi tetap per piksel, diterapkan ke warna dan alpha sekaligus
-                    if (marker) {
+                    if (marker || wet) {
                         for (int c = 0; c < 4; c++) dst[c] = (uint8_t)((src[c] * 255u + (1u << 14)) >> 15);
                         continue;
                     }

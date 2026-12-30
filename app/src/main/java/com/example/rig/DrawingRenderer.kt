@@ -9,6 +9,10 @@ import com.example.model.DrawStroke
 object DrawingRenderer {
     fun draw(canvas: Canvas, strokes: List<DrawStroke>, stageW: Float, stageH: Float) {
         if (strokes.isEmpty()) return
+        if (NativePencil.needsLayer(strokes)) {
+            NativePencil.drawLayer(canvas, strokes, stageW, stageH)
+            return
+        }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND

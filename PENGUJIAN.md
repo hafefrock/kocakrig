@@ -57,3 +57,4 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Stabilizer: di tab gambar pilih 'Super', buat garis bergelombang kecil; garis jadi lebih halus dan ujungnya tetap sampai ke jari.
 - [ ] Pensil: pilih 'Pensil', gambar beberapa garis; tekstur berbutir, warna dan ukuran sesuai pilihan. Cek undo, simpan proyek, dan MP4.
 - [ ] Spidol: pilih 'Spidol', tumpuk dua garis; bagian bertumpuk lebih pekat. Cek juga APK di HP 32-bit.
+- [ ] Cat air dan smudge: gores merah, lalu cat air biru di atasnya (warna bercampur), lalu smudge melewati keduanya (warna terseret). Cek undo, simpan properti, MP4.
