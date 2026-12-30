@@ -14,9 +14,9 @@ object VowelDetector {
     private val targets = listOf(
         Triple(750f, 1300f, MouthShape.A),
         Triple(850f, 1550f, MouthShape.A),
-        Triple(300f, 2300f, MouthShape.E), // i
+        Triple(300f, 2300f, MouthShape.I),
         Triple(500f, 1900f, MouthShape.E),
-        Triple(350f, 800f, MouthShape.O), // u
+        Triple(350f, 800f, MouthShape.U),
         Triple(500f, 950f, MouthShape.O),
     )
 

@@ -40,10 +40,12 @@ object TextLipSync {
         for (c in text.lowercase()) {
             when (c) {
                 'a' -> repeat(2) { add(MouthShape.A) }
-                'i', 'e', 'é' -> repeat(2) { add(MouthShape.E) }
-                'u', 'o' -> repeat(2) { add(MouthShape.O) }
+                'i' -> repeat(2) { add(MouthShape.I) }
+                'e', 'é' -> repeat(2) { add(MouthShape.E) }
+                'u' -> repeat(2) { add(MouthShape.U) }
+                'o' -> repeat(2) { add(MouthShape.O) }
                 'm', 'b', 'p' -> add(MouthShape.IDLE)
-                'f', 'v' -> add(MouthShape.E)
+                'f', 'v' -> add(MouthShape.FV)
             }
         }
     }

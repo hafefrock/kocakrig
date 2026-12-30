@@ -213,6 +213,28 @@ private fun drawMouth(
             canvas.restore()
             canvas.drawPath(clip, linePaint)
         }
+        MouthShape.I -> {
+            val p = Path().apply {
+                moveTo(278f, 167f); cubicTo(292f, 163f, 309f, 163f, 323f, 167f)
+                cubicTo(312f, 176f, 289f, 176f, 278f, 167f); close()
+            }
+            canvas.drawPath(p, teethPaint)
+            canvas.drawPath(p, linePaint)
+        }
+        MouthShape.U -> {
+            val p = Path().apply { addOval(294f, 163f, 308f, 176f, Path.Direction.CW) }
+            canvas.drawPath(p, cavityPaint)
+            canvas.drawPath(p, linePaint)
+        }
+        MouthShape.FV -> {
+            val teeth = Path().apply {
+                moveTo(286f, 164f); lineTo(316f, 164f); lineTo(313f, 172f); lineTo(289f, 172f); close()
+            }
+            val lip = Path().apply { moveTo(284f, 170f); cubicTo(293f, 178f, 309f, 178f, 318f, 170f) }
+            canvas.drawPath(teeth, teethPaint)
+            canvas.drawPath(teeth, linePaint)
+            canvas.drawPath(lip, linePaint)
+        }
         MouthShape.SCREAM -> {
             val clip = Path().apply {
                 moveTo(278f, 160f); cubicTo(293f, 155f, 310f, 156f, 323f, 161f)

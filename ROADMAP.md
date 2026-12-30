@@ -3,7 +3,7 @@
 ## Animasi
 
 - [ ] **Auto Lip-Sync Fonem Akurat (`Rhubarb` / `Wav2Vec2` C++ / ONNX):** Mulut tokoh otomatis membaca bunyi huruf (*A, I, U, E, O, M, B, P, F, V*) dari rekaman dubbing, bukan sekadar volume suara.
-  - Sisa: bentuk mulut I, U, F/V dan M/B/P dari bunyi, serta audio MP3 impor (vokal A/E/O dari rekaman sudah ada).
+  - Sisa: F/V dan M/B/P dari bunyi (perlu model fonem; saat ini dari teks dialog). Vokal A/I/U/E/O dari rekaman dan MP3 impor sudah ada.
 
 ## Menggambar
 

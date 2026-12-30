@@ -207,6 +207,14 @@ class AudioEngine(private val context: Context) {
         var count = 0
         var sampleIdx = 0
 
+        // Untuk tebak vokal: rata-ratakan sampel sampai lajunya maksimal 16 kHz
+        val dec = max(1, (sampleRate + 15999) / 16000)
+        val vowelFrame = FloatArray(hop / dec + 1)
+        var vowelLen = 0
+        var decSum = 0f
+        var decCount = 0
+        val vowelList = ArrayList<com.example.model.MouthShape?>(256)
+
         val info = MediaCodec.BufferInfo()
         var sawInputEos = false
         var sawOutputEos = false
@@ -244,9 +252,17 @@ class AudioEngine(private val context: Context) {
                         prev = s
                         count++
                         sampleIdx++
+                        decSum += s
+                        if (++decCount == dec) {
+                            if (vowelLen < vowelFrame.size) vowelFrame[vowelLen++] = decSum / dec
+                            decSum = 0f
+                            decCount = 0
+                        }
                         if (count >= hop) {
                             rmsList.add(sqrt(sumSq / count).toFloat())
                             zcrList.add(zc.toFloat() / count)
+                            vowelList.add(VowelDetector.shapeOf(vowelFrame.copyOf(vowelLen), sampleRate / dec))
+                            vowelLen = 0
                             sumSq = 0.0
                             zc = 0
                             count = 0
@@ -263,6 +279,7 @@ class AudioEngine(private val context: Context) {
         if (count > 0) {
             rmsList.add(sqrt(sumSq / count).toFloat())
             zcrList.add(zc.toFloat() / count)
+            vowelList.add(VowelDetector.shapeOf(vowelFrame.copyOf(vowelLen), sampleRate / dec))
         }
 
         codec.stop()
@@ -273,7 +290,7 @@ class AudioEngine(private val context: Context) {
         val rms = FloatArray(rmsList.size) { (rmsList[it] / maxRms).coerceIn(0f, 1f) }
         val zcr = FloatArray(zcrList.size) { zcrList[it] }
         val durationMs = if (durationUs > 0L) durationUs / 1000L else (sampleIdx.toLong() * 1000L) / sampleRate
-        return AudioEnvelope(rms, zcr, durationMs.coerceAtLeast(500L), downsampleBars(rms, 48))
+        return AudioEnvelope(rms, zcr, durationMs.coerceAtLeast(500L), downsampleBars(rms, 48), vowelList.toTypedArray())
     }
 
     private fun downsampleBars(rms: FloatArray, targetCount: Int): List<Float> {
