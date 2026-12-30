@@ -2465,12 +2465,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     FileOutputStream(outFile).use { output -> input.copyTo(output) }
                 } != null
             }.getOrDefault(false)
+            val finalFile = if (ok) com.example.export.GreenScreen.process(outFile) else outFile
             withContext(Dispatchers.Main) {
                 if (ok) {
                     recordUndoSnapshot(force = true)
                     val st = _uiState.value
                     val newSticker = buildNewSticker(st.activeScene, st.selectedCharId, StickerType.CUSTOM_IMAGE)
-                        .copy(customImagePath = outFile.absolutePath)
+                        .copy(customImagePath = finalFile.absolutePath)
                     _uiState.update { state ->
                         val scenes = state.project.scenes.toMutableList()
                         val cur = scenes.getOrNull(state.activeSceneIndex) ?: return@update state

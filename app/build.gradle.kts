@@ -124,6 +124,8 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   // implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
+  // FFmpeg (fork komunitas ffmpeg-kit, LGPL). Hanya arm64-v8a & x86_64.
+  implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7")
   // implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)

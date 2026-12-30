@@ -1,24 +1,4 @@
-import os
-
-J = "app/src/main/java/com/example/"
-
-def baca(p):
-    return open(p, encoding="utf-8").read()
-
-def tulis(p, s):
-    open(p, "w", encoding="utf-8").write(s)
-
-def ganti(p, lama, baru):
-    s = baca(p)
-    assert s.count(lama) == 1, f"anchor tidak unik/hilang: {p}: {lama!r}"
-    tulis(p, s.replace(lama, baru))
-
-a = "  implementation(libs.moshi.kotlin)\n"
-ganti("app/build.gradle.kts", a, a +
-      "  // FFmpeg (fork komunitas ffmpeg-kit, LGPL). Hanya arm64-v8a & x86_64.\n"
-      '  implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7")\n')
-
-tulis(J + "export/GreenScreen.kt", '''package com.example.export
+package com.example.export
 
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -72,29 +52,3 @@ internal object GreenScreen {
         )
     }
 }
-''')
-
-V = J + "ui/StudioViewModel.kt"
-s = baca(V)
-i = s.index("    fun importCustomImageStickerUri(uri: Uri) {")
-j = s.index("// ---- Stage Props", i)
-blok = s[i:j]
-for lama, baru in [
-    ("            withContext(Dispatchers.Main) {\n",
-     "            val finalFile = if (ok) com.example.export.GreenScreen.process(outFile) else outFile\n"
-     "            withContext(Dispatchers.Main) {\n"),
-    (".copy(customImagePath = outFile.absolutePath)", ".copy(customImagePath = finalFile.absolutePath)"),
-]:
-    assert blok.count(lama) == 1, f"anchor impor foto: {lama!r}"
-    blok = blok.replace(lama, baru)
-tulis(V, s[:i] + blok + s[j:])
-
-P = "ROADMAP.md"
-lama = next(l for l in baca(P).splitlines(True) if l.startswith("- [ ] **Video Pro"))
-ganti(P, lama,
-      "- [ ] **FFmpeg Penuh:** *Chroma key* (green screen), transisi video kompleks (*glitch, warp, wipe*), ekspor **GIF transparan (alpha)**, serta HEVC maksimal **1080p 60 FPS**.\n"
-      "  - [x] Tahap 1: FFmpeg terpasang; **green screen** otomatis pada **+ Foto** stiker.\n")
-s = baca("PENGUJIAN.md")
-tulis("PENGUJIAN.md", s + "- [ ] FFmpeg tahap 1: impor foto berlatar hijau sebagai stiker, latar hilang; foto biasa tidak berubah.\n")
-
-os.remove(__file__)

@@ -38,3 +38,4 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Fisika tahap 2: **Benda Jatuh** memantul di lantai, berulang tiap 6 detik, sama di MP4.
 - [ ] Transisi: **Glitch** dan **Warp** antar adegan, di pratinjau, MP4, dan GIF.
 - [ ] Audio tahap 2: Tupai, Raksasa, Radio, lalu Normal; durasi tetap dan lip-sync pas.
+- [ ] FFmpeg tahap 1: impor foto berlatar hijau sebagai stiker, latar hilang; foto biasa tidak berubah.

@@ -52,7 +52,8 @@ Dokumen arah pengembangan **KocakRig** — **fitur inti tetap studio animasi vid
 
 #### Video & Audio Pro
 - [x] **Ekspor GIF (tanpa FFmpeg):** 360p · 10 FPS · tanpa suara.
-- [ ] **Video Pro (tanpa FFmpeg, WebM tidak dipakai):** *Chroma key* (green screen), transisi *glitch, warp, wipe*, **GIF transparan**, ekspor maksimal **1080p 60 FPS** dengan pilihan HEVC.
+- [ ] **FFmpeg Penuh:** *Chroma key* (green screen), transisi video kompleks (*glitch, warp, wipe*), ekspor **GIF transparan (alpha)**, serta HEVC maksimal **1080p 60 FPS**.
+  - [x] Tahap 1: FFmpeg terpasang; **green screen** otomatis pada **+ Foto** stiker.
   - [x] Transisi **Glitch** dan **Warp** (tanpa FFmpeg).
 - [ ] **Audio DSP Native (C++ / Oboe):** Rekam dubbing dengan *latency* sangat rendah, hapus noise mikrofon real-time, EQ/kompresor studio, dan efek suara (*pitch/formant shift*) halus tanpa pecah.
   - [x] Tahap 1: rekaman dubbing otomatis dibersihkan (high-pass, noise gate, kompresor, normalisasi).
