@@ -61,6 +61,7 @@ import com.example.model.CaptionFont
 import com.example.model.CaptionShape
 import com.example.ui.StudioUiState
 import com.example.ui.StudioViewModel
+import com.example.ui.autoSubtitle
 import com.example.ui.formatTimeMs
 import com.example.ui.theme.ElectricCoral
 import com.example.ui.theme.HandleSky
@@ -270,6 +271,12 @@ fun DialogTabContent(
                         color = SketchYellow,
                         maxLines = 1,
                     )
+                }
+            }
+
+            if (scene.audioPath != null) {
+                androidx.compose.material3.TextButton(onClick = { viewModel.autoSubtitle() }) {
+                    Text("Teks otomatis dari suara", color = SketchYellow)
                 }
             }
 

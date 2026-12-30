@@ -46,3 +46,4 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Audio tahap 3: rekam dubbing (Oboe) dengan mikrofon HP dan headset; coba EQ Jernih & Hangat.
 - [ ] Auto-Cutout: **+ Foto**, pilih stikernya, tekan **Potong Latar** dalam mode pesawat; latar hilang, Undo mengembalikan, hasil ikut MP4.
 - [ ] Lip-Sync teks: isi teks dialog 'mama papa ibu', rekam kalimat yang sama; mulut rapat di M/P/B dan membulat di U. Kosongkan teks: mulut tetap bergerak mengikuti volume. Cek MP4 dan GIF.
+- [ ] Auto-Subtitle: rekam kalimat pendek, tekan **Teks otomatis dari suara** dalam mode pesawat; teks terisi, catat lama proses dan kata yang salah. Coba juga impor MP3.

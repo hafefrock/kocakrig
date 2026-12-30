@@ -22,3 +22,19 @@ add_library(meshwarp SHARED meshwarp.cpp cape.cpp voicedsp.cpp drop.cpp warp.cpp
 target_link_libraries(meshwarp PRIVATE box2d oboe)
 # Halaman memori 16 KB (Android 15+)
 target_link_options(meshwarp PRIVATE "-Wl,-z,max-page-size=16384")
+
+# Auto-Subtitle (whisper.cpp). -O3 wajib: tanpa optimasi, build debug sangat lambat.
+add_compile_options(-O3)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(whisper
+    GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp.git
+    GIT_TAG v1.8.2)
+FetchContent_MakeAvailable(whisper)
+
+add_library(whisperjni SHARED whisperjni.cpp)
+target_link_libraries(whisperjni PRIVATE whisper)
+target_link_options(whisperjni PRIVATE "-Wl,-z,max-page-size=16384")
