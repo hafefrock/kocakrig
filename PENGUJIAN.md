@@ -43,3 +43,4 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Kamera: **Goyang, Hentak, Ikuti, Blur** satu per satu dan bersamaan; hasil MP4 sama dengan pratinjau.
 - [ ] Fisika tahap 3: **Topi Goyang** dan **Tali Fisika** di semua arah hadap; sama di MP4.
 - [ ] FFmpeg tahap 2: latar Green Scr, ekspor GIF transparan; ekspor **1080p HEVC** bisa diputar.
+- [ ] Audio tahap 3: rekam dubbing (Oboe) dengan mikrofon HP dan headset; coba EQ Jernih & Hangat.

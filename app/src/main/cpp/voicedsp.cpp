@@ -98,7 +98,34 @@ std::vector<float> shiftPitch(const std::vector<float> &x, float ratio, int rate
     return result;
 }
 
-// mode: 1 tupai, 2 raksasa, 3 radio
+// EQ: biquad shelf / peak (rumus Audio EQ Cookbook). type: 0 low shelf, 1 peak, 2 high shelf
+void equalize(std::vector<float> &x, int rate, int type, float freq, float db) {
+    const float a = std::pow(10.0f, db / 40.0f);
+    const float w = 2.0f * 3.14159265f * freq / rate;
+    const float c = std::cos(w), alpha = std::sin(w) / 1.41421356f;
+    const float k = 2.0f * std::sqrt(a) * alpha;
+    float b0, b1, b2, a0, a1, a2;
+    if (type == 1) {
+        b0 = 1 + alpha * a; b1 = -2 * c; b2 = 1 - alpha * a;
+        a0 = 1 + alpha / a; a1 = -2 * c; a2 = 1 - alpha / a;
+    } else {
+        const float s = type == 0 ? 1.0f : -1.0f;
+        b0 = a * ((a + 1) - s * (a - 1) * c + k);
+        b1 = s * 2 * a * ((a - 1) - s * (a + 1) * c);
+        b2 = a * ((a + 1) - s * (a - 1) * c - k);
+        a0 = (a + 1) + s * (a - 1) * c + k;
+        a1 = -s * 2 * ((a - 1) + s * (a + 1) * c);
+        a2 = (a + 1) + s * (a - 1) * c - k;
+    }
+    float x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (float &v : x) {
+        const float y = (b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0;
+        x2 = x1; x1 = v; y2 = y1; y1 = y;
+        v = y;
+    }
+}
+
+// mode: 1 tupai, 2 raksasa, 3 radio, 4 jernih, 5 hangat
 void effect(std::vector<int16_t> &pcm, int rate, int mode) {
     const int n = pcm.size();
     if (n == 0 || rate <= 0) return;
@@ -115,6 +142,20 @@ void effect(std::vector<int16_t> &pcm, int rate, int mode) {
             base += kh * (low - base);
             v = std::tanh((low - base) * 4.0f) * 0.7f;
         }
+    }
+    if (mode == 4) {
+        equalize(x, rate, 0, 200.0f, -4.0f);
+        equalize(x, rate, 1, 3000.0f, 5.0f);
+        equalize(x, rate, 2, 5000.0f, 3.0f);
+    }
+    if (mode == 5) {
+        equalize(x, rate, 0, 250.0f, 6.0f);
+        equalize(x, rate, 2, 4000.0f, -4.0f);
+    }
+    if (mode >= 4) {
+        float peak = 0;
+        for (float v : x) peak = std::max(peak, std::fabs(v));
+        if (peak > 0.95f) for (float &v : x) v *= 0.95f / peak;
     }
     for (int i = 0; i < n; ++i) pcm[i] = static_cast<int16_t>(std::clamp(x[i], -1.0f, 1.0f) * 32767.0f);
 }

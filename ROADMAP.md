@@ -57,10 +57,10 @@ Dokumen arah pengembangan **KocakRig** — **fitur inti tetap studio animasi vid
   - [x] Tahap 1: FFmpeg terpasang; **green screen** otomatis pada **+ Foto** stiker.
   - [x] Tahap 2: **GIF transparan** (latar Green Scr) dan ekspor **1080p HEVC**. Glitch & Warp memakai renderer sendiri.
   - [x] Transisi **Glitch** dan **Warp** (tanpa FFmpeg).
-- [ ] **Audio DSP Native (C++ / Oboe):** Rekam dubbing dengan *latency* sangat rendah, hapus noise mikrofon real-time, EQ/kompresor studio, dan efek suara (*pitch/formant shift*) halus tanpa pecah.
+- [x] **Audio DSP Native (C++ / Oboe):** Rekam dubbing dengan *latency* sangat rendah, hapus noise mikrofon real-time, EQ/kompresor studio, dan efek suara (*pitch/formant shift*) halus tanpa pecah.
   - [x] Tahap 1: rekaman dubbing otomatis dibersihkan (high-pass, noise gate, kompresor, normalisasi).
   - [x] Tahap 2: efek suara **Tupai, Raksasa, Radio** (tab Audio, Mixer) tanpa mengubah durasi.
-  - [ ] Berikutnya: latency rendah (Oboe) dan EQ.
+  - [x] Tahap 3: rekaman latency rendah (**Oboe**) dan **EQ** preset *Jernih / Hangat*.
 
 #### AI Offline Besar (`.onnx` / `.bin` — 100% Tanpa Internet)
 - [ ] **Auto Lip-Sync Fonem Akurat (`Rhubarb` / `Wav2Vec2` C++ / ONNX):** Mulut tokoh otomatis membaca bunyi huruf (*A, I, U, E, O, M, B, P, F, V*) dari rekaman dubbing, bukan sekadar volume suara.

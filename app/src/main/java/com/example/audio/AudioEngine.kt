@@ -441,20 +441,22 @@ class AudioEngine(private val context: Context) {
         return runCatching {
             val outFile = File(recordingsDir, "dub_${sceneId}_${System.currentTimeMillis()}.wav")
             recordingFile = outFile
-            val rec = AudioRecord(
+            // Oboe lebih dulu; AudioRecord sebagai cadangan
+            val oboe = runCatching { OboeInput.open(sampleRate) }.getOrDefault(false)
+            val rec = if (oboe) null else AudioRecord(
                 MediaRecorder.AudioSource.MIC,
                 sampleRate,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
                 minBuf * 2,
             )
-            if (rec.state != AudioRecord.STATE_INITIALIZED) {
+            if (rec != null && rec.state != AudioRecord.STATE_INITIALIZED) {
                 rec.release()
                 return@runCatching false
             }
             audioRecord = rec
             isRecordingFlag = true
-            rec.startRecording()
+            rec?.startRecording()
 
             recordThread = Thread {
                 val pcmOut = FileOutputStream(outFile)
@@ -465,7 +467,7 @@ class AudioEngine(private val context: Context) {
                 val bb = ByteArray(buffer.size * 2)
 
                 while (isRecordingFlag) {
-                    val read = rec.read(buffer, 0, buffer.size)
+                    val read = rec?.read(buffer, 0, buffer.size) ?: OboeInput.read(buffer)
                     if (read > 0) {
                         var sumSq = 0.0
                         var zc = 0
@@ -486,6 +488,7 @@ class AudioEngine(private val context: Context) {
                         onLiveLevel(rms, zcr)
                     }
                 }
+                if (oboe) OboeInput.close()
                 pcmOut.flush()
                 pcmOut.close()
                 writeWavHeader(outFile, totalBytes, sampleRate, 1, 16)
