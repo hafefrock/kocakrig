@@ -30,7 +30,7 @@ import java.io.File
 
 /**
  * Renders a real offscreen mini-stage preview of a project's first scene
- * (background, characters including Classic/Alien, accessories, props, stickers)
+ * (background, characters including Classic, accessories, props, stickers)
  * on a background thread using the thread-safe CharacterCanvasRenderer.
  */
 @Composable

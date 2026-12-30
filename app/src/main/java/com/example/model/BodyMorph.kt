@@ -6,7 +6,7 @@ import kotlin.random.Random
 
 /**
  * Ear/horn/antenna style drawn seamlessly onto the character silhouette.
- * [DEFAULT] preserves the exact original Classic ears or Alien antennae.
+ * [DEFAULT] preserves the exact original Classic ears.
  */
 enum class EarStyle(val label: String) {
     DEFAULT("Bawaan"),
