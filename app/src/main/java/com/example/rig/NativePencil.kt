@@ -17,12 +17,12 @@ object NativePencil {
         override fun sizeOf(key: String, value: Stamp) = value.bitmap.byteCount
     }
 
-    private external fun render(points: FloatArray, radius: Float, color: Int, bitmap: Bitmap)
+    private external fun render(points: FloatArray, radius: Float, color: Int, bitmap: Bitmap, marker: Boolean)
 
     /** false kalau library native tidak tersedia; pemanggil menggambar garis biasa. */
     fun draw(canvas: Canvas, stroke: DrawStroke, stageW: Float, stageH: Float): Boolean {
         if (!loaded) return false
-        val key = "${stroke.id}:${stroke.points.hashCode()}:${stroke.colorHex}:${stroke.width}:$stageW:$stageH"
+        val key = "${stroke.brush}:${stroke.id}:${stroke.points.hashCode()}:${stroke.colorHex}:${stroke.width}:$stageW:$stageH"
         val stamp = cache.get(key) ?: build(stroke, stageW, stageH).also { cache.put(key, it) }
         canvas.drawBitmap(stamp.bitmap, stamp.left, stamp.top, null)
         return true
@@ -42,7 +42,7 @@ object NativePencil {
             xy[2 * i + 1] = p.y * stageH - top
         }
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        render(xy, radius, stroke.colorHex.toInt(), bitmap)
+        render(xy, radius, stroke.colorHex.toInt(), bitmap, stroke.brush == "marker")
         return Stamp(bitmap, left, top)
     }
 }

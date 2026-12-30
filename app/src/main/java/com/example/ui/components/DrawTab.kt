@@ -96,7 +96,7 @@ fun DrawTabContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            listOf("Garis" to "line", "Pensil" to "pencil").forEach { (label, kind) ->
+            listOf("Garis" to "line", "Pensil" to "pencil", "Spidol" to "marker").forEach { (label, kind) ->
                 StudioChip(
                     label = label,
                     selected = !brush.eraser && brush.brush == kind,

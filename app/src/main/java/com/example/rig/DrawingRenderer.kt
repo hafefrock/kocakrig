@@ -18,7 +18,7 @@ object DrawingRenderer {
         for (stroke in strokes) {
             val pts = stroke.points
             if (pts.isEmpty()) continue
-            if (stroke.brush == "pencil" && NativePencil.draw(canvas, stroke, stageW, stageH)) continue
+            if (stroke.brush != "line" && NativePencil.draw(canvas, stroke, stageW, stageH)) continue
             paint.color = stroke.colorHex.toInt()
             paint.strokeWidth = stroke.width * side
             if (pts.size == 1) {

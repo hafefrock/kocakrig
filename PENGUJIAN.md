@@ -56,3 +56,4 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Mulut F/V: isi teks dialog 'vivo fafa'; gigi atas menyentuh bibir bawah.
 - [ ] Stabilizer: di tab gambar pilih 'Super', buat garis bergelombang kecil; garis jadi lebih halus dan ujungnya tetap sampai ke jari.
 - [ ] Pensil: pilih 'Pensil', gambar beberapa garis; tekstur berbutir, warna dan ukuran sesuai pilihan. Cek undo, simpan proyek, dan MP4.
+- [ ] Spidol: pilih 'Spidol', tumpuk dua garis; bagian bertumpuk lebih pekat. Cek juga APK di HP 32-bit.
