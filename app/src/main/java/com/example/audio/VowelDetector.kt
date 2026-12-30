@@ -16,7 +16,9 @@ object VowelDetector {
         Triple(850f, 1550f, MouthShape.A),
         Triple(300f, 2300f, MouthShape.I),
         Triple(500f, 1900f, MouthShape.E),
+        Triple(700f, 2050f, MouthShape.E),
         Triple(350f, 800f, MouthShape.U),
+        Triple(450f, 750f, MouthShape.O),
         Triple(500f, 950f, MouthShape.O),
     )
 
