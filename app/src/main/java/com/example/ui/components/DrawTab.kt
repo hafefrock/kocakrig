@@ -96,6 +96,20 @@ fun DrawTabContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            listOf("Garis" to "line", "Pensil" to "pencil").forEach { (label, kind) ->
+                StudioChip(
+                    label = label,
+                    selected = !brush.eraser && brush.brush == kind,
+                    onClick = { viewModel.setBrush(brush.copy(brush = kind, eraser = false)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             listOf("Bebas" to 0f, "Halus" to 0.55f, "Super" to 0.82f).forEach { (label, strength) ->
                 StudioChip(
                     label = label,

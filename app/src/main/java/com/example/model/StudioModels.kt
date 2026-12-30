@@ -538,6 +538,7 @@ data class DrawStroke(
     val points: List<Vec2> = emptyList(),
     val colorHex: Long = 0xFF1A1A1A,
     val width: Float = 0.016f,
+    val brush: String = "line",
 )
 
 data class BrushSettings(
@@ -545,6 +546,7 @@ data class BrushSettings(
     val width: Float = 0.016f,
     val eraser: Boolean = false,
     val stabilizer: Float = 0f,
+    val brush: String = "line",
 )
 
 @JsonClass(generateAdapter = true)
