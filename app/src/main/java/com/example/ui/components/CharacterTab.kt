@@ -49,7 +49,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -118,88 +117,13 @@ private fun CharacterGalleryView(
     onAddFromTemplate: (com.example.model.CustomCharacterTemplate) -> Unit,
     onEditCharacter: (String) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // 1. Plain mini-preview picker (no text labels on cards)
-        SectionLabel("Tambah Karakter")
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            BodyStyle.selectable.forEach { style ->
-                val plainPreview = remember(style) {
-                    CharacterState(
-                        id = "preview_${style.name}",
-                        name = style.label,
-                        bodyColorHex = 0xFFFFFE22L,
-                        bodyStyle = style,
-                        view = RigView.FRONT,
-                        accessory = AccessoryType.NONE,
-                        extraAccessories = emptyList(),
-                        handProp = HandPropType.NONE,
-                    )
-                }
-                CharacterMiniPreviewCard(
-                    previewChar = plainPreview,
-                    selected = false,
-                    accent = SketchYellow,
-                    onAccent = OnSketchYellow,
-                    contentDescription = "Tambah karakter polos ${style.label}",
-                    tag = "gallery_add_${style.name.lowercase()}",
-                    onClick = { onAddByStyle(style) },
-                    showAddBadge = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(86.dp),
-                )
-            }
-        }
+    var picking by remember { mutableStateOf(false) }
+    // Panggung kosong: daftar tokoh langsung ditampilkan.
+    val showPicker = picking || charactersOnStage.isEmpty()
 
-        // 1b. Saved custom characters created from Dashboard
-        if (customCharacters.isNotEmpty()) {
-            SectionLabel("Karakter Kustom (${customCharacters.size})")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                customCharacters.forEach { tpl ->
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                        modifier = Modifier
-                            .width(74.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onAddFromTemplate(tpl) }
-                            .testTag("gallery_custom_${tpl.id}"),
-                    ) {
-                        CharacterMiniPreviewCard(
-                            previewChar = tpl.character,
-                            selected = false,
-                            accent = HandleSky,
-                            onAccent = StudioBg,
-                            contentDescription = "Tambah ${tpl.name}",
-                            tag = "gallery_custom_card_${tpl.id}",
-                            onClick = { onAddFromTemplate(tpl) },
-                            showAddBadge = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(70.dp),
-                        )
-                        Text(
-                            text = tpl.name,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-
-        // 2. Characters currently on stage — tap any card to open Edit mode
-        if (charactersOnStage.isNotEmpty()) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!showPicker) {
+            // Tokoh di panggung, lalu tombol + untuk menambah
             SectionLabel("Di Panggung (${charactersOnStage.size}) · Ketuk untuk edit")
             Row(
                 modifier = Modifier
@@ -263,8 +187,118 @@ private fun CharacterGalleryView(
                         )
                     }
                 }
+                Box(
+                    modifier = Modifier
+                        .width(74.dp)
+                        .height(72.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(2.dp, SketchYellow, RoundedCornerShape(12.dp))
+                        .clickable { picking = true }
+                        .semantics { contentDescription = "Tambah tokoh" }
+                        .testTag("gallery_add_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = SketchYellow,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                SectionLabel("Pilih Tokoh")
+                if (charactersOnStage.isNotEmpty()) {
+                    TextButton(
+                        onClick = { picking = false },
+                        modifier = Modifier.testTag("gallery_picker_close"),
+                    ) {
+                        Text("Batal", color = TextSecondary)
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BodyStyle.selectable.forEach { style ->
+                    val plainPreview = remember(style) {
+                        CharacterState(
+                            id = "preview_${style.name}",
+                            name = style.label,
+                            bodyColorHex = 0xFFFFFE22L,
+                            bodyStyle = style,
+                            view = RigView.FRONT,
+                            accessory = AccessoryType.NONE,
+                            extraAccessories = emptyList(),
+                            handProp = HandPropType.NONE,
+                        )
+                    }
+                    PickerCard(
+                        previewChar = plainPreview,
+                        label = style.label,
+                        tag = "gallery_add_${style.name.lowercase()}",
+                        onClick = {
+                            picking = false
+                            onAddByStyle(style)
+                        },
+                    )
+                }
+                customCharacters.forEach { tpl ->
+                    PickerCard(
+                        previewChar = tpl.character,
+                        label = tpl.name,
+                        tag = "gallery_custom_${tpl.id}",
+                        onClick = {
+                            picking = false
+                            onAddFromTemplate(tpl)
+                        },
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun PickerCard(
+    previewChar: CharacterState,
+    label: String,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = Modifier.width(74.dp),
+    ) {
+        CharacterMiniPreviewCard(
+            previewChar = previewChar,
+            selected = false,
+            accent = SketchYellow,
+            onAccent = OnSketchYellow,
+            contentDescription = "Tambah $label",
+            tag = tag,
+            onClick = onClick,
+            showAddBadge = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(72.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -352,7 +386,7 @@ private fun CharacterEditView(
         }
 
         SubToggleBar(
-            options = listOf("Gaya", "Detail"),
+            options = listOf("Tampilan", "Garis", "Lainnya"),
             selectedIndex = subTab,
             onSelect = { subTab = it },
         )
@@ -537,31 +571,24 @@ private fun CharacterEditView(
                     }
                 }
             }
-        } else {
-            // Sub-tab 2: Detail
-            CompactSliderRow(
-                label = if (hasScaleKf) "Ukuran ◆" else "Ukuran",
-                value = effectiveChar.scale,
-                range = 0.5f..1.5f,
-                valueLabel = "${(effectiveChar.scale * 100).toInt()}%",
-                onValueChange = viewModel::setCharScale,
+        } else if (subTab == 1) {
+            // Sub-tab 2: semua pengaturan garis
+            ToggleOptionChip(
+                label = "Garis tepi",
+                checked = ch.outlineEnabled,
+                onToggle = viewModel::setOutlineEnabled,
+                modifier = Modifier.fillMaxWidth(),
+                tag = "toggle_outline",
             )
-            Box(modifier = Modifier.alpha(if (ch.outlineEnabled) 1f else 0.45f)) {
+            if (ch.outlineEnabled) {
                 CompactSliderRow(
-                    label = "Outline",
+                    label = "Tebal",
                     value = ch.outlineWidth,
                     range = 2f..14f,
-                    valueLabel = if (ch.outlineEnabled) "${ch.outlineWidth.toInt()}px" else "Mati",
-                    onValueChange = { if (ch.outlineEnabled) viewModel.setOutlineWidth(it) },
+                    valueLabel = "${ch.outlineWidth.toInt()}px",
+                    onValueChange = viewModel::setOutlineWidth,
                 )
             }
-            CompactSliderRow(
-                label = "Lentur",
-                value = ch.meshStrength,
-                range = 0f..2f,
-                valueLabel = "${(ch.meshStrength * 100).toInt()}%",
-                onValueChange = viewModel::setMeshStrength,
-            )
             CompactSliderRow(
                 label = "Kasar",
                 value = ch.roughness,
@@ -570,24 +597,33 @@ private fun CharacterEditView(
                 onValueChange = viewModel::setRoughness,
             )
 
+            ToggleOptionChip(
+                label = "Garis bergetar (Boil)",
+                checked = ch.lineBoil,
+                onToggle = viewModel::setLineBoil,
+                modifier = Modifier.fillMaxWidth(),
+                tag = "toggle_boil",
+            )
+        } else {
+            // Sub-tab 3: Lainnya
+            CompactSliderRow(
+                label = if (hasScaleKf) "Ukuran ◆" else "Ukuran",
+                value = effectiveChar.scale,
+                range = 0.5f..1.5f,
+                valueLabel = "${(effectiveChar.scale * 100).toInt()}%",
+                onValueChange = viewModel::setCharScale,
+            )
+            CompactSliderRow(
+                label = "Lentur",
+                value = ch.meshStrength,
+                range = 0f..2f,
+                valueLabel = "${(ch.meshStrength * 100).toInt()}%",
+                onValueChange = viewModel::setMeshStrength,
+            )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                ToggleOptionChip(
-                    label = "Garis",
-                    checked = ch.outlineEnabled,
-                    onToggle = viewModel::setOutlineEnabled,
-                    modifier = Modifier.weight(1f),
-                    tag = "toggle_outline",
-                )
-                ToggleOptionChip(
-                    label = "Boil",
-                    checked = ch.lineBoil,
-                    onToggle = viewModel::setLineBoil,
-                    modifier = Modifier.weight(1f),
-                    tag = "toggle_boil",
-                )
                 ToggleOptionChip(
                     label = "Kaki",
                     checked = ch.withFeet,

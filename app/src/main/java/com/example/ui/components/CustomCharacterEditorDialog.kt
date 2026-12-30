@@ -176,20 +176,6 @@ fun CustomCharacterEditorDialog(
                         .testTag("custom_char_name_input"),
                 )
 
-                // Body Style
-                Text("Bentuk", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    BodyStyle.selectable.forEach { style ->
-                        StudioChip(
-                            label = style.label,
-                            selected = draft.bodyStyle == style,
-                            onClick = { draft = draft.copy(bodyStyle = style) },
-                            modifier = Modifier.weight(1f),
-                            tag = "custom_char_style_${style.name.lowercase()}",
-                        )
-                    }
-                }
-
                 // Facing Direction
                 Text("Arah", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
