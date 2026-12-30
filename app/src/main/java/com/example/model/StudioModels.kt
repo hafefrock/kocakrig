@@ -167,6 +167,7 @@ enum class ComicVfx(
     LIGHT_2D("Cahaya 2D", false, VfxCategory.FILTER),
     MESH_WARP("Lentur Mesh", false, VfxCategory.FILTER),
     CAPE("Jubah Fisika", false, VfxCategory.FILTER),
+    PHYSICS_DROP("Benda Jatuh", false, VfxCategory.ACTION),
     GPU_RAIN("Hujan GPU", false, VfxCategory.WEATHER),
     GPU_SMOKE("Asap GPU", false, VfxCategory.WEATHER),
     GPU_FIRE("Api GPU", false, VfxCategory.WEATHER),
@@ -469,6 +470,8 @@ enum class SceneTransition(val label: String) {
     SLIDE_LEFT("Geser"),
     WIPE("Wipe"),
     IRIS("Iris"),
+    GLITCH("Glitch"),
+    WARP("Warp"),
 }
 
 data class SceneGroupSummary(

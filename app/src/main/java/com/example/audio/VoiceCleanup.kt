@@ -30,5 +30,29 @@ internal object VoiceCleanup {
         }
     }
 
+    private val suffix = Regex("_fx[0-9]$")
+
+    /** Rekaman asli (tanpa efek) dari [path], atau null jika bukan rekaman aplikasi. */
+    fun sourceOf(path: String?): File? {
+        val file = File(path ?: return null)
+        if (!file.name.startsWith("dub_") || file.extension != "wav") return null
+        val source = File(file.parentFile, file.nameWithoutExtension.replace(suffix, "") + ".wav")
+        return source.takeIf { it.exists() }
+    }
+
+    /** Membuat salinan [source] berefek [mode]; 0 mengembalikan [source]. */
+    fun applyEffect(source: File, mode: Int): File {
+        if (mode == 0) return source
+        val bytes = source.readBytes()
+        val count = (bytes.size - HEADER) / 2
+        val pcm = ShortArray(count)
+        ByteBuffer.wrap(bytes, HEADER, count * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm)
+        effect(pcm, 16000, mode)
+        ByteBuffer.wrap(bytes, HEADER, count * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(pcm)
+        return File(source.parentFile, source.nameWithoutExtension + "_fx$mode.wav").apply { writeBytes(bytes) }
+    }
+
+    private external fun effect(pcm: ShortArray, sampleRate: Int, mode: Int)
+
     private external fun process(pcm: ShortArray, sampleRate: Int)
 }

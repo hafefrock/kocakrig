@@ -627,6 +627,23 @@ private fun MixerSubTab(
             tag = "mixer_bgm",
         )
 
+        if (com.example.audio.VoiceCleanup.sourceOf(scene.audioPath) != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf("Normal", "Tupai", "Raksasa", "Radio").forEachIndexed { mode, nama ->
+                    val path = scene.audioPath.orEmpty()
+                    StudioChip(
+                        label = nama,
+                        selected = if (mode == 0) !path.contains("_fx") else path.endsWith("_fx$mode.wav"),
+                        onClick = { viewModel.applyVoiceEffect(mode) },
+                        accent = HandleSky,
+                        onAccent = StudioBg,
+                        modifier = Modifier.weight(1f),
+                        tag = "voice_fx_$mode",
+                    )
+                }
+            }
+        }
+
         StudioChip(
             label = if (proj.bgmAutoDuck) "✓ Auto-Ducking: Musik kecil saat dialog" else "Auto-Ducking: Mati",
             selected = proj.bgmAutoDuck,

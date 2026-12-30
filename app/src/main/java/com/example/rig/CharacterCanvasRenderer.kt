@@ -402,6 +402,30 @@ object CharacterCanvasRenderer {
 
         when (transition) {
             SceneTransition.NONE -> drawCurrent()
+            SceneTransition.GLITCH -> {
+                val old = p < 0.5f
+                TransitionFx.glitch(canvas, stageW, stageH, p) { target ->
+                    renderScene(
+                        target, stageW, stageH, if (old) prevScene ?: scene else scene,
+                        if (old) prevTimeSec else timeSec, if (old) prevBgBitmap else bgBitmap,
+                        null, 0f, null, false, 1, isExport, titleTypeface, null,
+                        captionFonts, false, if (old) prevTimeSec else captionTimeSec,
+                        isPreviewingCaption = old, selectedPropId = null,
+                    )
+                }
+            }
+            SceneTransition.WARP -> {
+                val old = p < 0.5f
+                TransitionFx.warp(canvas, stageW, stageH, p) { target ->
+                    renderScene(
+                        target, stageW, stageH, if (old) prevScene ?: scene else scene,
+                        if (old) prevTimeSec else timeSec, if (old) prevBgBitmap else bgBitmap,
+                        null, 0f, null, false, 1, isExport, titleTypeface, null,
+                        captionFonts, false, if (old) prevTimeSec else captionTimeSec,
+                        isPreviewingCaption = old, selectedPropId = null,
+                    )
+                }
+            }
             SceneTransition.FADE -> {
                 if (prevScene != null) {
                     drawPrevious()

@@ -60,6 +60,65 @@ void process(int16_t *pcm, int n, int rate) {
     }
 }
 
+// Geser nada tanpa mengubah durasi (WSOLA lalu resampling), agar lip-sync tetap pas.
+std::vector<float> shiftPitch(const std::vector<float> &x, float ratio, int rate) {
+    const int n = x.size();
+    const int win = rate / 25, hop = win / 2, seek = rate / 100;
+    const int len = static_cast<int>(n * ratio) + win;
+    std::vector<float> stretched(len, 0.0f);
+    int prev = 0;
+    for (int out = 0; out + win < len; out += hop) {
+        int pos = static_cast<int>(out / ratio);
+        if (out > 0) {
+            const int ideal = prev + hop;
+            float best = -1e30f;
+            int bestPos = pos;
+            for (int d = -seek; d <= seek; d += 2) {
+                const int c = pos + d;
+                if (c < 0 || c + hop >= n || ideal + hop >= n) continue;
+                float score = 0;
+                for (int i = 0; i < hop; i += 4) score += x[c + i] * x[ideal + i];
+                if (score > best) { best = score; bestPos = c; }
+            }
+            pos = bestPos;
+        }
+        for (int i = 0; i < win; ++i) {
+            const float hann = 0.5f - 0.5f * std::cos(2.0f * 3.14159265f * i / win);
+            if (pos + i < n) stretched[out + i] += x[pos + i] * hann;
+        }
+        prev = pos;
+    }
+    std::vector<float> result(n);
+    for (int i = 0; i < n; ++i) {
+        const float s = i * ratio;
+        const int k = static_cast<int>(s);
+        const float f = s - k;
+        result[i] = k + 1 < len ? stretched[k] * (1 - f) + stretched[k + 1] * f : 0.0f;
+    }
+    return result;
+}
+
+// mode: 1 tupai, 2 raksasa, 3 radio
+void effect(std::vector<int16_t> &pcm, int rate, int mode) {
+    const int n = pcm.size();
+    if (n == 0 || rate <= 0) return;
+    std::vector<float> x(n);
+    for (int i = 0; i < n; ++i) x[i] = pcm[i] / 32768.0f;
+    if (mode == 1) x = shiftPitch(x, 1.45f, rate);
+    if (mode == 2) x = shiftPitch(x, 0.72f, rate);
+    if (mode == 3) {
+        float low = 0, base = 0;
+        const float kl = 1 - std::exp(-2.0f * 3.14159265f * 2800.0f / rate);
+        const float kh = 1 - std::exp(-2.0f * 3.14159265f * 500.0f / rate);
+        for (float &v : x) {
+            low += kl * (v - low);
+            base += kh * (low - base);
+            v = std::tanh((low - base) * 4.0f) * 0.7f;
+        }
+    }
+    for (int i = 0; i < n; ++i) pcm[i] = static_cast<int16_t>(std::clamp(x[i], -1.0f, 1.0f) * 32767.0f);
+}
+
 }  // namespace
 
 extern "C" JNIEXPORT void JNICALL
@@ -68,5 +127,14 @@ Java_com_example_audio_VoiceCleanup_process(JNIEnv *env, jobject, jshortArray pc
     std::vector<int16_t> buffer(n);
     env->GetShortArrayRegion(pcm, 0, n, reinterpret_cast<jshort *>(buffer.data()));
     process(buffer.data(), n, rate);
+    env->SetShortArrayRegion(pcm, 0, n, reinterpret_cast<const jshort *>(buffer.data()));
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_audio_VoiceCleanup_effect(JNIEnv *env, jobject, jshortArray pcm, jint rate, jint mode) {
+    const jsize n = env->GetArrayLength(pcm);
+    std::vector<int16_t> buffer(n);
+    env->GetShortArrayRegion(pcm, 0, n, reinterpret_cast<jshort *>(buffer.data()));
+    effect(buffer, rate, mode);
     env->SetShortArrayRegion(pcm, 0, n, reinterpret_cast<const jshort *>(buffer.data()));
 }

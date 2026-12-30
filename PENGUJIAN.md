@@ -1,5 +1,7 @@
 # Daftar Pengujian per Tahap
 
+Dijalankan setelah seluruh roadmap selesai. Ekspor diuji sampai maksimal 1080p 60 FPS.
+
 Pasang APK dari GitHub Actions (Build APK, artefak KocakRig-debug-apk).
 Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 
@@ -31,3 +33,8 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 ## Umum
 - [ ] Buka, simpan, backup (.kocak), dan ekspor MP4/GIF tetap normal.
 - [ ] Tidak ada force close saat menyalakan semua efek sekaligus.
+
+## Tambahan
+- [ ] Fisika tahap 2: **Benda Jatuh** memantul di lantai, berulang tiap 6 detik, sama di MP4.
+- [ ] Transisi: **Glitch** dan **Warp** antar adegan, di pratinjau, MP4, dan GIF.
+- [ ] Audio tahap 2: Tupai, Raksasa, Radio, lalu Normal; durasi tetap dan lip-sync pas.

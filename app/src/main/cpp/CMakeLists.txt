@@ -13,7 +13,7 @@ FetchContent_Declare(box2d
     GIT_TAG v2.4.2)
 FetchContent_MakeAvailable(box2d)
 
-add_library(meshwarp SHARED meshwarp.cpp cape.cpp voicedsp.cpp)
+add_library(meshwarp SHARED meshwarp.cpp cape.cpp voicedsp.cpp drop.cpp warp.cpp)
 target_link_libraries(meshwarp PRIVATE box2d)
 # Halaman memori 16 KB (Android 15+)
 target_link_options(meshwarp PRIVATE "-Wl,-z,max-page-size=16384")
