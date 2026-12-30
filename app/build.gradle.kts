@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 
 plugins {
@@ -14,7 +15,7 @@ if (!cutoutModel.exists()) {
   cutoutModel.parentFile.mkdirs()
   val bytes = uri("https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx")
     .toURL().readBytes()
-  val hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+  val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
     .joinToString("") { "%02x".format(it) }
   check(hash == "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8") {
     "Checksum u2netp.onnx tidak cocok"
