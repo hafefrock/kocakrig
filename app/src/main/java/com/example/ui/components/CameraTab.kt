@@ -151,6 +151,29 @@ fun CameraTabContent(
             )
         }
 
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            val active = uiState.activeScene
+            listOf(
+                Triple("Goyang", active.camShake, viewModel::toggleCamShake),
+                Triple("Hentak", active.camPunch, viewModel::toggleCamPunch),
+                Triple("Ikuti", active.camFollowId != null, viewModel::toggleCamFollow),
+                Triple("Blur", active.camBlur, viewModel::toggleCamBlur),
+            ).forEach { (nama, aktif, aksi) ->
+                StudioChip(
+                    label = nama,
+                    selected = aktif,
+                    onClick = { aksi() },
+                    accent = HandleSky,
+                    onAccent = StudioBg,
+                    modifier = Modifier.weight(1f),
+                    tag = "cam_fx_$nama",
+                )
+            }
+        }
+
         // Persistent bottom actions: Reset + Save Camera Keyframe
         Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),

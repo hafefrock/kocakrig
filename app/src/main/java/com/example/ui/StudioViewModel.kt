@@ -1675,6 +1675,16 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         applyCameraChange(eff.camera, eff.camZoom, eff.camX, eff.camY, tilt.coerceIn(-18f, 18f), forceCue = false)
     }
 
+    fun toggleCamShake() = updateActiveScene { it.copy(camShake = !it.camShake) }
+    fun toggleCamPunch() = updateActiveScene { it.copy(camPunch = !it.camPunch) }
+    fun toggleCamBlur() = updateActiveScene { it.copy(camBlur = !it.camBlur) }
+    fun toggleCamFollow() {
+        val selected = _uiState.value.selectedCharId
+        updateActiveScene {
+            it.copy(camFollowId = if (it.camFollowId == null) selected ?: it.characters.firstOrNull()?.id else null)
+        }
+    }
+
     fun resetCamera() {
         cancelCameraPreview()
         updateActiveScene { sc ->

@@ -40,3 +40,4 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Audio tahap 2: Tupai, Raksasa, Radio, lalu Normal; durasi tetap dan lip-sync pas.
 - [ ] FFmpeg tahap 1: impor foto berlatar hijau sebagai stiker, latar hilang; foto biasa tidak berubah.
 - [ ] Efek bawaan GPU: nyalakan 16 efek satu per satu dan beberapa sekaligus; cek pratinjau, kartu FX, dan MP4.
+- [ ] Kamera: **Goyang, Hentak, Ikuti, Blur** satu per satu dan bersamaan; hasil MP4 sama dengan pratinjau.

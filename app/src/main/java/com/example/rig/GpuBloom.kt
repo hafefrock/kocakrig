@@ -21,7 +21,7 @@ internal object GpuBloom {
     private val local = ThreadLocal<Engine>()
     @Volatile private var unavailable = false
 
-    fun process(source: Bitmap): Bitmap? {
+    fun process(source: Bitmap, brightOnly: Boolean = true): Bitmap? {
         if (unavailable) return null
         val prevDisplay = EGL14.eglGetCurrentDisplay()
         val prevContext = EGL14.eglGetCurrentContext()
@@ -30,7 +30,7 @@ internal object GpuBloom {
         var engine: Engine? = null
         return try {
             engine = local.get() ?: Engine().also { local.set(it) }
-            engine.run(source)
+            engine.run(source, brightOnly)
         } catch (e: RuntimeException) {
             Log.w("GpuBloom", "Glow GPU dinonaktifkan", e)
             unavailable = true
@@ -141,7 +141,7 @@ internal object GpuBloom {
             height = h
         }
 
-        fun run(source: Bitmap): Bitmap {
+        fun run(source: Bitmap, brightOnly: Boolean): Bitmap {
             makeCurrent()
             resize(source.width, source.height)
             setupTexture(textures[0])
@@ -167,7 +167,7 @@ internal object GpuBloom {
                 } else {
                     GLES20.glUniform2f(step, 0f, spread / height)
                 }
-                GLES20.glUniform1f(threshold, if (pass == 0) 1f else 0f)
+                GLES20.glUniform1f(threshold, if (pass == 0 && brightOnly) 1f else 0f)
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
                 input = textures[target + 1]
             }

@@ -27,6 +27,7 @@ import com.example.model.Vec2
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -89,22 +90,42 @@ object CharacterCanvasRenderer {
         if (isPhotoBg) {
             canvas.drawColor(RendererPalette.PHOTO_FALLBACK_BG)
         } else {
-            drawBackground(canvas, stageW, stageH, scene.background, bgBitmap, isExport)
+            drawSceneBackground(canvas, stageW, stageH, scene, bgBitmap, isExport)
         }
 
         // 2. Camera transform (smooth zoom + pan + tilt + punchline shake)
         val hasShake = scene.activeVfx.contains(ComicVfx.SHAKE)
-        val shakeX = if (hasShake) sin(timeSec * 62f) * stageW * 0.014f else 0f
-        val shakeY = if (hasShake) cos(timeSec * 77f) * stageH * 0.012f else 0f
+        // Efek kamera dimatikan saat titik edit tampil agar posisi sentuh tetap pas
+        val cameraFx = isExport || !showHandles
+        val handheld = cameraFx && scene.camShake
+        val shakeX = (if (hasShake) sin(timeSec * 62f) * stageW * 0.014f else 0f) +
+            (if (handheld) (sin(timeSec * 1.7f) * 0.6f + sin(timeSec * 3.1f + 1f) * 0.4f) * stageW * 0.010f else 0f)
+        val shakeY = (if (hasShake) cos(timeSec * 77f) * stageH * 0.012f else 0f) +
+            (if (handheld) (sin(timeSec * 2.3f + 2f) * 0.6f + sin(timeSec * 3.7f) * 0.4f) * stageH * 0.006f else 0f)
 
         val focusChar = scene.characters.firstOrNull { it.lipSyncEnabled } ?: scene.characters.firstOrNull()
-        val focusX = stageW * (0.5f + scene.camX)
-        val focusY = stageH * (0.5f + scene.camY)
-        val safeZoom = scene.camZoom.coerceIn(0.4f, 4.0f)
+        var focusX = stageW * (0.5f + scene.camX)
+        var focusY = stageH * (0.5f + scene.camY)
+        var safeZoom = scene.camZoom.coerceIn(0.4f, 4.0f)
+        val followed = if (cameraFx) scene.characters.firstOrNull { it.id == scene.camFollowId } else null
+        if (followed != null) {
+            safeZoom = max(safeZoom, 1.35f)
+            val pose = RigAnimator.evaluate(followed, timeSec * scene.animSpeed * followed.animSpeed).pose
+            val scale = min(stageW * 0.92f, stageH * 0.72f) / RIG_VIEW_H * followed.scale
+            val bodyX = if (followed.view.isFlipped) -pose.bodyX else pose.bodyX
+            val halfW = stageW * 0.5f / safeZoom
+            val halfH = stageH * 0.5f / safeZoom
+            focusX = (followed.posX * stageW + bodyX * scale).coerceIn(halfW, max(halfW, stageW - halfW))
+            focusY = (followed.posY * stageH - 300f * scale).coerceIn(halfH, max(halfH, stageH - halfH))
+        }
+        // Zoom hentak di awal shot: membesar cepat lalu memantul
+        if (cameraFx && scene.camPunch && timeSec >= 0f) {
+            safeZoom *= 1f + 0.3f * exp(-4f * timeSec) * sin(11f * timeSec)
+        }
 
         canvas.save()
         canvas.translate(stageW * 0.5f + shakeX, stageH * 0.5f + shakeY)
-        canvas.rotate(scene.camTilt)
+        canvas.rotate(scene.camTilt + if (handheld) sin(timeSec * 1.3f) * 0.6f else 0f)
         canvas.scale(safeZoom, safeZoom)
         canvas.translate(-focusX, -focusY)
 
@@ -124,7 +145,7 @@ object CharacterCanvasRenderer {
             canvas.translate(halfW, halfH)
             canvas.scale(bgOverscan, bgOverscan)
             canvas.translate(-halfW, -halfH)
-            drawBackground(canvas, stageW, stageH, scene.background, bgBitmap, isExport)
+            drawSceneBackground(canvas, stageW, stageH, scene, bgBitmap, isExport)
             canvas.restore()
         }
 
@@ -323,6 +344,26 @@ object CharacterCanvasRenderer {
         }
 
         canvas.restoreToCount(rootLayer)
+    }
+
+    /** Latar biasa, atau diburamkan dengan GPU bila Blur Latar aktif. */
+    private fun drawSceneBackground(
+        canvas: Canvas, w: Float, h: Float, scene: SceneState, bgBitmap: Bitmap?, isExport: Boolean,
+    ) {
+        if (scene.camBlur && w >= 1f && h >= 1f) {
+            val ratio = BLOOM_LONG_SIDE / max(w, h)
+            val bw = (w * ratio).toInt().coerceAtLeast(1)
+            val bh = (h * ratio).toInt().coerceAtLeast(1)
+            val source = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+            drawBackground(Canvas(source), bw.toFloat(), bh.toFloat(), scene.background, bgBitmap, isExport)
+            val blurred = GpuBloom.process(source, brightOnly = false)
+            source.recycle()
+            if (blurred != null) {
+                canvas.drawBitmap(blurred, null, RectF(0f, 0f, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
+                return
+            }
+        }
+        drawBackground(canvas, w, h, scene.background, bgBitmap, isExport)
     }
 
     fun drawVfxMiniPreview(
