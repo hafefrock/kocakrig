@@ -11,7 +11,7 @@ Dokumen arah pengembangan **KocakRig** — **fitur inti tetap studio animasi vid
   - Titik sendi (IK), kotak stiker, dan label tokoh otomatis muncul saat objek disentuh/diedit.
   - Mengetuk area kosong otomatis menutup panel bawah, mode Edit tokoh, dan semua tanda bantu.
   - Menekan **Putar** otomatis menutup panel bawah & tanda bantu agar pratinjau lega.
-- **Tab Tokoh Berbasis Mini-Preview:** Galeri polos (Klasik) tanpa batas 3 tokoh, nama default `Tokoh 1`, `Tokoh 2`, dst., dan mode Edit baru terbuka saat tokoh ditekan.
+- **Tab Tokoh Berbasis Mini-Preview:** Daftar tokoh di panggung dengan tombol **+** untuk memilih tokoh baru, tanpa batas 3 tokoh, nama default `Tokoh 1`, `Tokoh 2`, dst., dan mode Edit baru terbuka saat tokoh ditekan.
 - **Tab Audio Lengkap:** 12 SFX komik bawaan, musik latar (BGM) looping, impor MP3/WAV/M4A, Mixer volume/mute, dan **Auto-Ducking** (musik otomatis mengecil saat dialog, ikut aktif saat ekspor MP4).
 - **Undo / Redo & Urutan Layer:** Tombol Undo/Redo di bar atas Studio + **Layer Mundur / Maju** untuk tokoh dan stiker.
 - **Timeline Visual:** Gelombang suara (*waveform*) untuk tiap shot + penanda titik kuning posisi SFX.
@@ -45,7 +45,7 @@ Dokumen arah pengembangan **KocakRig** — **fitur inti tetap studio animasi vid
   - [x] Tahap 6: 16 efek bawaan tab FX digambar ulang dengan shader GPU.
 - [x] **Mesh Warp Deformation (C++ / gaya Live2D):** Mengubah gambar karakter datar menjadi jaring elastis sehingga bisa menengok, melengkung, dan bernapas mulus tanpa harus digambar ulang tiap frame.
   - [x] Tahap 1: **Lentur Mesh** (jaring dihitung di C++/NDK; filter di tab FX: napas, goyang lentur, tengok kepala; ikut pratinjau & ekspor).
-  - [x] Tahap 2: slider **Lentur** per tokoh (tab Tokoh, Detail) & tengok mengikuti arah pandang.
+  - [x] Tahap 2: slider **Lentur** per tokoh (tab Tokoh, Lainnya) & tengok mengikuti arah pandang.
 - [x] **Physics Engine (Box2D C++):** Rambut, topi, jubah, tali, atau benda jatuh ikut bergoyang dan memantul otomatis mengikuti gerak karakter.
   - [x] Tahap 1: **Jubah Fisika** (Box2D, filter di tab FX).
   - [x] Tahap 2: **Benda Jatuh** memantul (Box2D, tab FX).

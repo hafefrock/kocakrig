@@ -15,7 +15,7 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 ## Mesh Warp
 - [ ] Tahap 1: nyalakan **Lentur Mesh**; tokoh bernapas dan bergoyang, kaki diam, tidak terpotong (coba Klasik dan badan diubah).
 - [ ] Tahap 1: saat tokoh diedit, titik sendi tetap pas.
-- [ ] Tahap 2: tab Tokoh > Detail, geser **Lentur** 0% (diam) sampai 200% (kuat); hanya tokoh terpilih yang berubah.
+- [ ] Tahap 2: tab Tokoh > Lainnya, geser **Lentur** 0% (diam) sampai 200% (kuat); hanya tokoh terpilih yang berubah.
 - [ ] Tahap 2: ubah arah pandang mata; kepala ikut menengok ke arah yang sama.
 - [ ] Tahap 2: tutup lalu buka proyek; nilai Lentur tersimpan. Proyek lama tetap terbuka.
 

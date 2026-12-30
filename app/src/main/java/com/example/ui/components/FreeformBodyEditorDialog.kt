@@ -77,7 +77,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.model.BodyMorph
 import com.example.model.BodySculpt
 import com.example.model.BodyShapePreset
-import com.example.model.BodyStyle
 import com.example.model.CharacterState
 import com.example.model.EarStyle
 import com.example.model.SculptHandle
@@ -611,12 +610,6 @@ fun FreeformBodyEditorDialog(
                         when (panelTab) {
                             0 -> BentukPresetsPanel(
                                 draft = draft,
-                                onSelectBodyStyle = { style ->
-                                    draft = draft.copy(
-                                        bodyStyle = style,
-                                        morph = draft.morph.copy(customOutline = emptyList()),
-                                    )
-                                },
                                 onApplyPreset = { preset ->
                                     draft = draft.copy(morph = preset.toMorph(keepEars = draft.morph.earStyle))
                                 },
@@ -647,34 +640,10 @@ fun FreeformBodyEditorDialog(
 @Composable
 private fun BentukPresetsPanel(
     draft: CharacterState,
-    onSelectBodyStyle: (BodyStyle) -> Unit,
     onApplyPreset: (BodyShapePreset) -> Unit,
     onClearDrawn: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Dasar",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
-                modifier = Modifier.width(42.dp),
-            )
-            BodyStyle.selectable.forEach { style ->
-                StudioChip(
-                    label = style.label,
-                    selected = !draft.morph.hasCustomOutline && draft.bodyStyle == style,
-                    onClick = { onSelectBodyStyle(style) },
-                    modifier = Modifier.weight(1f),
-                    accent = HandleSky,
-                    onAccent = StudioBg,
-                )
-            }
-        }
-
         SectionLabel("Preset Cepat")
         val rows = BodyShapePreset.entries.chunked(4)
         rows.forEach { rowItems ->
