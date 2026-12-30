@@ -39,3 +39,7 @@ target_include_directories(mypaint BEFORE PUBLIC ${MP_GEN})
 target_include_directories(mypaint PUBLIC ${MP})
 target_link_libraries(mypaint PRIVATE json-c m)
 target_link_options(mypaint PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--no-undefined")
+
+add_library(pencil SHARED pencil_jni.cpp)
+target_link_libraries(pencil PRIVATE mypaint jnigraphics)
+target_link_options(pencil PRIVATE "-Wl,-z,max-page-size=16384")
