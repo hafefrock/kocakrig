@@ -22,30 +22,8 @@ object RigAnimator {
 
     fun restPose(view: RigView, bodyStyle: BodyStyle = BodyStyle.CLASSIC): RigPose =
         when (bodyStyle) {
-            BodyStyle.ALIEN -> if (view.is34) {
-                RigPose(
-                    lean = 0f,
-                    squash = 0f,
-                    bodyX = 0f,
-                    bodyY = 0f,
-                    armL = Vec2(126f, 446f),
-                    armR = Vec2(496f, 424f),
-                    legL = Vec2(266f, 548f),
-                    legR = Vec2(354f, 526f),
-                )
-            } else {
-                RigPose(
-                    lean = 0f,
-                    squash = 0f,
-                    bodyX = 0f,
-                    bodyY = 0f,
-                    armL = Vec2(78f, 452f),
-                    armR = Vec2(522f, 434f),
-                    legL = Vec2(254f, 550f),
-                    legR = Vec2(348f, 530f),
-                )
-            }
-            BodyStyle.CLASSIC -> if (view.is34) {
+            // ALIEN sudah tidak digambar lagi; proyek lama memakai pose Klasik.
+            BodyStyle.CLASSIC, BodyStyle.ALIEN -> if (view.is34) {
                 RigPose(
                     lean = 0f,
                     squash = 0f,
