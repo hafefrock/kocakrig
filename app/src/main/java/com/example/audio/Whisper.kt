@@ -10,7 +10,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Suara menjadi teks di HP (offline), model whisper "tiny" multibahasa. */
+/** Suara menjadi teks di HP (offline), model whisper "base" multibahasa. */
 object Whisper {
     private const val RATE = 16000
     private const val MAX_SECONDS = 120
@@ -33,10 +33,11 @@ object Whisper {
 
     /** whisper.cpp butuh berkas biasa, jadi model disalin sekali dari APK. */
     private fun model(context: Context): File {
-        val file = File(context.filesDir, "ggml-tiny.bin")
+        val file = File(context.filesDir, "ggml-base.bin")
+        File(context.filesDir, "ggml-tiny.bin").delete()
         if (!file.exists()) {
-            val temp = File(context.filesDir, "ggml-tiny.tmp")
-            context.assets.open("ggml-tiny.bin").use { input ->
+            val temp = File(context.filesDir, "ggml-base.tmp")
+            context.assets.open("ggml-base.bin").use { input ->
                 temp.outputStream().use { input.copyTo(it) }
             }
             check(temp.renameTo(file))

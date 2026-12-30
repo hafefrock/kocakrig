@@ -23,15 +23,15 @@ if (!cutoutModel.exists()) {
   cutoutModel.writeBytes(bytes)
 }
 
-// Model Auto-Subtitle (whisper tiny, MIT), diunduh sekali saat build.
-val whisperModel = file("src/main/assets/ggml-tiny.bin")
+// Model Auto-Subtitle (whisper base, MIT), diunduh sekali saat build.
+val whisperModel = file("src/main/assets/ggml-base.bin")
 if (!whisperModel.exists()) {
   whisperModel.parentFile.mkdirs()
-  val bytes = uri("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin")
+  val bytes = uri("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin")
     .toURL().readBytes()
   val hash = MessageDigest.getInstance("SHA-1").digest(bytes)
     .joinToString("") { "%02x".format(it) }
-  check(hash == "bd577a113a864445d4c299885e0cb97d4ba92b5f") { "Checksum ggml-tiny.bin tidak cocok" }
+  check(hash == "465707469ff3a37a2b9b8d8f89f2f99de7299dac") { "Checksum ggml-base.bin tidak cocok" }
   whisperModel.writeBytes(bytes)
 }
 
