@@ -49,3 +49,5 @@ target_sources(meshwarp PRIVATE aidenoise.cpp
     ${RN}/denoise.c ${RN}/rnn.c ${RN}/rnn_data.c ${RN}/rnn_reader.c
     ${RN}/pitch.c ${RN}/kiss_fft.c ${RN}/celt_lpc.c)
 target_include_directories(meshwarp PRIVATE ${rnnoise_SOURCE_DIR}/include)
+
+include(mypaint.cmake)
