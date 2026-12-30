@@ -93,7 +93,7 @@ object GifExporter {
                                 ?: effective.characters.firstOrNull()?.anim ?: AnimPreset.IDLE
                             mouth = com.example.rig.TextLipSync.refine(
                                 RigAnimator.solveLipSyncMouth(vol, envelope.zcr[idx], anim),
-                                scene.caption, envelope.rms, idx, scene.lipSensitivity,
+                                scene.caption, envelope.rms, idx, scene.lipSensitivity, envelope.vowels,
                             )
                             nodY = if (scene.headNodOnTalk) vol * 6f * sin(timeSec * 9f) else 0f
                         }

@@ -193,7 +193,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         if (nowMs - lastMouthSwitchMs >= 75L) {
                             val nextM = com.example.rig.TextLipSync.refine(
                                 RigAnimator.solveLipSyncMouth(vol, zcr, state.selectedCharacter?.anim ?: AnimPreset.NONE),
-                                scene.caption, env.rms, idx, scene.lipSensitivity,
+                                scene.caption, env.rms, idx, scene.lipSensitivity, env.vowels,
                             )
                             if (nextM != lastLipMouth) {
                                 lastLipMouth = nextM

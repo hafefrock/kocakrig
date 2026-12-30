@@ -26,6 +26,7 @@ data class AudioEnvelope(
     val zcr: FloatArray, // zero crossing rate per step
     val durationMs: Long,
     val waveformBars: List<Float>, // ~48 bars for compact UI waveform
+    val vowels: Array<com.example.model.MouthShape?>? = null, // bentuk mulut dari bunyi, per 50 ms
 )
 
 class AudioEngine(private val context: Context) {
@@ -132,6 +133,8 @@ class AudioEngine(private val context: Context) {
         val zcr = FloatArray(frames)
         val bb = ByteBuffer.wrap(bytes, pcmStart, bytes.size - pcmStart).order(ByteOrder.LITTLE_ENDIAN)
 
+        // Tebak vokal hanya untuk rekaman sampai 16 kHz (cukup untuk LPC orde 16)
+        val vowels = if (sampleRate <= 16000) arrayOfNulls<com.example.model.MouthShape>(frames) else null
         var maxRms = 0.03f
         for (f in 0 until frames) {
             val startSample = f * hop
@@ -148,6 +151,13 @@ class AudioEngine(private val context: Context) {
                 prev = v
             }
             val n = max(1, endSample - startSample)
+            if (vowels != null) {
+                val frame = FloatArray(n) {
+                    val at = (startSample + it) * 2 * channels
+                    if (at + 1 < bytes.size - pcmStart) bb.getShort(at) / 32768f else 0f
+                }
+                vowels[f] = VowelDetector.shapeOf(frame, sampleRate)
+            }
             val r = sqrt(sumSq / n).toFloat()
             rmsRaw[f] = r
             zcr[f] = zc.toFloat() / n
@@ -156,7 +166,7 @@ class AudioEngine(private val context: Context) {
 
         val rms = FloatArray(frames) { (rmsRaw[it] / maxRms).coerceIn(0f, 1f) }
         val durationMs = (totalSamples.toLong() * 1000L) / sampleRate
-        return AudioEnvelope(rms, zcr, durationMs, downsampleBars(rms, 48))
+        return AudioEnvelope(rms, zcr, durationMs, downsampleBars(rms, 48), vowels)
     }
 
     private fun decodeWithMediaCodec(file: File): AudioEnvelope {

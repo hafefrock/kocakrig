@@ -16,10 +16,12 @@ object TextLipSync {
         rms: FloatArray,
         index: Int,
         sensitivity: Float,
+        vowels: Array<MouthShape?>? = null,
     ): MouthShape {
         if (base != MouthShape.A && base != MouthShape.O && base != MouthShape.E) return base
         val shapes = shapesOf(text)
-        if (shapes.isEmpty()) return base
+        // Tanpa teks: pakai vokal yang terdengar di rekaman
+        if (shapes.isEmpty()) return vowels?.getOrNull(index) ?: base
         var before = 0
         var total = 0
         for (i in rms.indices) {
