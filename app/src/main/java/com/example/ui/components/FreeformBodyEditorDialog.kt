@@ -663,7 +663,7 @@ private fun BentukPresetsPanel(
                 color = TextSecondary,
                 modifier = Modifier.width(42.dp),
             )
-            BodyStyle.entries.forEach { style ->
+            BodyStyle.selectable.forEach { style ->
                 StudioChip(
                     label = style.label,
                     selected = !draft.morph.hasCustomOutline && draft.bodyStyle == style,
