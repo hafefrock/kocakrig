@@ -43,7 +43,7 @@ Dokumen arah pengembangan **KocakRig** — **fitur inti tetap studio animasi vid
   - [x] Tahap 4: **Pencahayaan 2D** (filter **Cahaya 2D** di tab FX, ikut pratinjau & ekspor).
   - [x] Tahap 5: **Partikel GPU** (OpenGL ES 2.0: **Hujan, Asap, Api, Debu GPU** di tab FX, ikut pratinjau & ekspor).
   - [x] Tahap 6: 16 efek bawaan tab FX digambar ulang dengan shader GPU.
-- [ ] **Mesh Warp Deformation (C++ / gaya Live2D):** Mengubah gambar karakter datar menjadi jaring elastis sehingga bisa menengok, melengkung, dan bernapas mulus tanpa harus digambar ulang tiap frame.
+- [x] **Mesh Warp Deformation (C++ / gaya Live2D):** Mengubah gambar karakter datar menjadi jaring elastis sehingga bisa menengok, melengkung, dan bernapas mulus tanpa harus digambar ulang tiap frame.
   - [x] Tahap 1: **Lentur Mesh** (jaring dihitung di C++/NDK; filter di tab FX: napas, goyang lentur, tengok kepala; ikut pratinjau & ekspor).
   - [x] Tahap 2: slider **Lentur** per tokoh (tab Tokoh, Detail) & tengok mengikuti arah pandang.
 - [x] **Physics Engine (Box2D C++):** Rambut, topi, jubah, tali, atau benda jatuh ikut bergoyang dan memantul otomatis mengikuti gerak karakter.
