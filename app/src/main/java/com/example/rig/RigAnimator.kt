@@ -48,6 +48,20 @@ object RigAnimator {
             }
         }
 
+    /** Pose satu frame; saat berganti animasi, pose lama dan baru dicampur. */
+    fun evaluate(
+        character: CharacterState,
+        timeSec: Float,
+        audioMouth: MouthShape? = null,
+        audioNodY: Float = 0f,
+        isBlinking: Boolean = false,
+    ): EvaluatedFrame {
+        val from = evaluateOne(character, timeSec, audioMouth, audioNodY, isBlinking)
+        val target = character.blendTo ?: return from
+        val to = evaluateOne(character.copy(anim = target), timeSec, audioMouth, audioNodY, isBlinking)
+        return from.copy(pose = KeyframeEvaluator.lerpPose(from.pose, to.pose, character.blendT))
+    }
+
     data class EvaluatedFrame(
         val pose: RigPose,
         val eyeScaleY: Float,
@@ -59,7 +73,7 @@ object RigAnimator {
         val headNodY: Float,
     )
 
-    fun evaluate(
+    private fun evaluateOne(
         character: CharacterState,
         timeSec: Float,
         audioMouth: MouthShape? = null,

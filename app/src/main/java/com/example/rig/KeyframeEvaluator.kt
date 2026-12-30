@@ -17,6 +17,8 @@ import kotlin.math.pow
  */
 object KeyframeEvaluator {
 
+    private const val BLEND_MS = 200L
+
     fun applyEasing(u: Float, easing: KeyframeEasing): Float {
         val t = u.coerceIn(0f, 1f)
         return when (easing) {
@@ -67,7 +69,7 @@ object KeyframeEvaluator {
         y = lerp(a.y, b.y, t),
     )
 
-    private fun lerpPose(a: RigPose, b: RigPose, t: Float): RigPose = RigPose(
+    internal fun lerpPose(a: RigPose, b: RigPose, t: Float): RigPose = RigPose(
         lean = lerp(a.lean, b.lean, t),
         squash = lerp(a.squash, b.squash, t),
         bodyX = lerp(a.bodyX, b.bodyX, t),
@@ -124,7 +126,7 @@ object KeyframeEvaluator {
     ): CharacterState {
         if (charCues.isEmpty()) return base
 
-        var c = base
+        var c = base.copy(blendTo = null, blendT = 0f)
         // Discrete properties up to current time
         for (cue in charCues) {
             if (cue.timeMs <= timeMs) {
@@ -134,6 +136,16 @@ object KeyframeEvaluator {
                 if (cue.eyeScaleY != null) c = c.copy(eyeScaleY = cue.eyeScaleY)
                 if (cue.pupilX != null) c = c.copy(pupilX = cue.pupilX)
                 if (cue.pupilY != null) c = c.copy(pupilY = cue.pupilY)
+            }
+        }
+
+        // Perpindahan selesai tepat di waktu cue, jadi cue menampilkan animasi barunya
+        val next = charCues.firstOrNull { it.anim != null && it.timeMs > timeMs }
+        if (next != null && next.anim != c.anim) {
+            val left = next.timeMs - timeMs
+            if (left < BLEND_MS) {
+                val u = 1f - left.toFloat() / BLEND_MS
+                c = c.copy(blendTo = next.anim, blendT = u * u * (3f - 2f * u))
             }
         }
 

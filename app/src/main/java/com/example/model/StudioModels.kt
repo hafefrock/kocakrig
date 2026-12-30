@@ -423,6 +423,9 @@ data class CharacterState(
     val headVfx: List<ComicVfx> = emptyList(),
     val pose: RigPose = RigPose(),
     val morph: BodyMorph = BodyMorph(),
+    /** Hanya saat diputar (tidak disimpan): animasi berikutnya dan bobot perpindahannya. */
+    @Transient val blendTo: AnimPreset? = null,
+    @Transient val blendT: Float = 0f,
 ) {
     val activeAccessories: List<AccessoryType>
         get() = buildList {
