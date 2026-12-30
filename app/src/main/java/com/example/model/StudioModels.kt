@@ -563,6 +563,7 @@ data class SceneState(
     val camFollowId: String? = null,
     val activeVfx: List<ComicVfx> = emptyList(),
     val caption: String = "",
+    @Transient val captionStartSec: Float = 0f,
     val captionStyle: CaptionStyle = CaptionStyle(),
     val characters: List<CharacterState> = listOf(CharacterState()),
     val props: List<StagePropItem> = emptyList(),

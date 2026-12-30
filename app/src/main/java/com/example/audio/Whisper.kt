@@ -17,18 +17,45 @@ object Whisper {
 
     private external fun transcribe(modelPath: String, pcm: FloatArray): ByteArray?
 
-    /** Teks dari [audio], atau null jika gagal / tidak ada ucapan. */
-    fun textOf(context: Context, audio: File): String? = try {
+    data class Line(val startMs: Long, val endMs: Long, val text: String)
+
+    /** Potongan ucapan beserta waktunya; kosong jika gagal / tidak ada ucapan. */
+    fun linesOf(context: Context, audio: File): List<Line> = try {
         System.loadLibrary("whisperjni")
-        val bytes = transcribe(model(context).absolutePath, decode(audio))
-        bytes?.toString(Charsets.UTF_8)
-            // Buang penanda seperti [Musik] atau (tertawa)
-            ?.replace(Regex("""\[[^\]]*]|\([^)]*\)"""), " ")
-            ?.replace(Regex("""\s+"""), " ")
-            ?.trim()
-            ?.ifEmpty { null }
+        val pcm = decode(audio)
+        val bytes = transcribe(model(context).absolutePath, pcm)
+        parse(bytes?.toString(Charsets.UTF_8).orEmpty(), pcm)
     } catch (e: Throwable) {
-        null
+        emptyList()
+    }
+
+    /** Waktu whisper sering ikut menghitung jeda, jadi dirapatkan ke bagian yang bersuara. */
+    internal fun parse(raw: String, pcm: FloatArray): List<Line> {
+        val step = RATE / 50 // 20 ms
+        val loud = FloatArray(pcm.size / step) { f ->
+            var sum = 0f
+            for (i in f * step until (f + 1) * step) sum += pcm[i] * pcm[i]
+            kotlin.math.sqrt(sum / step)
+        }
+        val threshold = (loud.maxOrNull() ?: 0f) * 0.15f
+        // Buang penanda seperti [Musik] atau (tertawa)
+        val marks = Regex("""\[[^\]]*]|\([^)]*\)""")
+        return raw.lines().mapNotNull { row ->
+            val part = row.split('\t', limit = 3)
+            if (part.size < 3) return@mapNotNull null
+            val text = part[2].replace(marks, " ").replace(Regex("""\s+"""), " ").trim()
+            if (text.isEmpty()) return@mapNotNull null
+            var start = (part[0].toLongOrNull() ?: return@mapNotNull null) * 10
+            var end = (part[1].toLongOrNull() ?: return@mapNotNull null) * 10
+            val first = (start / 20).toInt().coerceAtLeast(0)
+            val last = (end / 20).toInt().coerceAtMost(loud.size) - 1
+            val voiced = (first..last).filter { loud[it] > threshold }
+            if (voiced.isNotEmpty()) {
+                start = voiced.first() * 20L
+                end = (voiced.last() + 1) * 20L
+            }
+            Line(start, end, text)
+        }
     }
 
     /** whisper.cpp butuh berkas biasa, jadi model disalin sekali dari APK. */

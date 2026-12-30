@@ -339,7 +339,7 @@ object CharacterCanvasRenderer {
                 w = stageW,
                 h = stageH,
                 scene = scene,
-                timeSec = captionTimeSec,
+                timeSec = (captionTimeSec - scene.captionStartSec).coerceAtLeast(0f),
                 isExport = isExport,
                 isSelected = selectedCaption,
                 isPreviewing = isPreviewingCaption,

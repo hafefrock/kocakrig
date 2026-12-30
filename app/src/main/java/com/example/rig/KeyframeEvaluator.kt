@@ -90,10 +90,14 @@ object KeyframeEvaluator {
         var cam = scene.camera
         var vfx = scene.activeVfx
         var caption = scene.caption
+        var captionStart = 0f
         for (cue in activeGlobal) {
             if (cue.camera != null) cam = cue.camera
             if (cue.vfx != null) vfx = cue.vfx
-            if (cue.caption != null) caption = cue.caption
+            if (cue.caption != null) {
+                caption = cue.caption
+                captionStart = if (cue.id.startsWith("sub_")) cue.timeMs / 1000f else 0f
+            }
         }
 
         // Smooth Alight Motion-style camera interpolation across keyframes
@@ -115,6 +119,7 @@ object KeyframeEvaluator {
             camTilt = camTilt,
             activeVfx = vfx,
             caption = caption,
+            captionStartSec = captionStart,
             characters = evaluatedChars,
         )
     }

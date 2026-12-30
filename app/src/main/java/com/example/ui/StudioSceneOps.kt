@@ -50,7 +50,12 @@ internal fun applyCaptionToScene(sc: SceneState, playhead: Long, text: String): 
     val updatedCues = if (activeCueIdx != null) {
         sc.cues.mapIndexed { idx, cue -> if (idx == activeCueIdx) cue.copy(caption = text) else cue }
     } else sc.cues
-    return sc.copy(caption = text, cues = updatedCues)
+    val isSubtitle = activeCueIdx != null && sc.cues[activeCueIdx].id.startsWith(SUBTITLE_CUE)
+    val full = if (isSubtitle) {
+        updatedCues.filter { it.id.startsWith(SUBTITLE_CUE) }.sortedBy { it.timeMs }
+            .mapNotNull { it.caption?.ifBlank { null } }.joinToString(" ")
+    } else text
+    return sc.copy(caption = full, cues = updatedCues)
 }
 
 internal fun buildNewSceneGroupShot(current: SceneState, nextSceneNum: Int): SceneState {

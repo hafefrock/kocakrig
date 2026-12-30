@@ -49,3 +49,4 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Auto-Subtitle: rekam kalimat pendek, tekan **Teks otomatis dari suara** dalam mode pesawat; teks terisi, catat lama proses dan kata yang salah. Coba juga impor MP3.
 - [ ] Peredam bising AI: rekam di dekat kipas, tekan **Bersihkan bising (AI)**; desis hilang, suara tidak terputus, Undo mengembalikan rekaman, efek Tupai masih bisa dipakai setelahnya.
 - [ ] Transisi animasi: beri tokoh cue Diam lalu Lari di detik ke-2; badan berpindah halus, sama di MP4 dan GIF.
+- [ ] Subtitle berwaktu: rekam 'halo semua', diam 1 detik, 'apa kabar'; tekan **Teks otomatis dari suara**; dua potongan muncul bergantian, jeda kosong, sama di MP4.

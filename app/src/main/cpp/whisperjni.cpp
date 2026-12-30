@@ -17,7 +17,10 @@ Java_com_example_audio_Whisper_transcribe(JNIEnv *env, jobject, jstring modelPat
     whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     params.language = "id";
     params.translate = false;
-    params.no_timestamps = true;
+    params.no_timestamps = false;
+    params.token_timestamps = true;
+    params.max_len = 28;  // potongan pendek, dipisah di batas kata
+    params.split_on_word = true;
     params.print_progress = false;
     params.print_realtime = false;
     params.print_timestamps = false;
@@ -31,7 +34,11 @@ Java_com_example_audio_Whisper_transcribe(JNIEnv *env, jobject, jstring modelPat
     std::string text;
     if (status == 0) {
         for (int i = 0; i < whisper_full_n_segments(ctx); i++) {
+            // Tiap baris: awal, akhir (satuan 10 ms), teks
+            text += std::to_string(whisper_full_get_segment_t0(ctx, i)) + "\t";
+            text += std::to_string(whisper_full_get_segment_t1(ctx, i)) + "\t";
             text += whisper_full_get_segment_text(ctx, i);
+            text += "\n";
         }
     }
     whisper_free(ctx);
