@@ -17,7 +17,7 @@ enum class BodyStyle(val label: String) {
     ALIEN("Alien");
 
     companion object {
-        /** Pilihan yang ditawarkan di UI. ALIEN disimpan hanya agar proyek lama tetap bisa dibuka. */
+        /** Pilihan yang ditawarkan di UI. ALIEN tidak digambar lagi (tampil sebagai Klasik); nilainya disimpan agar proyek lama tetap bisa dibuka. */
         val selectable: List<BodyStyle> get() = entries.filter { it != ALIEN }
     }
 }

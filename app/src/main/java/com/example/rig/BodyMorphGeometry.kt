@@ -3,7 +3,6 @@ package com.example.rig
 import android.graphics.Path
 import android.graphics.PathMeasure
 import com.example.model.BodyMorph
-import com.example.model.BodyStyle
 import com.example.model.CharacterState
 import com.example.model.EarStyle
 import com.example.model.SculptHandle
@@ -69,33 +68,21 @@ internal object BodyMorphGeometry {
         return out
     }
 
-    /** Clean earless rounded silhouette matching Classic/Alien proportions for custom ears. */
-    private fun earlessTorsoBase(isAlien: Boolean, mode34: Boolean): List<Vec2> {
+    /** Clean earless rounded silhouette matching Classic proportions for custom ears. */
+    private fun earlessTorsoBase(mode34: Boolean): List<Vec2> {
         val cx = if (mode34) 316f else 300f
         val path = Path().apply {
-            if (isAlien) {
-                moveTo(cx, 66f)
-                cubicTo(cx + 68f, 66f, cx + 100f, 118f, cx + 88f, 184f)
-                cubicTo(cx + 80f, 224f, cx + 128f, 266f, cx + 132f, 340f)
-                cubicTo(cx + 134f, 404f, cx + 92f, 424f, cx + 48f, 404f)
-                cubicTo(cx + 22f, 392f, cx - 22f, 392f, cx - 48f, 404f)
-                cubicTo(cx - 92f, 424f, cx - 134f, 404f, cx - 132f, 340f)
-                cubicTo(cx - 128f, 266f, cx - 80f, 224f, cx - 88f, 184f)
-                cubicTo(cx - 100f, 118f, cx - 68f, 66f, cx, 66f)
-                close()
-            } else {
-                moveTo(cx, 58f)
-                cubicTo(cx + 62f, 58f, cx + 86f, 88f, cx + 82f, 138f)
-                cubicTo(cx + 80f, 178f, cx + 90f, 212f, cx + 98f, 242f)
-                cubicTo(cx + 114f, 286f, cx + 126f, 326f, cx + 124f, 358f)
-                cubicTo(cx + 122f, 406f, cx + 94f, 444f, cx + 48f, 446f)
-                cubicTo(cx + 20f, 447f, cx - 20f, 447f, cx - 48f, 446f)
-                cubicTo(cx - 94f, 444f, cx - 122f, 406f, cx - 124f, 358f)
-                cubicTo(cx - 126f, 326f, cx - 114f, 286f, cx - 98f, 242f)
-                cubicTo(cx - 90f, 212f, cx - 80f, 178f, cx - 82f, 138f)
-                cubicTo(cx - 86f, 88f, cx - 62f, 58f, cx, 58f)
-                close()
-            }
+            moveTo(cx, 58f)
+            cubicTo(cx + 62f, 58f, cx + 86f, 88f, cx + 82f, 138f)
+            cubicTo(cx + 80f, 178f, cx + 90f, 212f, cx + 98f, 242f)
+            cubicTo(cx + 114f, 286f, cx + 126f, 326f, cx + 124f, 358f)
+            cubicTo(cx + 122f, 406f, cx + 94f, 444f, cx + 48f, 446f)
+            cubicTo(cx + 20f, 447f, cx - 20f, 447f, cx - 48f, 446f)
+            cubicTo(cx - 94f, 444f, cx - 122f, 406f, cx - 124f, 358f)
+            cubicTo(cx - 126f, 326f, cx - 114f, 286f, cx - 98f, 242f)
+            cubicTo(cx - 90f, 212f, cx - 80f, 178f, cx - 82f, 138f)
+            cubicTo(cx - 86f, 88f, cx - 62f, 58f, cx, 58f)
+            close()
         }
         return sampleClosedPath(path)
     }
@@ -261,7 +248,6 @@ internal object BodyMorphGeometry {
         squash: Float,
         mode34: Boolean,
     ): Path {
-        val isAlien = char.bodyStyle == BodyStyle.ALIEN
         val morph = char.morph
         val basePts: List<Vec2> = when {
             morph.hasCustomOutline -> {
@@ -271,17 +257,13 @@ internal object BodyMorphGeometry {
                     morph.customOutline
                 }
             }
-            morph.earStyle != EarStyle.DEFAULT -> earlessTorsoBase(isAlien, mode34)
-            isAlien -> {
-                val base = if (mode34) alienTorsoPath34(0f, 0f) else alienTorsoPathFront(0f, 0f)
-                sampleClosedPath(base)
-            }
+            morph.earStyle != EarStyle.DEFAULT -> earlessTorsoBase(mode34)
             else -> {
                 val base = if (mode34) torsoPath34(0f, 0f) else torsoPathFront(0f, 0f)
                 sampleClosedPath(base)
             }
         }
-        if (basePts.size < 3) return if (isAlien) alienTorsoPathFront(lean, squash) else torsoPathFront(lean, squash)
+        if (basePts.size < 3) return torsoPathFront(lean, squash)
         val warped = basePts.map { p -> warpPoint(p.x, p.y, morph, lean, squash, mode34, applyAnim = true) }
         return buildSmoothClosedPath(warped)
     }
@@ -300,7 +282,7 @@ internal object BodyMorphGeometry {
         val cx = if (mode34) 316f else 300f
         val leftX = cx - 54f
         val rightX = cx + 54f
-        val baseY = if (char.bodyStyle == BodyStyle.ALIEN) 88f else 78f
+        val baseY = 78f
 
         fun warpPath(raw: List<Vec2>): Path = buildSmoothClosedPath(
             raw.map { p -> warpPoint(p.x, p.y, char.morph, lean, squash, mode34, applyAnim = true) },
@@ -389,24 +371,23 @@ internal object BodyMorphGeometry {
      */
     fun computeAnchors(char: CharacterState, mode34: Boolean): RigAnchors {
         val morph = char.morph
-        val isAlien = char.bodyStyle == BodyStyle.ALIEN
         val cx = if (mode34) 316f else 300f
 
         val baseFaceX = if (mode34) 344f else 300f
-        val baseFaceY = if (isAlien) 154f else 140f
+        val baseFaceY = 140f
         val morphedFace = warpPoint(baseFaceX, baseFaceY, morph, 0f, 0f, mode34, applyAnim = false)
 
-        val baseSLx = if (isAlien) (if (mode34) 244f else 212f) else (if (mode34) 264f else 228f)
-        val baseSLy = if (isAlien) (if (mode34) 256f else 252f) else (if (mode34) 224f else 216f)
-        val baseSRx = if (isAlien) 388f else (if (mode34) 366f else 372f)
-        val baseSRy = if (isAlien) (if (mode34) 254f else 252f) else (if (mode34) 218f else 216f)
+        val baseSLx = if (mode34) 264f else 228f
+        val baseSLy = if (mode34) 224f else 216f
+        val baseSRx = if (mode34) 366f else 372f
+        val baseSRy = if (mode34) 218f else 216f
 
         val morphedSL = warpPoint(baseSLx, baseSLy, morph, 0f, 0f, mode34, applyAnim = false)
         val morphedSR = warpPoint(baseSRx, baseSRy, morph, 0f, 0f, mode34, applyAnim = false)
 
-        val baseHLx = if (isAlien) (if (mode34) 276f else 262f) else (if (mode34) 274f else 246f)
-        val baseHRx = if (isAlien) (if (mode34) 348f else 338f) else (if (mode34) 340f else 354f)
-        val baseHy = if (isAlien) 382f else 412f
+        val baseHLx = if (mode34) 274f else 246f
+        val baseHRx = if (mode34) 340f else 354f
+        val baseHy = 412f
 
         val morphedHL = warpPoint(baseHLx, baseHy, morph, 0f, 0f, mode34, applyAnim = false)
         val morphedHR = warpPoint(baseHRx, baseHy, morph, 0f, 0f, mode34, applyAnim = false)
