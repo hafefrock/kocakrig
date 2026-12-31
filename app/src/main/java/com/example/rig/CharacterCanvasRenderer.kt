@@ -631,7 +631,7 @@ object CharacterCanvasRenderer {
         val morph = char.morph
         val anchors = if (!morph.isNeutral) BodyMorphGeometry.computeAnchors(char, mode34) else null
         val headX = (anchors?.headTopX ?: if (mode34) 316f else 300f) + pose.lean
-        val headY = (anchors?.headTopY ?: 58f) + pose.squash
+        val headY = (anchors?.headTopY ?: 58f) + (presetFor(char.bodyStyle)?.let { it.crownY - 96f } ?: 0f) + pose.squash
 
         val sLx = (anchors?.shoulderLX ?: (if (mode34) 264f else 228f)) + pose.lean * 0.45f
         val sLy = (anchors?.shoulderLY ?: (if (mode34) 224f else 216f)) + pose.squash * 0.48f
@@ -851,6 +851,7 @@ object CharacterCanvasRenderer {
         val useMorph = !morph.isNeutral
         val anchors = if (useMorph) BodyMorphGeometry.computeAnchors(char, mode34) else null
         val earPaths = if (useMorph) BodyMorphGeometry.buildEarPaths(char, pose.lean, pose.squash, mode34) else emptyList()
+        val preset = presetFor(char.bodyStyle)
         val armMul = morph.armThickness.coerceIn(0.55f, 1.65f)
         val legMul = morph.legThickness.coerceIn(0.55f, 1.65f)
 
@@ -865,21 +866,28 @@ object CharacterCanvasRenderer {
         val resolvedLegL: Vec2
         val resolvedLegR: Vec2
 
-        val sLx = (anchors?.shoulderLX ?: (if (mode34) 264f else 228f)) + pose.lean * 0.48f
-        val sLy = (anchors?.shoulderLY ?: (if (mode34) 224f else 216f)) + pose.squash * 0.5f
-        val sRx = (anchors?.shoulderRX ?: (if (mode34) 366f else 372f)) + pose.lean * 0.48f
-        val sRy = (anchors?.shoulderRY ?: (if (mode34) 218f else 216f)) + pose.squash * 0.5f
-        val hLx = anchors?.hipLX ?: (if (mode34) 274f else 246f)
-        val hLy = anchors?.hipLY ?: 412f
-        val hRx = anchors?.hipRX ?: (if (mode34) 340f else 354f)
-        val hRy = anchors?.hipRY ?: 412f
+        val presetSX = preset?.shoulderX ?: 0f
+        val presetSY = preset?.shoulderY ?: 0f
+        val presetHX = preset?.hipSpread ?: 0f
+        val presetHY = preset?.hipY ?: 0f
+
+        val sLx = (anchors?.shoulderLX ?: (if (mode34) 264f else 228f)) + pose.lean * 0.48f - presetSX
+        val sLy = (anchors?.shoulderLY ?: (if (mode34) 224f else 216f)) + pose.squash * 0.5f + presetSY
+        val sRx = (anchors?.shoulderRX ?: (if (mode34) 366f else 372f)) + pose.lean * 0.48f + presetSX
+        val sRy = (anchors?.shoulderRY ?: (if (mode34) 218f else 216f)) + pose.squash * 0.5f + presetSY
+        val hLx = (anchors?.hipLX ?: (if (mode34) 274f else 246f)) - presetHX
+        val hLy = (anchors?.hipLY ?: 412f) + presetHY
+        val hRx = (anchors?.hipRX ?: (if (mode34) 340f else 354f)) + presetHX
+        val hRy = (anchors?.hipRY ?: 412f) + presetHY
 
         resolvedArmL = if (useMorph) BodyMorphGeometry.scaleLimbEnd(sLx, sLy, pose.armL.x, pose.armL.y, morph.armLength) else pose.armL
         resolvedArmR = if (useMorph) BodyMorphGeometry.scaleLimbEnd(sRx, sRy, pose.armR.x, pose.armR.y, morph.armLength) else pose.armR
         resolvedLegL = if (useMorph) BodyMorphGeometry.scaleLimbEnd(hLx, hLy, pose.legL.x, pose.legL.y, morph.legLength) else pose.legL
         resolvedLegR = if (useMorph) BodyMorphGeometry.scaleLimbEnd(hRx, hRy, pose.legR.x, pose.legR.y, morph.legLength) else pose.legR
 
-        pTorso = if (!morph.isTorsoNeutral) {
+        pTorso = if (preset != null && !morph.hasCustomOutline) {
+            PresetShapes.silhouette(preset, char, pose.lean, pose.squash, mode34)
+        } else if (!morph.isTorsoNeutral) {
             BodyMorphGeometry.buildMorphedTorsoPath(char, pose.lean, pose.squash, mode34)
         } else {
             if (mode34) torsoPath34(pose.lean, pose.squash) else torsoPathFront(pose.lean, pose.squash)
@@ -887,16 +895,20 @@ object CharacterCanvasRenderer {
         val curveL = armCurvePoints(sLx, sLy, resolvedArmL.x, resolvedArmL.y, -1f, (if (mode34) 140f else 188f) * morph.armLength)
         val curveR = armCurvePoints(sRx, sRy, resolvedArmR.x, resolvedArmR.y, 1f, (if (mode34) 136f else 188f) * morph.armLength)
 
+        val hasArms = preset?.arms != false
+        val hasLegs = preset?.legs != false
         pArmL = Path().apply {
+            if (!hasArms) return@apply
             moveTo(curveL.sx, curveL.sy)
             quadTo(curveL.cx, curveL.cy, curveL.hx, curveL.hy)
         }
         pArmR = Path().apply {
+            if (!hasArms) return@apply
             moveTo(curveR.sx, curveR.sy)
             quadTo(curveR.cx, curveR.cy, curveR.hx, curveR.hy)
         }
-        pLegL = legPath(hLx, hLy, resolvedLegL.x, resolvedLegL.y, if (mode34) 1f else -1f, (if (mode34) 138f else 136f) * morph.legLength, char.withFeet, mode34)
-        pLegR = legPath(hRx, hRy, resolvedLegR.x, resolvedLegR.y, 1f, (if (mode34) 120f else 136f) * morph.legLength, char.withFeet, mode34)
+        pLegL = if (!hasLegs) Path() else legPath(hLx, hLy, resolvedLegL.x, resolvedLegL.y, if (mode34) 1f else -1f, (if (mode34) 138f else 136f) * morph.legLength, char.withFeet, mode34)
+        pLegR = if (!hasLegs) Path() else legPath(hRx, hRy, resolvedLegR.x, resolvedLegR.y, 1f, (if (mode34) 120f else 136f) * morph.legLength, char.withFeet, mode34)
 
         val wArmL = 56f * armMul
         val wArmR = 54f * armMul
@@ -946,12 +958,17 @@ object CharacterCanvasRenderer {
         canvas.drawPath(pLegL, fillStroke)
         earPaths.forEach { canvas.drawPath(it, fillSolid) }
         canvas.drawPath(pTorso, fillSolid)
+        if (preset != null) {
+            PresetShapes.drawAccents(
+                canvas, preset, pose.lean, pose.squash, mode34, lineColor, if (hasOutline) penW else 0f, boilEffect,
+            )
+        }
         fillStroke.strokeWidth = wArmL
         canvas.drawPath(pArmL, fillStroke)
 
         // PASS 3: Tapered Arm Overlap clipped to torso
-        val showOverL = hasOutline && (if (mode34) resolvedArmL.x > 224f && resolvedArmL.y > 210f else resolvedArmL.x > 190f && resolvedArmL.y > 210f)
-        val showOverR = hasOutline && !mode34 && resolvedArmR.x < 410f && resolvedArmR.y > 210f
+        val showOverL = hasOutline && hasArms && (if (mode34) resolvedArmL.x > 224f && resolvedArmL.y > 210f else resolvedArmL.x > 190f && resolvedArmL.y > 210f)
+        val showOverR = hasOutline && hasArms && !mode34 && resolvedArmR.x < 410f && resolvedArmR.y > 210f
         if (showOverL || showOverR) {
             canvas.save()
             canvas.clipPath(pTorso)
@@ -977,12 +994,20 @@ object CharacterCanvasRenderer {
             pose.lean * 0.9f + (anchors?.faceShiftX ?: 0f),
             pose.squash * 0.85f + eval.headNodY + (anchors?.faceShiftY ?: 0f),
         )
+        // Wajah bentuk bawaan diturunkan ke tengah kepalanya
+        val faceDy = if (preset != null) preset.eyeY + 8f else 0f
+        val mouthDy = if (preset != null) preset.mouthY - preset.eyeY - 10f else 0f
+        val hatDy = if (preset != null) preset.crownY - 96f else 0f
         canvas.rotate(pose.lean * 0.16f, fPivotX, fPivotY)
         if (anchors != null && anchors.faceScale != 1f) {
             canvas.scale(anchors.faceScale, anchors.faceScale, fPivotX, fPivotY)
         }
 
-        drawFace(canvas, mode34, eval, lineColor, boilEffect)
+        canvas.save()
+        canvas.translate(0f, faceDy)
+        if (preset != null) canvas.scale(preset.eyeSpread, 1f, fPivotX, fPivotY)
+        drawFace(canvas, mode34, eval, lineColor, boilEffect, mouthDy)
+        canvas.restore()
         // Draw stacked Aksesoris in clean back-to-front order (head -> mustache -> glasses)
         val orderedAcc = char.activeAccessories.sortedBy {
             when (it) {
@@ -997,6 +1022,7 @@ object CharacterCanvasRenderer {
         }
         orderedAcc.forEach { acc ->
             canvas.save()
+            canvas.translate(0f, if (acc.isHeadSlot) hatDy else faceDy)
             // Topi dan rambut tertinggal mengikuti gerak kepala
             if (acc.isHeadSlot) canvas.rotate(headSwing, fPivotX, fPivotY - 40f)
             drawAccessory(canvas, acc, mode34, lineColor, boilEffect)
@@ -1022,7 +1048,7 @@ object CharacterCanvasRenderer {
             val hFill = pc.resetFill(RendererPalette.HANDLE_FILL)
             val hStroke = pc.resetStrokeAlt(Color.WHITE, 4f)
             val headDotX = (anchors?.headTopX ?: if (mode34) 316f else 300f) + pose.lean + pose.bodyX
-            val headDotY = (anchors?.headTopY ?: 58f) + pose.squash + pose.bodyY
+            val headDotY = (anchors?.headTopY ?: 58f) + (if (preset != null) preset.crownY - 96f else 0f) + pose.squash + pose.bodyY
             val dots = listOf(
                 Vec2(headDotX, headDotY),
                 Vec2(resolvedArmL.x + pose.bodyX, resolvedArmL.y + pose.bodyY),
