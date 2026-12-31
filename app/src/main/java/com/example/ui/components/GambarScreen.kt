@@ -5,10 +5,18 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,12 +52,17 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.model.DrawLayer
 import com.example.model.DrawStroke
 import com.example.model.SceneState
 import com.example.model.Vec2
 import com.example.rig.DrawingRenderer
 import com.example.rig.StrokeStabilizer
+import com.example.ui.MAX_DRAW_LAYERS
 import com.example.ui.eraseStrokes
+import com.example.ui.inkLines
+import com.example.ui.pushStrokes
+import com.example.ui.traceStrokes
 import com.example.ui.fillArea
 import com.example.ui.insertFill
 import com.example.ui.theme.SketchYellow
@@ -68,37 +81,56 @@ import kotlin.math.hypot
 private const val PAPER_W = 1536
 private const val PAPER_H = 2048
 
+/** Isi satu gambar. */
+private data class Doc(
+    val strokes: List<DrawStroke> = emptyList(),
+    val layers: List<DrawLayer> = listOf(DrawLayer()),
+)
+
 /** Gambar yang sedang dikerjakan, disimpan otomatis terpisah dari proyek animasi. */
 private object GambarStore {
     private val writer = Executors.newSingleThreadExecutor()
 
     private fun file(context: Context) = File(context.filesDir, "gambar.json")
 
-    fun save(context: Context, strokes: List<DrawStroke>) {
+    fun save(context: Context, doc: Doc) {
         val app = context.applicationContext
         writer.execute {
             runCatching {
                 val array = JSONArray()
-                strokes.forEach { s ->
+                doc.strokes.forEach { s ->
                     array.put(
                         JSONObject()
                             .put("color", s.colorHex)
                             .put("width", s.width.toDouble())
                             .put("brush", s.brush)
                             .put("points", JSONArray(s.points.flatMap { listOf(it.x.toDouble(), it.y.toDouble()) }))
-                            .put("rings", JSONArray(s.rings)),
+                            .put("rings", JSONArray(s.rings))
+                            .put("layer", s.layer)
+                            .put("lock", s.lock),
                     )
                 }
                 val temp = File(app.filesDir, "gambar.tmp")
-                temp.writeText(array.toString())
+                val layers = JSONArray()
+                doc.layers.forEach {
+                    layers.put(JSONObject().put("id", it.id).put("blend", it.blend).put("clip", it.clip).put("hidden", it.hidden))
+                }
+                temp.writeText(JSONObject().put("strokes", array).put("layers", layers).toString())
                 temp.renameTo(file(app))
             }
         }
     }
 
-    fun load(context: Context): List<DrawStroke> = runCatching {
-        val array = JSONArray(file(context).readText())
-        List(array.length()) { i ->
+    fun load(context: Context): Doc = runCatching {
+        val text = file(context).readText()
+        val root = if (text.startsWith("[")) null else JSONObject(text)
+        val array = root?.getJSONArray("strokes") ?: JSONArray(text)
+        val layerArray = root?.getJSONArray("layers") ?: JSONArray()
+        val layers = List(layerArray.length()) { i ->
+            val o = layerArray.getJSONObject(i)
+            DrawLayer(o.getInt("id"), o.getString("blend"), o.getBoolean("clip"), o.getBoolean("hidden"))
+        }
+        val strokes = List(array.length()) { i ->
             val o = array.getJSONObject(i)
             val p = o.getJSONArray("points")
             val r = o.getJSONArray("rings")
@@ -108,14 +140,17 @@ private object GambarStore {
                 width = o.getDouble("width").toFloat(),
                 brush = o.getString("brush"),
                 rings = List(r.length()) { r.getInt(it) },
+                layer = o.optInt("layer"),
+                lock = o.optBoolean("lock"),
             )
         }
-    }.getOrDefault(emptyList())
+        Doc(strokes, layers.ifEmpty { listOf(DrawLayer()) })
+    }.getOrDefault(Doc())
 }
 
-private fun renderPaper(strokes: List<DrawStroke>, background: Int): Bitmap {
+private fun renderPaper(doc: Doc, background: Int): Bitmap {
     val ink = Bitmap.createBitmap(PAPER_W, PAPER_H, Bitmap.Config.ARGB_8888)
-    DrawingRenderer.draw(Canvas(ink), strokes, PAPER_W.toFloat(), PAPER_H.toFloat())
+    DrawingRenderer.draw(Canvas(ink), doc.strokes, PAPER_W.toFloat(), PAPER_H.toFloat(), doc.layers)
     if (background == AndroidColor.TRANSPARENT) return ink
     val out = Bitmap.createBitmap(PAPER_W, PAPER_H, Bitmap.Config.ARGB_8888)
     Canvas(out).apply {
@@ -126,8 +161,8 @@ private fun renderPaper(strokes: List<DrawStroke>, background: Int): Bitmap {
     return out
 }
 
-private fun savePropPng(context: Context, strokes: List<DrawStroke>): String {
-    val bitmap = renderPaper(strokes, AndroidColor.TRANSPARENT)
+private fun savePropPng(context: Context, doc: Doc): String {
+    val bitmap = renderPaper(doc, AndroidColor.TRANSPARENT)
     val dir = File(context.filesDir, "prop_images").apply { mkdirs() }
     val file = File(dir, "gambar_${System.currentTimeMillis()}.png")
     FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -136,7 +171,7 @@ private fun savePropPng(context: Context, strokes: List<DrawStroke>): String {
 }
 
 /** Simpan ke galeri (Pictures/KocakRig) dengan kertas putih. Android 10+. */
-private fun saveToGallery(context: Context, strokes: List<DrawStroke>): Boolean {
+private fun saveToGallery(context: Context, doc: Doc): Boolean {
     if (Build.VERSION.SDK_INT < 29) return false
     val values = ContentValues().apply {
         put(MediaStore.Images.Media.DISPLAY_NAME, "gambar_${System.currentTimeMillis()}.png")
@@ -145,7 +180,7 @@ private fun saveToGallery(context: Context, strokes: List<DrawStroke>): Boolean 
     }
     val resolver = context.contentResolver
     val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
-    val bitmap = renderPaper(strokes, AndroidColor.WHITE)
+    val bitmap = renderPaper(doc, AndroidColor.WHITE)
     val ok = resolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } ?: false
     bitmap.recycle()
     return ok
@@ -164,11 +199,15 @@ fun GambarScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var strokes by remember { mutableStateOf(GambarStore.load(context)) }
-    var undo by remember { mutableStateOf(listOf<List<DrawStroke>>()) }
-    var redo by remember { mutableStateOf(listOf<List<DrawStroke>>()) }
+    var doc by remember { mutableStateOf(GambarStore.load(context)) }
+    var undo by remember { mutableStateOf(listOf<Doc>()) }
+    var redo by remember { mutableStateOf(listOf<Doc>()) }
+    var layerId by remember { mutableStateOf(0) }
+    var alphaLock by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var pushPreview by remember { mutableStateOf<List<DrawStroke>?>(null) }
     var live by remember { mutableStateOf<DrawStroke?>(null) }
-    var tool by remember { mutableStateOf(0) } // 0 kuas, 1 penghapus, 2 isi
+    var tool by remember { mutableStateOf(0) } // 0 kuas, 1 penghapus, 2 isi, 3 dorong
     var brush by remember { mutableStateOf("pencil") }
     var color by remember { mutableStateOf(0xFF1A1A1AL) }
     var width by remember { mutableStateOf(0.016f) }
@@ -176,26 +215,97 @@ fun GambarScreen(
 
     BackHandler(onBack = onBack)
 
-    fun setStrokes(next: List<DrawStroke>) {
-        if (next == strokes) return
-        undo = (undo + listOf(strokes)).takeLast(50)
+    val ratio = PAPER_W.toFloat() / PAPER_H
+    fun activeLayer() = doc.layers.firstOrNull { it.id == layerId } ?: doc.layers.last()
+
+    fun change(next: Doc) {
+        if (next == doc) return
+        undo = (undo + doc).takeLast(50)
         redo = emptyList()
-        strokes = next
+        doc = next
         GambarStore.save(context, next)
     }
 
+    fun setStrokes(next: List<DrawStroke>) = change(doc.copy(strokes = next))
+
     fun commit(stroke: DrawStroke) {
-        val ratio = PAPER_W.toFloat() / PAPER_H
+        val layer = activeLayer()
+        if (layer.hidden) {
+            onMessage("Lapisan ini disembunyikan.")
+            return
+        }
         when (tool) {
-            1 -> setStrokes(eraseStrokes(strokes, stroke, ratio))
-            2 -> {
-                val fill = fillArea(SceneState(strokes = strokes), stroke, ratio)
-                if (fill == null) onMessage("Ketuk di area kosong, bukan di garis.") else setStrokes(insertFill(strokes, fill))
+            1 -> {
+                // Penghapus hanya mengenai lapisan aktif
+                val mine = doc.strokes.filter { it.layer == layer.id }
+                val kept = eraseStrokes(mine, stroke, ratio).toSet()
+                setStrokes(doc.strokes.filter { it.layer != layer.id || it in kept })
             }
-            else -> setStrokes(strokes + stroke)
+            2 -> {
+                val hidden = doc.layers.filter { it.hidden }.map { it.id }.toSet()
+                val scene = SceneState(strokes = doc.strokes.filter { it.layer !in hidden })
+                val fill = fillArea(scene, stroke, ratio)
+                if (fill == null) onMessage("Ketuk di area kosong, bukan di garis.") else setStrokes(insertFill(doc.strokes, fill))
+            }
+            3 -> pushPreview?.let { setStrokes(it) }
+            else -> setStrokes(doc.strokes + stroke)
         }
     }
     val latestCommit by rememberUpdatedState(::commit)
+
+    fun tidy() {
+        val layer = activeLayer()
+        val source = doc
+        val targets = source.strokes.filter {
+            it.layer == layer.id && !it.lock && it.points.size > 1 &&
+                (it.brush == "line" || it.brush == "pencil" || it.brush == "marker")
+        }
+        if (layer.hidden || targets.isEmpty()) {
+            onMessage("Tidak ada garis untuk dirapikan.")
+            return
+        }
+        busy = true
+        scope.launch {
+            val cleaned = withContext(Dispatchers.Default) {
+                runCatching { targets.groupBy { it.colorHex }.mapValues { (_, group) -> inkLines(group, ratio) } }.getOrNull()
+            }
+            busy = false
+            if (cleaned == null || cleaned.values.all { it.isEmpty() } || doc != source) {
+                onMessage("Garis tidak jadi dirapikan.")
+                return@launch
+            }
+            val ids = targets.map { it.id }.toSet()
+            val done = HashSet<Long>()
+            setStrokes(
+                source.strokes.flatMap { s ->
+                    when {
+                        s.id !in ids -> listOf(s)
+                        done.add(s.colorHex) -> cleaned.getValue(s.colorHex)
+                        else -> emptyList()
+                    }
+                },
+            )
+        }
+    }
+
+    val tracePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri != null) {
+            val target = activeLayer().id
+            val ink = color
+            busy = true
+            scope.launch {
+                val traced = withContext(Dispatchers.Default) {
+                    runCatching { traceStrokes(context.applicationContext, uri, ratio, ink, target) }.getOrNull()
+                }
+                busy = false
+                if (traced.isNullOrEmpty()) {
+                    onMessage("Tidak ada garis yang bisa dijiplak.")
+                } else {
+                    setStrokes(doc.strokes + traced)
+                }
+            }
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(8.dp),
@@ -204,14 +314,14 @@ fun GambarScreen(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             StudioChip("Kembali", false, onBack, Modifier.weight(1f))
             StudioChip("Simpan PNG", false, {
-                if (strokes.isNotEmpty()) scope.launch {
-                    val ok = withContext(Dispatchers.IO) { runCatching { saveToGallery(context, strokes) }.getOrDefault(false) }
+                if (doc.strokes.isNotEmpty()) scope.launch {
+                    val ok = withContext(Dispatchers.IO) { runCatching { saveToGallery(context, doc) }.getOrDefault(false) }
                     onMessage(if (ok) "Tersimpan di Galeri (Pictures/KocakRig)." else "Gagal menyimpan. Perlu Android 10 ke atas.")
                 }
             }, Modifier.weight(1f))
             StudioChip("Kirim ke Studio", false, {
-                if (strokes.isNotEmpty()) scope.launch {
-                    val path = withContext(Dispatchers.IO) { runCatching { savePropPng(context, strokes) }.getOrNull() }
+                if (doc.strokes.isNotEmpty()) scope.launch {
+                    val path = withContext(Dispatchers.IO) { runCatching { savePropPng(context, doc) }.getOrNull() }
                     if (path != null) onSendToStudio(path) else onMessage("Gagal mengirim gambar.")
                 }
             }, Modifier.weight(1f))
@@ -230,14 +340,16 @@ fun GambarScreen(
                             val w = size.width.toFloat().coerceAtLeast(1f)
                             val h = size.height.toFloat().coerceAtLeast(1f)
                             val stabilizer = StrokeStabilizer(
-                                down.position.x, down.position.y, if (tool == 0) smooth else 0f,
+                                down.position.x, down.position.y, if (tool == 0 && !busy) smooth else 0f,
                             )
                             val points = mutableListOf(Vec2(down.position.x / w, down.position.y / h))
                             var stroke = DrawStroke(
                                 points = points.toList(),
                                 colorHex = color,
                                 width = width,
-                                brush = if (tool == 2) "fill" else if (tool == 1) "line" else brush,
+                                brush = if (tool == 2) "fill" else if (tool == 0) brush else "line",
+                                layer = activeLayer().id,
+                                lock = tool == 0 && alphaLock && brush != "water" && brush != "smudge",
                             )
                             var finger = down.position
                             var last = down.position
@@ -253,26 +365,38 @@ fun GambarScreen(
                                 points.add(Vec2(stabilizer.x / w, stabilizer.y / h))
                                 stroke = stroke.copy(points = points.toList())
                                 if (tool == 0) live = stroke
+                                if (tool == 3 && !activeLayer().hidden) {
+                                    pushPreview = pushStrokes(
+                                        pushPreview ?: doc.strokes, activeLayer().id,
+                                        stroke.copy(points = points.takeLast(2)), w / h, width,
+                                    )
+                                }
                             }
                             stabilizer.finish(finger.x, finger.y).forEach { points.add(Vec2(it.first / w, it.second / h)) }
                             latestCommit(stroke.copy(points = if (tool == 2) points.take(1) else points.toList()))
                             live = null
+                            pushPreview = null
                         }
                     },
             ) {
                 drawIntoCanvas { canvas ->
                     DrawingRenderer.draw(
                         canvas.nativeCanvas,
-                        live?.let { strokes + it } ?: strokes,
+                        pushPreview ?: live?.let { doc.strokes + it } ?: doc.strokes,
                         size.width,
                         size.height,
+                        doc.layers,
                     )
                 }
             }
         }
 
+        Column(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 270.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
         SubToggleBar(
-            options = listOf("Kuas", "Penghapus", "Isi"),
+            options = listOf("Kuas", "Penghapus", "Isi", "Dorong"),
             selectedIndex = tool,
             onSelect = { tool = it },
         )
@@ -305,25 +429,67 @@ fun GambarScreen(
                 StudioChip(label, smooth == value, { smooth = value }, Modifier.weight(1f))
             }
         }
+        val active = activeLayer()
+        val activeIndex = doc.layers.indexOfFirst { it.id == active.id }
+        fun updateLayer(next: DrawLayer) = change(doc.copy(layers = doc.layers.map { if (it.id == next.id) next else it }))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            doc.layers.forEachIndexed { i, layer ->
+                StudioChip("Lapis ${i + 1}" + if (layer.clip) " ↓" else "", layer.id == active.id, { layerId = layer.id })
+            }
+            if (doc.layers.size < MAX_DRAW_LAYERS) {
+                StudioChip("+", false, {
+                    val id = doc.layers.maxOf { it.id } + 1
+                    change(doc.copy(layers = doc.layers + DrawLayer(id = id)))
+                    layerId = id
+                })
+            }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val blends = listOf("normal", "multiply", "overlay", "screen")
+            StudioChip("Blend: ${active.blend}", active.blend != "normal", {
+                updateLayer(active.copy(blend = blends[(blends.indexOf(active.blend) + 1) % blends.size]))
+            })
+            if (activeIndex > 0) StudioChip("Klip", active.clip, { updateLayer(active.copy(clip = !active.clip)) })
+            StudioChip("Kunci alfa", alphaLock, { alphaLock = !alphaLock })
+            StudioChip("Sembunyi", active.hidden, { updateLayer(active.copy(hidden = !active.hidden)) })
+            if (doc.layers.size > 1) {
+                StudioChip("Hapus lapis", false, {
+                    val left = doc.layers.filterNot { it.id == active.id }
+                        .mapIndexed { i, l -> if (i == 0) l.copy(clip = false) else l }
+                    change(Doc(doc.strokes.filterNot { it.layer == active.id }, left))
+                })
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            StudioChip("Rapikan", false, { if (!busy) tidy() }, Modifier.weight(1f))
+            StudioChip("Jiplak gambar", false, {
+                if (!busy) tracePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }, Modifier.weight(1f))
+        }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             StudioChip("Undo", false, {
                 undo.lastOrNull()?.let {
-                    redo = redo + listOf(strokes)
-                    strokes = it
+                    redo = redo + doc
+                    doc = it
                     undo = undo.dropLast(1)
                     GambarStore.save(context, it)
                 }
             }, Modifier.weight(1f))
             StudioChip("Redo", false, {
                 redo.lastOrNull()?.let {
-                    undo = undo + listOf(strokes)
-                    strokes = it
+                    undo = undo + doc
+                    doc = it
                     redo = redo.dropLast(1)
                     GambarStore.save(context, it)
                 }
             }, Modifier.weight(1f))
             StudioChip("Hapus semua", false, { setStrokes(emptyList()) }, Modifier.weight(1f))
         }
-        Text("Gambar tersimpan otomatis.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        Text(
+            if (busy) "Sedang memproses..." else "Gambar tersimpan otomatis.",
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+        )
     }
 }

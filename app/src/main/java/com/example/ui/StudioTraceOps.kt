@@ -44,7 +44,7 @@ fun StudioViewModel.traceImage(uri: Uri) {
     }
 }
 
-private fun loadForTrace(app: Application, uri: Uri): Bitmap? {
+private fun loadForTrace(app: android.content.Context, uri: Uri): Bitmap? {
     // ImageDecoder mengikuti orientasi EXIF foto kamera
     if (Build.VERSION.SDK_INT >= 28) {
         return ImageDecoder.decodeBitmap(ImageDecoder.createSource(app.contentResolver, uri)) { decoder, info, _ ->
@@ -71,7 +71,7 @@ private fun loadForTrace(app: Application, uri: Uri): Bitmap? {
     )
 }
 
-private fun traceStrokes(app: Application, uri: Uri, ratio: Float, color: Long, layerId: Int): List<DrawStroke> {
+internal fun traceStrokes(app: android.content.Context, uri: Uri, ratio: Float, color: Long, layerId: Int): List<DrawStroke> {
     val bitmap = loadForTrace(app, uri) ?: return emptyList()
     val w = bitmap.width
     val h = bitmap.height

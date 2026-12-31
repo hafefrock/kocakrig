@@ -192,7 +192,7 @@ fun StudioViewModel.tidyStrokes() {
 private const val INK_RASTER = 960
 
 /** Raster -> closing OpenCV (menyatukan coretan berulang) -> garis tengah -> dihaluskan. */
-private fun inkLines(group: List<DrawStroke>, ratio: Float): List<DrawStroke> {
+internal fun inkLines(group: List<DrawStroke>, ratio: Float): List<DrawStroke> {
     val w = if (ratio >= 1f) INK_RASTER else (INK_RASTER * ratio).toInt()
     val h = if (ratio >= 1f) (INK_RASTER / ratio).toInt() else INK_RASTER
     val side = minOf(w, h).toFloat()
