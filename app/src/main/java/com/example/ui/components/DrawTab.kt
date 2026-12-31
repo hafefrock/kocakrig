@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,6 +35,7 @@ import com.example.ui.clearStrokes
 import com.example.ui.saveStrokesAsProp
 import com.example.ui.setBrush
 import com.example.ui.tidyStrokes
+import com.example.ui.traceImage
 import com.example.ui.theme.SketchYellow
 import com.example.ui.theme.StudioOutline
 import com.example.ui.theme.TextSecondary
@@ -51,9 +55,9 @@ fun DrawTabContent(
     val brush = uiState.brush
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SubToggleBar(
-            options = listOf("Kuas", "Penghapus", "Isi"),
-            selectedIndex = if (brush.eraser) 1 else if (brush.fill) 2 else 0,
-            onSelect = { viewModel.setBrush(brush.copy(eraser = it == 1, fill = it == 2)) },
+            options = listOf("Kuas", "Penghapus", "Isi", "Dorong"),
+            selectedIndex = if (brush.eraser) 1 else if (brush.fill) 2 else if (brush.push) 3 else 0,
+            onSelect = { viewModel.setBrush(brush.copy(eraser = it == 1, fill = it == 2, push = it == 3)) },
         )
 
         Row(
@@ -106,8 +110,8 @@ fun DrawTabContent(
             listOf("Garis" to "line", "Pensil" to "pencil", "Spidol" to "marker", "Cat air" to "water", "Smudge" to "smudge").forEach { (label, kind) ->
                 StudioChip(
                     label = label,
-                    selected = !brush.eraser && !brush.fill && brush.brush == kind,
-                    onClick = { viewModel.setBrush(brush.copy(brush = kind, eraser = false, fill = false)) },
+                    selected = !brush.eraser && !brush.fill && !brush.push && brush.brush == kind,
+                    onClick = { viewModel.setBrush(brush.copy(brush = kind, eraser = false, fill = false, push = false)) },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -135,6 +139,17 @@ fun DrawTabContent(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+
+        val tracePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) viewModel.traceImage(uri)
+        }
+        StudioChip(
+            label = "Jiplak gambar",
+            selected = false,
+            onClick = { tracePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            modifier = Modifier.fillMaxWidth(),
+            tag = "draw_trace",
+        )
 
         val scene = uiState.activeScene
         val layers = scene.drawLayers
@@ -193,7 +208,9 @@ fun DrawTabContent(
         }
 
         Text(
-            text = if (brush.fill && !brush.eraser) {
+            text = if (brush.push && !brush.eraser) {
+                "Seret garis untuk mendorongnya. Ukuran kuas mengatur luas dorongan."
+            } else if (brush.fill && !brush.eraser) {
                 "Ketuk area di dalam garis untuk mewarnainya."
             } else {
                 "Gambar langsung di panggung. Penghapus membuang satu garis utuh."

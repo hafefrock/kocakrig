@@ -200,8 +200,9 @@ fun StageViewport(
                             val world = CharacterCanvasRenderer.stageToWorldPoint(x, y, w, h, currentScene)
                             return Vec2(world.x / w, world.y / h)
                         }
-                        val useInk = latestUiState.brush.let { it.frontBuffer && it.brush == "line" && !it.eraser && !it.fill }
+                        val useInk = latestUiState.brush.let { it.frontBuffer && it.brush == "line" && !it.eraser && !it.fill && !it.push }
                         val bucket = brush.fill && !brush.eraser
+                        val pushing = brush.push && !brush.eraser
                         val o = CharacterCanvasRenderer.stageToWorldPoint(0f, 0f, w, h, currentScene)
                         val p = CharacterCanvasRenderer.stageToWorldPoint(100f, 0f, w, h, currentScene)
                         val zoom = 100f / hypot(p.x - o.x, p.y - o.y).coerceAtLeast(0.001f)
@@ -231,11 +232,11 @@ fun StageViewport(
                             points = points.toList(),
                             colorHex = brush.colorHex,
                             width = brush.width,
-                            brush = if (bucket) "fill" else brush.brush,
+                            brush = if (bucket) "fill" else if (pushing) "push" else brush.brush,
                             layer = currentScene.activeLayer(brush.layer).id,
-                            lock = !bucket && brush.alphaLock && brush.brush != "water" && brush.brush != "smudge",
+                            lock = !bucket && !pushing && brush.alphaLock && brush.brush != "water" && brush.brush != "smudge",
                         )
-                        if (!brush.eraser && !bucket) liveStroke = stroke
+                        if (!brush.eraser && !bucket && !pushing) liveStroke = stroke
                         while (true) {
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) break
@@ -247,7 +248,7 @@ fun StageViewport(
                             inkTo(stabilizer.x, stabilizer.y)
                             points.add(toPoint(stabilizer.x, stabilizer.y))
                             stroke = stroke.copy(points = points.toList())
-                            if (!brush.eraser && !bucket) liveStroke = stroke
+                            if (!brush.eraser && !bucket && !pushing) liveStroke = stroke
                         }
                         val tail = stabilizer.finish(finger.x, finger.y)
                         if (tail.isNotEmpty()) {
@@ -594,7 +595,7 @@ fun StageViewport(
         }
 
         val fastInk = isDrawMode && uiState.brush.frontBuffer && uiState.brush.brush == "line" &&
-            !uiState.brush.eraser && !uiState.brush.fill && android.os.Build.VERSION.SDK_INT >= 29
+            !uiState.brush.eraser && !uiState.brush.fill && !uiState.brush.push && android.os.Build.VERSION.SDK_INT >= 29
 
         Box(modifier = stageBoxModifier) {
             // Diletakkan sebelum Canvas supaya sentuhan tetap diterima Canvas; tampilannya tetap di atas

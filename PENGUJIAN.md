@@ -85,3 +85,8 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 ## Rapikan garis
 - [ ] Gambar garis bergetar, lingkaran hampir tertutup, dan kotak, lalu **Rapikan**: garis halus, ujung tersambung, sudut kotak tetap tajam.
 - [ ] **Undo** mengembalikan sketsa asli. Rapikan dulu, baru pakai **Isi**.
+
+## Dorong, Jiplak gambar, tepi stiker
+- [ ] **Dorong**: seret garis lurus dan area berwarna; bentuknya ikut terdorong halus, Undo mengembalikan.
+- [ ] **Jiplak gambar**: foto sketsa di kertas (potret dan lanskap) menjadi garis dengan arah yang benar; aplikasi tetap lancar.
+- [ ] Potong latar stiker foto: tepinya bersih, rambut atau detail tipis tidak hilang berlebihan.
