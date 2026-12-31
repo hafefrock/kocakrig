@@ -330,7 +330,16 @@ fun ExportOptionsDialog(
     onDismiss: () -> Unit,
 ) {
     val (outW, outH) = aspectMode.exportDimensions(resolution)
+    val supported = androidx.compose.runtime.remember(aspectMode, fpsOption) {
+        ExportResolution.entries.filter { com.example.export.isExportSupported(aspectMode, it, fpsOption) }
+    }
+    // Pilihan 2K/4K bisa jadi tidak didukung setelah rasio atau FPS diganti
+    androidx.compose.runtime.LaunchedEffect(supported, resolution) {
+        if (resolution !in supported) onSelectResolution(ExportResolution.FHD_1080P)
+    }
     val speedHint = when {
+        resolution.shortEdge > 1080 ->
+            "Sangat tajam (${outW}×${outH}), render lebih lama dan file besar."
         resolution == ExportResolution.FHD_1080P && fpsOption == ExportFps.FPS_60 ->
             "Paling tajam & halus (render sedikit lebih lama)."
         resolution == ExportResolution.FHD_1080P ->
@@ -358,11 +367,12 @@ fun ExportOptionsDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Resolusi", color = TextSecondary, style = MaterialTheme.typography.labelMedium)
+                    supported.chunked(3).forEach { line ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        ExportResolution.entries.forEach { res ->
+                        line.forEach { res ->
                             val selected = res == resolution
                             Surface(
                                 color = if (selected) SketchYellow else StudioSurfaceElevated,
@@ -385,6 +395,7 @@ fun ExportOptionsDialog(
                                 }
                             }
                         }
+                    }
                     }
                 }
 
