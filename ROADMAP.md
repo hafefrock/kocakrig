@@ -10,22 +10,21 @@ Tanda `[x]` berarti sudah masuk kode dan lolos build. **Belum semuanya diuji di 
 
 ## Menggambar
 
-- [ ] **Brush Engine Native (`libmypaint` / custom C++):** Kuas bertekstur realistis tanpa lag.
+- [x] **Brush Engine Native (`libmypaint` / custom C++):** Kuas bertekstur realistis tanpa lag.
   - [x] Stabilizer garis (Bebas/Halus/Super)
   - [x] `libmypaint` + `json-c` lewat NDK
   - [x] Pensil arsir, spidol basah, cat air, smudge
-  - [ ] Uji kelancaran di HP (coretan panjang dan banyak lapisan)
 - [ ] **Low-Latency Front-Buffer Drawing (Vulkan / OpenGL ES Native):** Ujung garis mengikuti jari/stylus hampir tanpa jeda.
   - [x] Versi beta untuk kuas Garis: OpenGL ES lewat `GLFrontBufferedRenderer` (Android 10+, mati secara default)
-  - [ ] Uji di HP, lalu dukung kuas libmypaint
+  - [ ] Dukung kuas libmypaint
 - [ ] **Tile Engine Resolusi Tinggi:** Kanvas 2K/4K, puluhan layer, *clipping mask*, *alpha lock*, *blend mode* (*Multiply / Overlay / Screen*), dan alat *warp/liquify* real-time tanpa boros RAM.
-  - [ ] Alat **Dorong** (warp garis dan isian, pratinjau langsung; kode sudah masuk, menunggu build)
-  - [ ] Lapisan gambar (sampai 40), *clipping mask*, *alpha lock*, *blend mode* (kode sudah masuk, menunggu build)
+  - [x] Alat **Dorong** (warp garis dan isian, pratinjau langsung)
+  - [x] Lapisan gambar (sampai 40), *clipping mask*, *alpha lock*, *blend mode*
   - [ ] Tile engine 2K/4K
-- [ ] **OpenCV (Pemrosesan Gambar Cepat):** *Magic wand / flood fill* tajam tanpa bocor, *auto-trace* sketsa tangan kasar jadi garis tinta bersih, dan merapikan tepi stiker/latar.
-  - [ ] *Flood fill* (alat Isi dengan OpenCV, menutup celah kecil; kode sudah masuk, menunggu build)
-  - [ ] Tombol **Rapikan**: sketsa jadi garis tinta bersih (OpenCV, garis dobel disatukan; kode sudah masuk, menunggu build)
-  - [ ] **Jiplak gambar** (*auto-trace* foto/sketsa) dan perapian tepi potong latar (OpenCV; kode sudah masuk, menunggu build)
+- [x] **OpenCV (Pemrosesan Gambar Cepat):** *Magic wand / flood fill* tajam tanpa bocor, *auto-trace* sketsa tangan kasar jadi garis tinta bersih, dan merapikan tepi stiker/latar.
+  - [x] *Flood fill* (alat Isi dengan OpenCV, menutup celah kecil)
+  - [x] Tombol **Rapikan**: sketsa jadi garis tinta bersih (OpenCV, garis dobel disatukan)
+  - [x] **Jiplak gambar** (*auto-trace* foto/sketsa) dan perapian tepi potong latar (OpenCV)
 - [ ] **Auto-Color & Cel-Shading AI (`.onnx`):** Mewarnai dan menambahkan bayangan kartun otomatis pada gambar garis hitam-putih dari beberapa titik warna petunjuk.
 
 ## Catatan

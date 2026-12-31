@@ -96,3 +96,6 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] **Rapikan**: coret satu garis berulang-ulang, hasilnya menjadi satu garis.
 - [ ] Buat 30 lapisan berisi coretan: menggambar tetap lancar.
 - [ ] **Dorong**: bentuk berubah mengikuti jari selagi diseret.
+
+## Kuas dan tinta cepat
+- [ ] Kuas libmypaint tetap lancar dengan coretan panjang dan banyak lapisan.
