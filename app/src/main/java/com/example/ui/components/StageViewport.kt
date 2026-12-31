@@ -199,6 +199,26 @@ fun StageViewport(
                             val world = CharacterCanvasRenderer.stageToWorldPoint(x, y, w, h, currentScene)
                             return Vec2(world.x / w, world.y / h)
                         }
+                        val useInk = latestUiState.brush.let { it.frontBuffer && it.brush == "line" && !it.eraser }
+                        val o = CharacterCanvasRenderer.stageToWorldPoint(0f, 0f, w, h, currentScene)
+                        val p = CharacterCanvasRenderer.stageToWorldPoint(100f, 0f, w, h, currentScene)
+                        val zoom = 100f / hypot(p.x - o.x, p.y - o.y).coerceAtLeast(0.001f)
+                        val inkRadius = brush.width * minOf(w, h) * zoom / 2f
+                        val argb = brush.colorHex.toInt()
+                        var inkX = down.position.x
+                        var inkY = down.position.y
+                        fun inkTo(x: Float, y: Float) {
+                            if (!useInk) return
+                            ink.draw(
+                                floatArrayOf(
+                                    inkX, inkY, x, y, inkRadius,
+                                    (argb shr 16 and 255) / 255f, (argb shr 8 and 255) / 255f, (argb and 255) / 255f,
+                                ),
+                            )
+                            inkX = x
+                            inkY = y
+                        }
+                        inkTo(inkX, inkY)
                         val points = mutableListOf(toPoint(down.position.x, down.position.y))
                         var last = down.position
                         var finger = down.position
@@ -215,6 +235,7 @@ fun StageViewport(
                             if (hypot(finger.x - last.x, finger.y - last.y) < 3f) continue
                             last = finger
                             stabilizer.move(finger.x, finger.y)
+                            inkTo(stabilizer.x, stabilizer.y)
                             points.add(toPoint(stabilizer.x, stabilizer.y))
                             stroke = stroke.copy(points = points.toList())
                             if (!brush.eraser) liveStroke = stroke
@@ -225,6 +246,7 @@ fun StageViewport(
                             stroke = stroke.copy(points = points.toList())
                         }
                         latestOnDrawStroke(stroke)
+                        if (useInk) ink.clear()
                         liveStroke = null
                     }
                 }
@@ -562,7 +584,13 @@ fun StageViewport(
             }
         }
 
+        val ink = remember { InkController() }
+        val fastInk = isDrawMode && uiState.brush.frontBuffer && uiState.brush.brush == "line" &&
+            !uiState.brush.eraser && android.os.Build.VERSION.SDK_INT >= 29
+
         Box(modifier = stageBoxModifier) {
+            // Diletakkan sebelum Canvas supaya sentuhan tetap diterima Canvas; tampilannya tetap di atas
+            if (fastInk) FrontInkOverlay(ink, Modifier.matchParentSize())
             Canvas(modifier = canvasGestureModifier) {
                 drawIntoCanvas { canvas ->
                     CharacterCanvasRenderer.renderSceneWithTransition(

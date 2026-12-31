@@ -546,6 +546,7 @@ data class BrushSettings(
     val width: Float = 0.016f,
     val eraser: Boolean = false,
     val stabilizer: Float = 0f,
+    val frontBuffer: Boolean = false,
     val brush: String = "line",
 )
 

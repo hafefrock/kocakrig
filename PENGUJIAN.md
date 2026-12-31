@@ -58,3 +58,4 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Pensil: pilih 'Pensil', gambar beberapa garis; tekstur berbutir, warna dan ukuran sesuai pilihan. Cek undo, simpan proyek, dan MP4.
 - [ ] Spidol: pilih 'Spidol', tumpuk dua garis; bagian bertumpuk lebih pekat. Cek juga APK di HP 32-bit.
 - [ ] Cat air dan smudge: gores merah, lalu cat air biru di atasnya (warna bercampur), lalu smudge melewati keduanya (warna terseret). Cek undo, simpan properti, MP4.
+- [ ] Tinta cepat (Android 10+, kuas Garis): aktifkan, gambar cepat; ujung garis menempel di jari, posisi tidak bergeser atau terbalik, dan layar panggung tidak hitam. Coba juga saat kamera di-zoom.

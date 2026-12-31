@@ -120,6 +120,15 @@ fun DrawTabContent(
             }
         }
 
+        if (android.os.Build.VERSION.SDK_INT >= 29 && brush.brush == "line") {
+            StudioChip(
+                label = "Tinta cepat (beta)",
+                selected = brush.frontBuffer,
+                onClick = { viewModel.setBrush(brush.copy(frontBuffer = !brush.frontBuffer)) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
