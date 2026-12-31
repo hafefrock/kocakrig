@@ -174,6 +174,7 @@ fun StageViewport(
             .testTag("stage_canvas")
             .semantics { contentDescription = stageCd }
 
+        val ink = remember { InkController() }
         val canvasGestureModifier = if (isCameraInteractive) {
             Modifier
                 .fillMaxSize()
@@ -584,7 +585,6 @@ fun StageViewport(
             }
         }
 
-        val ink = remember { InkController() }
         val fastInk = isDrawMode && uiState.brush.frontBuffer && uiState.brush.brush == "line" &&
             !uiState.brush.eraser && android.os.Build.VERSION.SDK_INT >= 29
 
