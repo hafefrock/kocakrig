@@ -21,7 +21,8 @@ Tanda `[x]` berarti sudah masuk kode dan lolos build. **Belum semuanya diuji di 
 - [ ] **Tile Engine Resolusi Tinggi:** Kanvas 2K/4K, puluhan layer, *clipping mask*, *alpha lock*, *blend mode* (*Multiply / Overlay / Screen*), dan alat *warp/liquify* real-time tanpa boros RAM.
   - [x] Alat **Dorong** (warp garis dan isian, pratinjau langsung)
   - [x] Lapisan gambar (sampai 40), *clipping mask*, *alpha lock*, *blend mode*
-  - [ ] Tile engine 2K/4K
+  - [x] Cache petak 256 px untuk pensil dan spidol (petak kosong dibuang)
+  - [ ] Ekspor 2K/4K, dan petak untuk lapisan cat air/smudge
 - [x] **OpenCV (Pemrosesan Gambar Cepat):** *Magic wand / flood fill* tajam tanpa bocor, *auto-trace* sketsa tangan kasar jadi garis tinta bersih, dan merapikan tepi stiker/latar.
   - [x] *Flood fill* (alat Isi dengan OpenCV, menutup celah kecil)
   - [x] Tombol **Rapikan**: sketsa jadi garis tinta bersih (OpenCV, garis dobel disatukan)
