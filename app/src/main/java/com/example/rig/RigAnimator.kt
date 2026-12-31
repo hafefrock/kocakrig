@@ -22,8 +22,8 @@ object RigAnimator {
 
     fun restPose(view: RigView, bodyStyle: BodyStyle = BodyStyle.CLASSIC): RigPose =
         when (bodyStyle) {
-            // ALIEN sudah tidak digambar lagi; proyek lama memakai pose Klasik.
-            BodyStyle.CLASSIC, BodyStyle.ALIEN -> if (view.is34) {
+            // Semua bentuk memakai pose diam yang sama; sendi digeser saat digambar.
+            else -> if (view.is34) {
                 RigPose(
                     lean = 0f,
                     squash = 0f,

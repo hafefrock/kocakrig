@@ -14,7 +14,35 @@ enum class RigView(val label: String) {
 
 enum class BodyStyle(val label: String) {
     CLASSIC("Klasik"),
-    ALIEN("Alien");
+    ALIEN("Alien"),
+    ROUND("Bulat"),
+    TALL("Tinggi"),
+    SHORT("Cebol"),
+    BOXHEAD("Kotak"),
+    SPIKY("Jambul"),
+    CURLY("Kribo"),
+    BOB("Poni"),
+    BUN("Sanggul"),
+    BALD_TUFT("Botak"),
+    CAT("Kucing"),
+    BUNNY("Kelinci"),
+    BEAR("Beruang"),
+    FROG("Katak"),
+    CHICKEN("Ayam"),
+    EGG("Telur"),
+    POTATO("Kentang"),
+    TOFU("Tahu"),
+    MUSHROOM("Jamur"),
+    APPLE("Apel"),
+    GHOST("Hantu"),
+    POCONG("Pocong"),
+    DEVIL("Iblis"),
+    ANGEL("Malaikat"),
+    ROBOT("Robot"),
+    TVHEAD("TV"),
+    CACTUS("Kaktus"),
+    STAR("Bintang"),
+    CLOUD("Awan");
 
     companion object {
         /** Pilihan yang ditawarkan di UI. ALIEN tidak digambar lagi (tampil sebagai Klasik); nilainya disimpan agar proyek lama tetap bisa dibuka. */

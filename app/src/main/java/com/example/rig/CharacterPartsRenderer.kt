@@ -18,6 +18,7 @@ internal fun drawFace(
     eval: RigAnimator.EvaluatedFrame,
     lineColor: Int,
     boilEffect: DiscretePathEffect?,
+    mouthDy: Float = 0f,
 ) {
     val pc = rendererPaints()
     val browPaint = pc.resetStroke(lineColor, 5.4f, Paint.Cap.ROUND, Paint.Join.MITER, boilEffect)
@@ -96,7 +97,10 @@ internal fun drawFace(
         canvas.scale(0.82f, 1f)
         canvas.translate(-300f, -168f)
     }
+    canvas.save()
+    canvas.translate(0f, mouthDy)
     drawMouth(canvas, eval.mouth, lineColor, boilEffect)
+    canvas.restore()
     canvas.restore()
 }
 
