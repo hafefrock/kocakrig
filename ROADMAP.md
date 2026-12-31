@@ -22,6 +22,8 @@ Tanda `[x]` berarti sudah masuk kode dan lolos build. **Belum semuanya diuji di 
   - [ ] Lapisan gambar (maksimal 8), *clipping mask*, *alpha lock*, *blend mode* (kode sudah masuk, menunggu build)
   - [ ] Tile engine 2K/4K dan *warp/liquify*
 - [ ] **OpenCV (Pemrosesan Gambar Cepat):** *Magic wand / flood fill* tajam tanpa bocor, *auto-trace* sketsa tangan kasar jadi garis tinta bersih, dan merapikan tepi stiker/latar.
+  - [ ] *Flood fill* (alat Isi, menutup celah kecil, ditulis di Kotlin; kode sudah masuk, menunggu build)
+  - [ ] *Auto-trace* dan perapian tepi
 - [ ] **Auto-Color & Cel-Shading AI (`.onnx`):** Mewarnai dan menambahkan bayangan kartun otomatis pada gambar garis hitam-putih dari beberapa titik warna petunjuk.
 
 ## Catatan

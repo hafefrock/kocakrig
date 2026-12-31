@@ -50,9 +50,9 @@ fun DrawTabContent(
     val brush = uiState.brush
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SubToggleBar(
-            options = listOf("Kuas", "Penghapus"),
-            selectedIndex = if (brush.eraser) 1 else 0,
-            onSelect = { viewModel.setBrush(brush.copy(eraser = it == 1)) },
+            options = listOf("Kuas", "Penghapus", "Isi"),
+            selectedIndex = if (brush.eraser) 1 else if (brush.fill) 2 else 0,
+            onSelect = { viewModel.setBrush(brush.copy(eraser = it == 1, fill = it == 2)) },
         )
 
         Row(
@@ -105,8 +105,8 @@ fun DrawTabContent(
             listOf("Garis" to "line", "Pensil" to "pencil", "Spidol" to "marker", "Cat air" to "water", "Smudge" to "smudge").forEach { (label, kind) ->
                 StudioChip(
                     label = label,
-                    selected = !brush.eraser && brush.brush == kind,
-                    onClick = { viewModel.setBrush(brush.copy(brush = kind, eraser = false)) },
+                    selected = !brush.eraser && !brush.fill && brush.brush == kind,
+                    onClick = { viewModel.setBrush(brush.copy(brush = kind, eraser = false, fill = false)) },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -191,7 +191,11 @@ fun DrawTabContent(
         }
 
         Text(
-            text = "Gambar langsung di panggung. Penghapus membuang satu garis utuh.",
+            text = if (brush.fill && !brush.eraser) {
+                "Ketuk area di dalam garis untuk mewarnainya."
+            } else {
+                "Gambar langsung di panggung. Penghapus membuang satu garis utuh."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = TextSecondary,
         )

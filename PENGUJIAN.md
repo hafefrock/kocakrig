@@ -73,3 +73,11 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Klip: Lapis 2 hanya terlihat di atas garis Lapis 1.
 - [ ] Kunci alfa: kuas hanya mewarnai bagian yang sudah ada coretannya di lapisan itu.
 - [ ] Sembunyi, Hapus lapis, Undo, lalu tutup-buka aplikasi; ekspor video sama dengan pratinjau.
+
+
+## Alat Isi (ember)
+- [ ] Gambar lingkaran, pilih **Isi**, ketuk di dalam: terisi rapi sampai bawah garis; garis tetap di atas warna.
+- [ ] Lingkaran dengan celah kecil tidak bocor; ketuk di atas garis memunculkan pesan.
+- [ ] Isi di Lapis 1 dengan garis di Lapis 2; ganti warna; Undo.
+- [ ] Penghapus: di garis hanya menghapus garis; di tengah area kosong menghapus isiannya.
+- [ ] Rasio 9:16 dan 16:9, pensil/spidol sebagai batas, lalu ekspor video.
