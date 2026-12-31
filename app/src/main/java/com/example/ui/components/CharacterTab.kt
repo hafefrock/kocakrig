@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -222,18 +224,16 @@ private fun CharacterGalleryView(
                     }
                 }
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                BodyStyle.selectable.forEach { style ->
+                items(BodyStyle.selectable, key = { it.name }) { style ->
                     val plainPreview = remember(style) {
                         CharacterState(
                             id = "preview_${style.name}",
                             name = style.label,
-                            bodyColorHex = 0xFFFFFE22L,
+                            bodyColorHex = com.example.rig.presetFor(style)?.color ?: 0xFFFFFE22L,
                             bodyStyle = style,
                             view = RigView.FRONT,
                             accessory = AccessoryType.NONE,
@@ -251,7 +251,7 @@ private fun CharacterGalleryView(
                         },
                     )
                 }
-                customCharacters.forEach { tpl ->
+                items(customCharacters, key = { it.id }) { tpl ->
                     PickerCard(
                         previewChar = tpl.character,
                         label = tpl.name,
