@@ -93,6 +93,8 @@ android {
     buildConfig = true
   }
   externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
+  // OpenCV dan FFmpeg sama-sama membawa libc++_shared.so
+  packaging { jniLibs { pickFirsts += "**/libc++_shared.so" } }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
     includeInApk = false
@@ -157,6 +159,7 @@ dependencies {
   // FFmpeg (fork komunitas ffmpeg-kit, LGPL). Hanya arm64-v8a & x86_64.
   implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7")
   implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
+  implementation("org.opencv:opencv:4.13.0")
   // implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
