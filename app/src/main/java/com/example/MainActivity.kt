@@ -1,6 +1,10 @@
 package com.example
 
 import com.example.ui.commitStroke
+import com.example.ui.openGambar
+import com.example.ui.showMessage
+import com.example.ui.addDrawingProp
+import androidx.compose.foundation.layout.navigationBars
 import com.example.ui.exportGif
 import android.Manifest
 import android.content.pm.PackageManager
@@ -256,8 +260,17 @@ fun KocakRigStudioApp(
                 .background(StudioBg),
         ) { screen ->
             when (screen) {
-                AppScreen.DASHBOARD -> {
+                AppScreen.GAMBAR -> {
+                    com.example.ui.components.GambarScreen(
+                        onBack = viewModel::openDashboard,
+                        onSendToStudio = { viewModel.addDrawingProp(it) },
+                        onMessage = { viewModel.showMessage(it) },
+                    )
+                }
+
+                AppScreen.DASHBOARD -> Column(modifier = Modifier.fillMaxSize()) {
                     DashboardScreen(
+                        modifier = Modifier.weight(1f),
                         uiState = uiState,
                         onOpenProject = viewModel::openProject,
                         onCreateProject = viewModel::createNewProject,
@@ -272,6 +285,15 @@ fun KocakRigStudioApp(
                         onDeleteSavedBg = viewModel::deleteSavedBackground,
                         onOpenGuide = { viewModel.setShowGuideSheet(true) },
                     )
+                    Button(
+                        onClick = { viewModel.openGambar() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Text("Gambar")
+                    }
                 }
 
                 AppScreen.STUDIO -> {

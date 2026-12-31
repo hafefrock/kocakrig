@@ -76,7 +76,7 @@ fun StudioViewModel.clearStrokes() {
 private const val FILL_RASTER = 720
 
 /** Garis dari semua lapisan yang terlihat menjadi batas; hasilnya coretan "fill" vektor. */
-private fun fillArea(scene: SceneState, tap: DrawStroke, ratio: Float): DrawStroke? {
+internal fun fillArea(scene: SceneState, tap: DrawStroke, ratio: Float): DrawStroke? {
     val w = if (ratio >= 1f) FILL_RASTER else (FILL_RASTER * ratio).toInt()
     val h = if (ratio >= 1f) (FILL_RASTER / ratio).toInt() else FILL_RASTER
     val hidden = scene.drawLayers.filter { it.hidden }.map { it.id }.toSet()
@@ -105,7 +105,7 @@ private fun fillArea(scene: SceneState, tap: DrawStroke, ratio: Float): DrawStro
 }
 
 /** Isian ditaruh di bawah garis lapisannya, di atas isian yang lebih lama. */
-private fun insertFill(strokes: List<DrawStroke>, fill: DrawStroke): List<DrawStroke> {
+internal fun insertFill(strokes: List<DrawStroke>, fill: DrawStroke): List<DrawStroke> {
     val lastFill = strokes.indexOfLast { it.layer == fill.layer && it.brush == "fill" }
     val firstLine = strokes.indexOfFirst { it.layer == fill.layer }
     val at = when {

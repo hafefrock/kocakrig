@@ -11,9 +11,10 @@ Tanda `[x]` berarti sudah masuk kode dan lolos build. **Belum semuanya diuji di 
 ## Gambar sebagai fitur sendiri (prioritas)
 
 - [ ] **Pisahkan Gambar dari Studio:** punya layar sendiri, bukan tab di dalam Studio animasi.
-  - [ ] Pintu masuk sendiri di aplikasi
-  - [ ] Layar kanvas penuh dengan kuas, lapisan, isi, dan dorong
-  - [ ] Proyek gambar disimpan terpisah dari proyek animasi
+  - [x] Pintu masuk sendiri (tombol Gambar di halaman depan)
+  - [x] Layar kanvas dengan 5 kuas, penghapus, isi, undo/redo, simpan PNG, dan Kirim ke Studio
+  - [ ] Lapisan, dorong, rapikan, jiplak, tinta cepat, dan zoom kanvas
+  - [ ] Banyak proyek gambar (sekarang satu, tersimpan otomatis dan terpisah)
   - [ ] Tab Gambar di Studio dilepas setelah layar baru berfungsi
 
 ## Menggambar

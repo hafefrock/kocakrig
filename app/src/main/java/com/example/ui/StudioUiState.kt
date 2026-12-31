@@ -19,6 +19,7 @@ import com.example.rig.KeyframeEvaluator
 import kotlin.math.abs
 
 enum class AppScreen {
+    GAMBAR,
     DASHBOARD,
     STUDIO,
 }
