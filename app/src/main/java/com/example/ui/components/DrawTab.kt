@@ -31,6 +31,7 @@ import com.example.ui.updateDrawLayer
 import com.example.ui.clearStrokes
 import com.example.ui.saveStrokesAsProp
 import com.example.ui.setBrush
+import com.example.ui.tidyStrokes
 import com.example.ui.theme.SketchYellow
 import com.example.ui.theme.StudioOutline
 import com.example.ui.theme.TextSecondary
@@ -186,6 +187,7 @@ fun DrawTabContent(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             StudioChip("Undo", false, viewModel::undo, Modifier.weight(1f), tag = "draw_undo")
+            StudioChip("Rapikan", false, viewModel::tidyStrokes, Modifier.weight(1f), tag = "draw_tidy")
             StudioChip("Hapus", false, viewModel::clearStrokes, Modifier.weight(1f), tag = "draw_clear")
             StudioChip("Simpan", false, viewModel::saveStrokesAsProp, Modifier.weight(1f), tag = "draw_save_prop")
         }

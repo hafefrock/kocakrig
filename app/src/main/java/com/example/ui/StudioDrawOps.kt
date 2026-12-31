@@ -13,6 +13,7 @@ import com.example.model.SceneState
 import com.example.model.Vec2
 import com.example.rig.DrawingRenderer
 import com.example.rig.FloodFill
+import com.example.rig.StrokeTidy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -148,6 +149,29 @@ fun StudioViewModel.deleteDrawLayer(id: Int) {
     val left = layers.filterNot { it.id == id }.mapIndexed { i, l -> if (i == 0) l.copy(clip = false) else l }
     recordUndoSnapshot(force = true)
     updateActiveScene { scene -> scene.copy(layers = left, strokes = scene.strokes.filterNot { it.layer == id }) }
+}
+
+/** Sketsa di lapisan aktif menjadi garis tinta bersih; bisa di-Undo. */
+fun StudioViewModel.tidyStrokes() {
+    val state = _uiState.value
+    val aspect = state.project.aspectMode
+    val ratio = aspect.widthRatio / aspect.heightRatio
+    val sx = if (ratio >= 1f) ratio else 1f
+    val sy = if (ratio >= 1f) 1f else 1f / ratio
+    val layer = state.activeScene.activeLayer(state.brush.layer)
+    val targets = state.activeScene.strokes.filter {
+        it.layer == layer.id && !it.lock && (it.brush == "line" || it.brush == "pencil" || it.brush == "marker")
+    }
+    if (layer.hidden || targets.isEmpty()) {
+        _uiState.update { it.copy(statusToast = "Tidak ada garis untuk dirapikan.") }
+        return
+    }
+    val cleaned = StrokeTidy.tidy(targets.map { s -> s.points.map { StrokeTidy.Pt(it.x * sx, it.y * sy) } })
+    val byId = targets.indices.associate { i ->
+        targets[i].id to targets[i].copy(points = cleaned[i].map { Vec2(it.x / sx, it.y / sy) }, brush = "line")
+    }
+    recordUndoSnapshot(force = true)
+    updateActiveScene { scene -> scene.copy(strokes = scene.strokes.map { byId[it.id] ?: it }) }
 }
 
 /** Simpan coretan shot aktif sebagai PNG transparan di library Properti. */

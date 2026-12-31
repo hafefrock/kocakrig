@@ -81,3 +81,7 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Isi di Lapis 1 dengan garis di Lapis 2; ganti warna; Undo.
 - [ ] Penghapus: di garis hanya menghapus garis; di tengah area kosong menghapus isiannya.
 - [ ] Rasio 9:16 dan 16:9, pensil/spidol sebagai batas, lalu ekspor video.
+
+## Rapikan garis
+- [ ] Gambar garis bergetar, lingkaran hampir tertutup, dan kotak, lalu **Rapikan**: garis halus, ujung tersambung, sudut kotak tetap tajam.
+- [ ] **Undo** mengembalikan sketsa asli. Rapikan dulu, baru pakai **Isi**.
