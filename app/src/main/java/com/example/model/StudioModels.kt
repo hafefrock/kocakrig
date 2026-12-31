@@ -567,6 +567,19 @@ data class DrawStroke(
     val colorHex: Long = 0xFF1A1A1A,
     val width: Float = 0.016f,
     val brush: String = "line",
+    val layer: Int = 0,
+    /** Alpha lock: hanya mewarnai piksel yang sudah terisi di lapisannya. */
+    val lock: Boolean = false,
+)
+
+/** Lapisan gambar. blend = "normal", "multiply", "overlay", atau "screen". */
+@JsonClass(generateAdapter = true)
+data class DrawLayer(
+    val id: Int = 0,
+    val blend: String = "normal",
+    /** Clipping mask ke lapisan non-klip terdekat di bawahnya. */
+    val clip: Boolean = false,
+    val hidden: Boolean = false,
 )
 
 data class BrushSettings(
@@ -576,6 +589,8 @@ data class BrushSettings(
     val stabilizer: Float = 0f,
     val frontBuffer: Boolean = false,
     val brush: String = "line",
+    val layer: Int = 0,
+    val alphaLock: Boolean = false,
 )
 
 @JsonClass(generateAdapter = true)
@@ -604,6 +619,8 @@ data class SceneState(
     val props: List<StagePropItem> = emptyList(),
     val stickers: List<StickerOverlay> = emptyList(),
     val strokes: List<DrawStroke> = emptyList(),
+    /** Urut dari bawah ke atas; kosong berarti satu lapisan biasa. */
+    val layers: List<DrawLayer> = emptyList(),
     val cues: List<TimelineCue> = emptyList(),
     val audioPath: String? = null,
     val audioName: String? = null,
@@ -617,6 +634,13 @@ data class SceneState(
     val transitionIn: SceneTransition = SceneTransition.NONE,
     val transitionDurationMs: Long = 450L,
 ) {
+    val drawLayers: List<DrawLayer>
+        get() = layers.ifEmpty { listOf(DrawLayer()) }
+
+    /** Lapisan yang dipakai kuas; jatuh ke lapisan teratas kalau pilihan tidak ada di shot ini. */
+    fun activeLayer(selected: Int): DrawLayer =
+        drawLayers.firstOrNull { it.id == selected } ?: drawLayers.last()
+
     val isCameraDefault: Boolean
         get() = kotlin.math.abs(camZoom - 1.0f) < 0.02f &&
             kotlin.math.abs(camX) < 0.01f &&

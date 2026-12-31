@@ -86,7 +86,7 @@ object NativePencil {
             part.recycle()
         } else {
             canvas.translate(-left, -top)
-            DrawingRenderer.draw(canvas, listOf(stroke), stageW, stageH)
+            DrawingRenderer.drawStrokes(canvas, listOf(stroke), stageW, stageH)
         }
         return Stamp(bitmap, left, top)
     }

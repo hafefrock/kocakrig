@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import androidx.lifecycle.viewModelScope
 import com.example.data.PropLibraryStore
 import com.example.model.BrushSettings
+import com.example.model.DrawLayer
 import com.example.model.DrawStroke
 import com.example.model.SavedPropItem
 import com.example.model.Vec2
@@ -28,8 +29,16 @@ fun StudioViewModel.commitStroke(stroke: DrawStroke) {
     if (stroke.points.isEmpty()) return
     val state = _uiState.value
     val aspect = state.project.aspectMode
+    val layer = state.activeScene.activeLayer(state.brush.layer)
+    if (layer.hidden) {
+        _uiState.update { it.copy(statusToast = "Lapisan ini disembunyikan.") }
+        return
+    }
     val next = if (state.brush.eraser) {
-        eraseStrokes(state.activeScene.strokes, stroke, aspect.widthRatio / aspect.heightRatio)
+        // Penghapus hanya mengenai lapisan aktif
+        val mine = state.activeScene.strokes.filter { it.layer == layer.id }
+        val kept = eraseStrokes(mine, stroke, aspect.widthRatio / aspect.heightRatio).toSet()
+        state.activeScene.strokes.filter { it.layer != layer.id || it in kept }
     } else {
         state.activeScene.strokes + stroke
     }
@@ -44,16 +53,43 @@ fun StudioViewModel.clearStrokes() {
     updateActiveScene { it.copy(strokes = emptyList()) }
 }
 
+const val MAX_DRAW_LAYERS = 8
+
+fun StudioViewModel.addDrawLayer() {
+    val layers = _uiState.value.activeScene.drawLayers
+    if (layers.size >= MAX_DRAW_LAYERS) return
+    val id = layers.maxOf { it.id } + 1
+    recordUndoSnapshot(force = true)
+    updateActiveScene { it.copy(layers = layers + DrawLayer(id = id)) }
+    _uiState.update { it.copy(brush = it.brush.copy(layer = id, eraser = false)) }
+}
+
+fun StudioViewModel.updateDrawLayer(layer: DrawLayer) {
+    val layers = _uiState.value.activeScene.drawLayers
+    recordUndoSnapshot(force = true)
+    updateActiveScene { scene -> scene.copy(layers = layers.map { if (it.id == layer.id) layer else it }) }
+}
+
+fun StudioViewModel.deleteDrawLayer(id: Int) {
+    val layers = _uiState.value.activeScene.drawLayers
+    if (layers.size <= 1) return
+    // Lapisan paling bawah tidak boleh berstatus klip
+    val left = layers.filterNot { it.id == id }.mapIndexed { i, l -> if (i == 0) l.copy(clip = false) else l }
+    recordUndoSnapshot(force = true)
+    updateActiveScene { scene -> scene.copy(layers = left, strokes = scene.strokes.filterNot { it.layer == id }) }
+}
+
 /** Simpan coretan shot aktif sebagai PNG transparan di library Properti. */
 fun StudioViewModel.saveStrokesAsProp() {
     val state = _uiState.value
     val strokes = state.activeScene.strokes
     if (strokes.isEmpty()) return
+    val layers = state.activeScene.layers
     val aspect = state.project.aspectMode
     viewModelScope.launch {
         val app = getApplication<Application>()
         val file = withContext(Dispatchers.IO) {
-            runCatching { renderStrokesPng(app, strokes, aspect.exportW, aspect.exportH) }.getOrNull()
+            runCatching { renderStrokesPng(app, strokes, layers, aspect.exportW, aspect.exportH) }.getOrNull()
         }
         if (file == null) {
             _uiState.update { it.copy(statusToast = "Gagal menyimpan gambar.") }
@@ -68,7 +104,13 @@ fun StudioViewModel.saveStrokesAsProp() {
     }
 }
 
-private fun renderStrokesPng(app: Application, strokes: List<DrawStroke>, w: Int, h: Int): File {
+private fun renderStrokesPng(
+    app: Application,
+    strokes: List<DrawStroke>,
+    layers: List<DrawLayer>,
+    w: Int,
+    h: Int,
+): File {
     val side = minOf(w, h)
     val pad = strokes.maxOf { it.width } * side / 2f + 4f
     val points = strokes.flatMap { it.points }
@@ -79,7 +121,7 @@ private fun renderStrokesPng(app: Application, strokes: List<DrawStroke>, w: Int
     val bitmap = Bitmap.createBitmap(right - left, bottom - top, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     canvas.translate(-left.toFloat(), -top.toFloat())
-    DrawingRenderer.draw(canvas, strokes, w.toFloat(), h.toFloat())
+    DrawingRenderer.draw(canvas, strokes, w.toFloat(), h.toFloat(), layers)
     val dir = File(app.filesDir, "prop_images").apply { mkdirs() }
     val file = File(dir, "draw_${System.currentTimeMillis()}.png")
     FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
