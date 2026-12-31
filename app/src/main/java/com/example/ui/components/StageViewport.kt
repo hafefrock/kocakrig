@@ -226,7 +226,14 @@ fun StageViewport(
                         val stabilizer = com.example.rig.StrokeStabilizer(
                             down.position.x, down.position.y, if (brush.eraser) 0f else brush.stabilizer,
                         )
-                        var stroke = DrawStroke(points = points.toList(), colorHex = brush.colorHex, width = brush.width, brush = brush.brush)
+                        var stroke = DrawStroke(
+                            points = points.toList(),
+                            colorHex = brush.colorHex,
+                            width = brush.width,
+                            brush = brush.brush,
+                            layer = currentScene.activeLayer(brush.layer).id,
+                            lock = brush.alphaLock && brush.brush != "water" && brush.brush != "smudge",
+                        )
                         if (!brush.eraser) liveStroke = stroke
                         while (true) {
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break

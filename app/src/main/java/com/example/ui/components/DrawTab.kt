@@ -3,6 +3,8 @@ package com.example.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.StudioUiState
 import com.example.ui.StudioViewModel
+import com.example.ui.MAX_DRAW_LAYERS
+import com.example.ui.addDrawLayer
+import com.example.ui.deleteDrawLayer
+import com.example.ui.updateDrawLayer
 import com.example.ui.clearStrokes
 import com.example.ui.saveStrokesAsProp
 import com.example.ui.setBrush
@@ -127,6 +133,52 @@ fun DrawTabContent(
                 onClick = { viewModel.setBrush(brush.copy(frontBuffer = !brush.frontBuffer)) },
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+
+        val scene = uiState.activeScene
+        val layers = scene.drawLayers
+        val active = scene.activeLayer(brush.layer)
+        val activeIndex = layers.indexOfFirst { it.id == active.id }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            layers.forEachIndexed { i, layer ->
+                StudioChip(
+                    label = "Lapis ${i + 1}" + if (layer.clip) " ↓" else "",
+                    selected = layer.id == active.id,
+                    onClick = { viewModel.setBrush(brush.copy(layer = layer.id)) },
+                    tag = "draw_layer_${i + 1}",
+                )
+            }
+            if (layers.size < MAX_DRAW_LAYERS) {
+                StudioChip("+", false, viewModel::addDrawLayer, tag = "draw_layer_add")
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            val blends = listOf("normal" to "Normal", "multiply" to "Multiply", "overlay" to "Overlay", "screen" to "Screen")
+            val blendIndex = blends.indexOfFirst { it.first == active.blend }.coerceAtLeast(0)
+            StudioChip(
+                label = "Blend: ${blends[blendIndex].second}",
+                selected = blendIndex != 0,
+                onClick = { viewModel.updateDrawLayer(active.copy(blend = blends[(blendIndex + 1) % blends.size].first)) },
+                tag = "draw_layer_blend",
+            )
+            if (activeIndex > 0) {
+                StudioChip("Klip", active.clip, { viewModel.updateDrawLayer(active.copy(clip = !active.clip)) }, tag = "draw_layer_clip")
+            }
+            if (brush.brush != "water" && brush.brush != "smudge") {
+                StudioChip("Kunci alfa", brush.alphaLock, { viewModel.setBrush(brush.copy(alphaLock = !brush.alphaLock)) }, tag = "draw_alpha_lock")
+            }
+            StudioChip("Sembunyi", active.hidden, { viewModel.updateDrawLayer(active.copy(hidden = !active.hidden)) }, tag = "draw_layer_hide")
+            if (layers.size > 1) {
+                StudioChip("Hapus lapis", false, { viewModel.deleteDrawLayer(active.id) }, tag = "draw_layer_delete")
+            }
         }
 
         Row(

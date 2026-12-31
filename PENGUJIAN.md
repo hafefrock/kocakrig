@@ -66,3 +66,10 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Tambah Kucing, Jamur, Hantu, Pocong, Robot, TV: bentuk dan wajahnya pas; Hantu tanpa kaki, Pocong tanpa tangan dan kaki.
 - [ ] Pasang Topi dan Kacamata pada Cebol dan Awan: posisinya mengikuti kepala.
 - [ ] Coba arah 3/4, animasi Jalan, lalu ekspor video.
+
+## Lapisan gambar
+- [ ] Tab Gambar: tambah lapisan dengan **+**, gambar di Lapis 1 dan Lapis 2; urutan tumpukannya benar.
+- [ ] Blend Multiply, Overlay, Screen di Lapis 2: warna bercampur, area kosong tidak menghapus yang di bawah.
+- [ ] Klip: Lapis 2 hanya terlihat di atas garis Lapis 1.
+- [ ] Kunci alfa: kuas hanya mewarnai bagian yang sudah ada coretannya di lapisan itu.
+- [ ] Sembunyi, Hapus lapis, Undo, lalu tutup-buka aplikasi; ekspor video sama dengan pratinjau.
