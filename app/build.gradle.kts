@@ -176,3 +176,12 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
 }
+
+// Tampilkan error kompilasi sebagai anotasi di halaman GitHub Actions
+gradle.taskGraph.whenReady {
+  allTasks.forEach { task ->
+    task.logging.addStandardErrorListener { text ->
+      if (text.startsWith("e: ")) println("::error::" + text.toString().trim())
+    }
+  }
+}
