@@ -102,3 +102,4 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Tinta cepat pensil/spidol: aktifkan, gambar cepat; pratinjau menempel di jari dan tidak berubah mencolok saat jari diangkat.
 - [ ] Petak: gambar garis pensil diagonal panjang dan besar; tidak ada garis sambungan antar petak, juga saat kamera di-zoom.
 - [ ] Layar Gambar: buka dari halaman depan, gambar, keluar, buka lagi (gambar masih ada). Simpan PNG muncul di Galeri. Kirim ke Studio muncul di tab Properti.
+- [ ] Studio tidak lagi punya tab Gambar; butir uji gambar di atas dijalankan di layar Gambar (halaman depan).

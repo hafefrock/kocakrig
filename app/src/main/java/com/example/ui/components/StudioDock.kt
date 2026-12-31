@@ -219,7 +219,6 @@ private val PRIMARY_DOCK_TABS = listOf(
     StudioTab.CAMERA,
     StudioTab.FX,
     StudioTab.AUDIO,
-    StudioTab.DRAW,
 )
 
 @Composable
