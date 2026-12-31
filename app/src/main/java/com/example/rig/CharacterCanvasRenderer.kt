@@ -293,7 +293,7 @@ object CharacterCanvasRenderer {
         }
 
         // Coretan bebas ikut kamera, di atas tokoh, properti, dan stiker
-        DrawingRenderer.draw(canvas, scene.strokes, stageW, stageH)
+        DrawingRenderer.draw(canvas, scene.strokes, stageW, stageH, scene.layers)
 
         canvas.restore() // end camera transform
 
