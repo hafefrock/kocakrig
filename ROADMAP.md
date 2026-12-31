@@ -8,6 +8,14 @@ Tanda `[x]` berarti sudah masuk kode dan lolos build. **Belum semuanya diuji di 
   - [x] Vokal A/I/U/E/O dari rekaman dan MP3 impor (analisis formant di Kotlin, bukan model AI)
   - [ ] F/V dan M/B/P dari bunyi dengan model fonem (saat ini dari teks dialog)
 
+## Gambar sebagai fitur sendiri (prioritas)
+
+- [ ] **Pisahkan Gambar dari Studio:** punya layar sendiri, bukan tab di dalam Studio animasi.
+  - [ ] Pintu masuk sendiri di aplikasi
+  - [ ] Layar kanvas penuh dengan kuas, lapisan, isi, dan dorong
+  - [ ] Proyek gambar disimpan terpisah dari proyek animasi
+  - [ ] Tab Gambar di Studio dilepas setelah layar baru berfungsi
+
 ## Menggambar
 
 - [x] **Brush Engine Native (`libmypaint` / custom C++):** Kuas bertekstur realistis tanpa lag.
