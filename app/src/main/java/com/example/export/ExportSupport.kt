@@ -14,7 +14,7 @@ fun isExportSupported(aspect: AspectMode, resolution: ExportResolution, fps: Exp
         val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         try {
             codec.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
-                .videoCapabilities.areSizeAndRateSupported(width, height, fps.fps.toDouble())
+                .videoCapabilities?.areSizeAndRateSupported(width, height, fps.fps.toDouble()) == true
         } finally {
             codec.release()
         }
