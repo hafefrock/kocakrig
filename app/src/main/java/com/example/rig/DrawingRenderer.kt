@@ -79,6 +79,21 @@ object DrawingRenderer {
         }
     }
 
+    private fun fillPath(stroke: DrawStroke, stageW: Float, stageH: Float): Path {
+        val path = Path().apply { fillType = Path.FillType.EVEN_ODD }
+        var start = 0
+        for (size in stroke.rings) {
+            val end = (start + size).coerceAtMost(stroke.points.size)
+            for (i in start until end) {
+                val p = stroke.points[i]
+                if (i == start) path.moveTo(p.x * stageW, p.y * stageH) else path.lineTo(p.x * stageW, p.y * stageH)
+            }
+            path.close()
+            start = end
+        }
+        return path
+    }
+
     /** Coretan satu lapisan. Kanvasnya harus lapisan tersendiri kalau ada coretan alpha lock. */
     internal fun drawStrokes(canvas: Canvas, strokes: List<DrawStroke>, stageW: Float, stageH: Float) {
         if (strokes.isEmpty()) return
@@ -96,7 +111,11 @@ object DrawingRenderer {
             val pts = stroke.points
             if (pts.isEmpty()) continue
             val locked = if (stroke.lock) canvas.saveLayer(null, atop) else -1
-            if (stroke.brush == "line" || !NativePencil.draw(canvas, stroke, stageW, stageH)) {
+            if (stroke.brush == "fill") {
+                paint.color = stroke.colorHex.toInt()
+                paint.style = Paint.Style.FILL
+                canvas.drawPath(fillPath(stroke, stageW, stageH), paint)
+            } else if (stroke.brush == "line" || !NativePencil.draw(canvas, stroke, stageW, stageH)) {
                 paint.color = stroke.colorHex.toInt()
                 paint.strokeWidth = stroke.width * side
                 if (pts.size == 1) {

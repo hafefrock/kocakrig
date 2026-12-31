@@ -570,6 +570,8 @@ data class DrawStroke(
     val layer: Int = 0,
     /** Alpha lock: hanya mewarnai piksel yang sudah terisi di lapisannya. */
     val lock: Boolean = false,
+    /** Khusus brush "fill": jumlah titik tiap cincin kontur di dalam points. */
+    val rings: List<Int> = emptyList(),
 )
 
 /** Lapisan gambar. blend = "normal", "multiply", "overlay", atau "screen". */
@@ -591,6 +593,8 @@ data class BrushSettings(
     val brush: String = "line",
     val layer: Int = 0,
     val alphaLock: Boolean = false,
+    /** Alat ember: ketuk untuk mengisi area. */
+    val fill: Boolean = false,
 )
 
 @JsonClass(generateAdapter = true)

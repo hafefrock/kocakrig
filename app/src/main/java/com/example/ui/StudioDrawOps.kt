@@ -9,8 +9,10 @@ import com.example.model.BrushSettings
 import com.example.model.DrawLayer
 import com.example.model.DrawStroke
 import com.example.model.SavedPropItem
+import com.example.model.SceneState
 import com.example.model.Vec2
 import com.example.rig.DrawingRenderer
+import com.example.rig.FloodFill
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -34,10 +36,21 @@ fun StudioViewModel.commitStroke(stroke: DrawStroke) {
         _uiState.update { it.copy(statusToast = "Lapisan ini disembunyikan.") }
         return
     }
-    val next = if (state.brush.eraser) {
+    val next = if (stroke.brush == "fill") {
+        val filled = fillArea(state.activeScene, stroke, aspect.widthRatio / aspect.heightRatio)
+        if (filled == null) {
+            _uiState.update { it.copy(statusToast = "Ketuk di area kosong, bukan di garis.") }
+            return
+        }
+        insertFill(state.activeScene.strokes, filled)
+    } else if (state.brush.eraser) {
         // Penghapus hanya mengenai lapisan aktif
         val mine = state.activeScene.strokes.filter { it.layer == layer.id }
-        val kept = eraseStrokes(mine, stroke, aspect.widthRatio / aspect.heightRatio).toSet()
+        val (fills, lines) = mine.partition { it.brush == "fill" }
+        val keptLines = eraseStrokes(lines, stroke, aspect.widthRatio / aspect.heightRatio)
+        // Isian baru ikut terhapus kalau penghapus tidak mengenai garis apa pun
+        val keptFills = if (keptLines.size < lines.size) fills else fills.filterNot { f -> stroke.points.any { insideFill(f, it) } }
+        val kept = (keptLines + keptFills).toSet()
         state.activeScene.strokes.filter { it.layer != layer.id || it in kept }
     } else {
         state.activeScene.strokes + stroke
@@ -51,6 +64,64 @@ fun StudioViewModel.clearStrokes() {
     if (_uiState.value.activeScene.strokes.isEmpty()) return
     recordUndoSnapshot(force = true)
     updateActiveScene { it.copy(strokes = emptyList()) }
+}
+
+private const val FILL_RASTER = 720
+
+/** Garis dari semua lapisan yang terlihat menjadi batas; hasilnya coretan "fill" vektor. */
+private fun fillArea(scene: SceneState, tap: DrawStroke, ratio: Float): DrawStroke? {
+    val w = if (ratio >= 1f) FILL_RASTER else (FILL_RASTER * ratio).toInt()
+    val h = if (ratio >= 1f) (FILL_RASTER / ratio).toInt() else FILL_RASTER
+    val hidden = scene.drawLayers.filter { it.hidden }.map { it.id }.toSet()
+    val lines = scene.strokes.filter {
+        it.brush != "fill" && it.brush != "smudge" && !it.lock && it.layer !in hidden
+    }
+    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    DrawingRenderer.drawStrokes(Canvas(bitmap), lines, w.toFloat(), h.toFloat())
+    val pixels = IntArray(w * h)
+    bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+    bitmap.recycle()
+    val wall = BooleanArray(w * h) { (pixels[it] ushr 24) > 60 }
+    val seed = tap.points.first()
+    val rings = FloodFill.rings(
+        wall, w, h,
+        (seed.x * w).toInt().coerceIn(0, w - 1),
+        (seed.y * h).toInt().coerceIn(0, h - 1),
+    )
+    if (rings.isEmpty()) return null
+    return tap.copy(
+        points = rings.flatMap { ring -> ring.map { Vec2(it.x / w.toFloat(), it.y / h.toFloat()) } },
+        rings = rings.map { it.size },
+        width = 0f,
+        lock = false,
+    )
+}
+
+/** Isian ditaruh di bawah garis lapisannya, di atas isian yang lebih lama. */
+private fun insertFill(strokes: List<DrawStroke>, fill: DrawStroke): List<DrawStroke> {
+    val lastFill = strokes.indexOfLast { it.layer == fill.layer && it.brush == "fill" }
+    val firstLine = strokes.indexOfFirst { it.layer == fill.layer }
+    val at = when {
+        lastFill >= 0 -> lastFill + 1
+        firstLine >= 0 -> firstLine
+        else -> strokes.size
+    }
+    return strokes.subList(0, at) + fill + strokes.subList(at, strokes.size)
+}
+
+private fun insideFill(fill: DrawStroke, p: Vec2): Boolean {
+    var inside = false
+    var start = 0
+    for (size in fill.rings) {
+        val ring = fill.points.subList(start, (start + size).coerceAtMost(fill.points.size))
+        for (i in ring.indices) {
+            val a = ring[i]
+            val b = ring[(i + 1) % ring.size]
+            if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside
+        }
+        start += size
+    }
+    return inside
 }
 
 const val MAX_DRAW_LAYERS = 8
