@@ -15,7 +15,6 @@ import java.io.File
  */
 object CustomCharacterStore {
     private const val FILE_NAME = "custom_characters.json"
-    private const val SEED_MARK = "custom_characters_bawaan_v1"
 
     private val moshi: Moshi by lazy {
         Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
@@ -33,27 +32,13 @@ object CustomCharacterStore {
         val saved = if (file.exists()) {
             // File rusak jangan ditimpa
             runCatching { listAdapter.fromJson(file.readText()).orEmpty() }
-                .getOrElse { return@withContext emptyList() }
+                .getOrElse { return@withContext builtinCharacters() }
         } else {
             emptyList()
         }
-        seedBuiltins(context, saved)
-    }
-
-    /** Sekali saja: tokoh bawaan ditambahkan, sesudah itu bebas diedit atau dihapus. */
-    private fun seedBuiltins(
-        context: Context,
-        saved: List<CustomCharacterTemplate>,
-    ): List<CustomCharacterTemplate> {
-        val mark = File(context.filesDir, SEED_MARK)
-        if (mark.exists()) return saved
+        // Tokoh bawaan selalu ada; versi yang sudah diedit pengguna dipakai kalau ada.
         val ids = saved.map { it.id }.toSet()
-        val all = saved + builtinCharacters().filterNot { it.id in ids }
-        runCatching {
-            storeFile(context).writeText(listAdapter.toJson(all))
-            mark.createNewFile()
-        }
-        return all
+        saved + builtinCharacters().filterNot { it.id in ids }
     }
 
     suspend fun saveAll(context: Context, list: List<CustomCharacterTemplate>) = withContext(Dispatchers.IO) {

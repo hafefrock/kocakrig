@@ -8,10 +8,15 @@ import com.example.model.HandPropType
 import com.example.model.RigView
 import com.example.rig.presetFor
 
-/** Tokoh bawaan yang dimasukkan ke asset Karakter Kustom. */
+private const val BUILTIN_PREFIX = "builtin_"
+
+/** Tokoh bawaan aplikasi tidak bisa dihapus. */
+val CustomCharacterTemplate.isBuiltin: Boolean get() = id.startsWith(BUILTIN_PREFIX)
+
+/** Tokoh bawaan yang selalu ada di asset Karakter Kustom. */
 internal fun builtinCharacters(): List<CustomCharacterTemplate> = BodyStyle.entries.mapNotNull { style ->
     val preset = presetFor(style) ?: return@mapNotNull null
-    val id = "builtin_${style.name.lowercase()}"
+    val id = "$BUILTIN_PREFIX${style.name.lowercase()}"
     CustomCharacterTemplate(
         id = id,
         name = style.label,

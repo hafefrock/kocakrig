@@ -62,7 +62,7 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 
 ## Tokoh bawaan baru
 - [ ] Tab Tokoh, ketuk **+**: daftar bisa digeser, berisi Klasik dan karakter kustom (termasuk 28 bawaan).
-- [ ] Dashboard > Karakter: 28 tokoh bawaan ada; edit atau hapus satu, tutup aplikasi, buka lagi, perubahan tetap.
+- [ ] Dashboard > Karakter: 28 tokoh bawaan tidak punya tombol hapus; salinannya bisa dihapus; edit tokoh bawaan, tutup aplikasi, buka lagi, perubahan tetap.
 - [ ] Tambah Kucing, Jamur, Hantu, Pocong, Robot, TV: bentuk dan wajahnya pas; Hantu tanpa kaki, Pocong tanpa tangan dan kaki.
 - [ ] Pasang Topi dan Kacamata pada Cebol dan Awan: posisinya mengikuti kepala.
 - [ ] Coba arah 3/4, animasi Jalan, lalu ekspor video.

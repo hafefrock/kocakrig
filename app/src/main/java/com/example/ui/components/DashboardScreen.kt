@@ -71,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.data.isBuiltin
 import com.example.R
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -929,8 +930,10 @@ private fun CustomCharacterCard(
                 IconButton(onClick = onDuplicate) {
                     Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplikat karakter", tint = TextSecondary, modifier = Modifier.size(18.dp))
                 }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Hapus karakter", tint = ElectricCoral, modifier = Modifier.size(18.dp))
+                if (!template.isBuiltin) {
+                    IconButton(onClick = onDelete) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Hapus karakter", tint = ElectricCoral, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }
