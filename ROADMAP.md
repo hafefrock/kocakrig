@@ -15,7 +15,7 @@ Tanda `[x]` berarti sudah masuk kode dan lolos build. **Belum semuanya diuji di 
   - [x] Layar kanvas dengan 5 kuas, penghapus, isi, undo/redo, simpan PNG, dan Kirim ke Studio
   - [x] Lapisan (blend, clipping mask, alpha lock), dorong, rapikan, dan jiplak gambar
   - [x] Zoom dan geser kanvas dengan dua jari
-  - [ ] Tinta cepat
+  - [x] Tinta cepat (beta) untuk garis, pensil, dan spidol
   - [x] Banyak proyek gambar dengan galeri (baru, buka, hapus)
   - [x] Tab Gambar di Studio dilepas
 

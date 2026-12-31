@@ -321,6 +321,9 @@ fun GambarScreen(
     var smooth by remember { mutableStateOf(0.55f) }
     var zoom by remember { mutableStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
+    var fastInk by remember { mutableStateOf(false) }
+    val ink = remember { InkController() }
+    val inkKind = Build.VERSION.SDK_INT >= 29 && (brush == "line" || brush == "pencil" || brush == "marker")
 
     BackHandler(onBack = onBack)
 
@@ -478,6 +481,8 @@ fun GambarScreen(
         }
 
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            // Sebelum Canvas supaya sentuhan tetap diterima Canvas; tampilannya tetap di atas
+            if (fastInk && inkKind && tool == 0) FrontInkOverlay(ink, Modifier.matchParentSize())
             androidx.compose.foundation.Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -510,6 +515,26 @@ fun GambarScreen(
                             var finger = down.position
                             var last = down.position
                             var moving = false // mode dua jari
+                            val useInk = fastInk && tool == 0 && !activeLayer().hidden &&
+                                (brush == "line" || brush == "pencil" || brush == "marker")
+                            val inkRadius = width * minOf(w, h) * zoom / 2f
+                            val argb = color.toInt()
+                            val inkMode = when (brush) { "pencil" -> 1f; "marker" -> 2f; else -> 0f }
+                            var inkX = down.position.x
+                            var inkY = down.position.y
+                            fun inkTo(x: Float, y: Float) {
+                                if (!useInk) return
+                                ink.draw(
+                                    floatArrayOf(
+                                        inkX, inkY, x, y, inkRadius,
+                                        (argb shr 16 and 255) / 255f, (argb shr 8 and 255) / 255f, (argb and 255) / 255f,
+                                        inkMode,
+                                    ),
+                                )
+                                inkX = x
+                                inkY = y
+                            }
+                            inkTo(inkX, inkY)
                             if (tool == 0) live = stroke
                             while (true) {
                                 val event = awaitPointerEvent()
@@ -520,6 +545,7 @@ fun GambarScreen(
                                     moving = true
                                     live = null
                                     pushPreview = null
+                                    if (useInk) ink.clear()
                                 }
                                 if (moving) {
                                     if (pressed.size > 1) {
@@ -541,6 +567,7 @@ fun GambarScreen(
                                 if (hypot(finger.x - last.x, finger.y - last.y) < 3f) continue
                                 last = finger
                                 stabilizer.move(finger.x, finger.y)
+                                inkTo(stabilizer.x, stabilizer.y)
                                 points.add(toPaper(stabilizer.x, stabilizer.y))
                                 stroke = stroke.copy(points = points.toList())
                                 if (tool == 0) live = stroke
@@ -557,6 +584,7 @@ fun GambarScreen(
                             }
                             live = null
                             pushPreview = null
+                            if (useInk) ink.clear()
                         }
                     },
             ) {
@@ -653,6 +681,9 @@ fun GambarScreen(
                     change(Doc(doc.strokes.filterNot { it.layer == active.id }, left))
                 })
             }
+        }
+        if (inkKind) {
+            StudioChip("Tinta cepat (beta)", fastInk, { fastInk = !fastInk }, Modifier.fillMaxWidth())
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             StudioChip("Rapikan", false, { if (!busy) tidy() }, Modifier.weight(1f))

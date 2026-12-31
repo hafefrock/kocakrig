@@ -106,3 +106,4 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Layar Gambar: tambah lapisan, blend, klip, kunci alfa, Dorong, Rapikan, Jiplak; semuanya bisa di-Undo dan tetap ada setelah dibuka ulang.
 - [ ] Layar Gambar: cubit untuk zoom, geser dua jari, gambar saat di-zoom (garis tepat di bawah jari), tombol Pas layar. Zoom tidak meninggalkan coretan.
 - [ ] Galeri gambar: gambar lama muncul sebagai Gambar 1; buat baru, pindah-pindah, hapus; isi tiap gambar tidak tercampur.
+- [ ] Layar Gambar, Tinta cepat: aktifkan, gambar pada zoom 1x dan diperbesar; pratinjau pas di jari, tidak tertinggal setelah jari diangkat atau saat mencubit.
