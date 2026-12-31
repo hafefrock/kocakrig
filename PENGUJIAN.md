@@ -99,3 +99,4 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 
 ## Kuas dan tinta cepat
 - [ ] Kuas libmypaint tetap lancar dengan coretan panjang dan banyak lapisan.
+- [ ] Tinta cepat pensil/spidol: aktifkan, gambar cepat; pratinjau menempel di jari dan tidak berubah mencolok saat jari diangkat.

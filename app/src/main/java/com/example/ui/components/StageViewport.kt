@@ -202,7 +202,7 @@ fun StageViewport(
                             val world = CharacterCanvasRenderer.stageToWorldPoint(x, y, w, h, currentScene)
                             return Vec2(world.x / w, world.y / h)
                         }
-                        val useInk = latestUiState.brush.let { it.frontBuffer && it.brush == "line" && !it.eraser && !it.fill && !it.push }
+                        val useInk = latestUiState.brush.let { it.frontBuffer && it.brush in listOf("line", "pencil", "marker") && !it.eraser && !it.fill && !it.push }
                         val bucket = brush.fill && !brush.eraser
                         val pushing = brush.push && !brush.eraser
                         val o = CharacterCanvasRenderer.stageToWorldPoint(0f, 0f, w, h, currentScene)
@@ -218,6 +218,7 @@ fun StageViewport(
                                 floatArrayOf(
                                     inkX, inkY, x, y, inkRadius,
                                     (argb shr 16 and 255) / 255f, (argb shr 8 and 255) / 255f, (argb and 255) / 255f,
+                                    when (brush.brush) { "pencil" -> 1f; "marker" -> 2f; else -> 0f },
                                 ),
                             )
                             inkX = x
@@ -608,7 +609,7 @@ fun StageViewport(
             }
         }
 
-        val fastInk = isDrawMode && uiState.brush.frontBuffer && uiState.brush.brush == "line" &&
+        val fastInk = isDrawMode && uiState.brush.frontBuffer && uiState.brush.brush in listOf("line", "pencil", "marker") &&
             !uiState.brush.eraser && !uiState.brush.fill && !uiState.brush.push && android.os.Build.VERSION.SDK_INT >= 29
 
         Box(modifier = stageBoxModifier) {

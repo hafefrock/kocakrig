@@ -23,7 +23,7 @@ class InkController {
         if (Build.VERSION.SDK_INT >= 29) ink = FrontInk(view)
     }
 
-    /** segment = x0, y0, x1, y1, radius (piksel layar), r, g, b. */
+    /** segment = x0, y0, x1, y1, radius (piksel layar), r, g, b, mode (0 garis, 1 pensil, 2 spidol). */
     fun draw(segment: FloatArray) {
         if (Build.VERSION.SDK_INT >= 29) (ink as? FrontInk)?.renderer?.renderFrontBufferedLayer(segment)
     }
@@ -93,6 +93,9 @@ private class FrontInk(view: SurfaceView) : GLFrontBufferedRenderer.Callback<Flo
 
     private fun segment(s: FloatArray) {
         val r = s[4] + 1f
+        // Pensil & spidol menimpa piksel (bukan menumpuk), supaya sambungan ruas tidak makin pekat
+        GLES20.glBlendFunc(GLES20.GL_ONE, if (s[8] == 0f) GLES20.GL_ONE_MINUS_SRC_ALPHA else GLES20.GL_ZERO)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uMode"), s[8])
         val l = minOf(s[0], s[2]) - r
         val t = minOf(s[1], s[3]) - r
         val rr = maxOf(s[0], s[2]) + r
@@ -124,10 +127,12 @@ private class FrontInk(view: SurfaceView) : GLFrontBufferedRenderer.Callback<Flo
         val fragment = shader(
             GLES20.GL_FRAGMENT_SHADER,
             "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
-                "uniform vec4 uLine; uniform float uRadius; uniform vec3 uColor; varying vec2 vPos;" +
+                "uniform vec4 uLine; uniform float uRadius; uniform vec3 uColor; uniform float uMode; varying vec2 vPos;" +
                 "void main() { vec2 p = vPos - uLine.xy; vec2 d = uLine.zw - uLine.xy;" +
                 "float h = clamp(dot(p, d) / max(dot(d, d), 0.0001), 0.0, 1.0);" +
                 "float a = clamp(uRadius - length(p - d * h) + 0.5, 0.0, 1.0);" +
+                "if (uMode > 0.5) { if (a < 0.5) discard;" +
+                "a = uMode < 1.5 ? 0.45 + 0.5 * fract(sin(dot(floor(vPos), vec2(12.9898, 78.233))) * 43758.5453) : 0.6; }" +
                 "gl_FragColor = vec4(uColor * a, a); }",
         )
         return GLES20.glCreateProgram().also {

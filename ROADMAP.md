@@ -16,7 +16,8 @@ Tanda `[x]` berarti sudah masuk kode dan lolos build. **Belum semuanya diuji di 
   - [x] Pensil arsir, spidol basah, cat air, smudge
 - [ ] **Low-Latency Front-Buffer Drawing (Vulkan / OpenGL ES Native):** Ujung garis mengikuti jari/stylus hampir tanpa jeda.
   - [x] Versi beta untuk kuas Garis: OpenGL ES lewat `GLFrontBufferedRenderer` (Android 10+, mati secara default)
-  - [ ] Dukung kuas libmypaint
+  - [x] Pratinjau tinta cepat untuk pensil dan spidol
+  - [ ] Cat air dan smudge (perlu membaca kanvas)
 - [ ] **Tile Engine Resolusi Tinggi:** Kanvas 2K/4K, puluhan layer, *clipping mask*, *alpha lock*, *blend mode* (*Multiply / Overlay / Screen*), dan alat *warp/liquify* real-time tanpa boros RAM.
   - [x] Alat **Dorong** (warp garis dan isian, pratinjau langsung)
   - [x] Lapisan gambar (sampai 40), *clipping mask*, *alpha lock*, *blend mode*

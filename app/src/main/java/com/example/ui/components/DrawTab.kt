@@ -131,7 +131,7 @@ fun DrawTabContent(
             }
         }
 
-        if (android.os.Build.VERSION.SDK_INT >= 29 && brush.brush == "line") {
+        if (android.os.Build.VERSION.SDK_INT >= 29 && brush.brush in listOf("line", "pencil", "marker")) {
             StudioChip(
                 label = "Tinta cepat (beta)",
                 selected = brush.frontBuffer,
