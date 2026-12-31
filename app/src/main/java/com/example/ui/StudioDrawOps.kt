@@ -11,6 +11,8 @@ import com.example.model.DrawStroke
 import com.example.model.SavedPropItem
 import com.example.model.SceneState
 import com.example.model.Vec2
+import com.example.rig.AutoTrace
+import com.example.rig.Cv
 import com.example.rig.DrawingRenderer
 import com.example.rig.FloodFill
 import com.example.rig.Liquify
@@ -19,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.opencv.imgproc.Imgproc
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.ceil
@@ -128,7 +131,7 @@ private fun insideFill(fill: DrawStroke, p: Vec2): Boolean {
     return inside
 }
 
-const val MAX_DRAW_LAYERS = 8
+const val MAX_DRAW_LAYERS = 40
 
 fun StudioViewModel.addDrawLayer() {
     val layers = _uiState.value.activeScene.drawLayers
@@ -154,60 +157,62 @@ fun StudioViewModel.deleteDrawLayer(id: Int) {
     updateActiveScene { scene -> scene.copy(layers = left, strokes = scene.strokes.filterNot { it.layer == id }) }
 }
 
-/** Sketsa di lapisan aktif menjadi garis tinta bersih; bisa di-Undo. */
+/** Sketsa di lapisan aktif menjadi garis tinta bersih; garis dobel disatukan. Bisa di-Undo. */
 fun StudioViewModel.tidyStrokes() {
     val state = _uiState.value
     val aspect = state.project.aspectMode
     val ratio = aspect.widthRatio / aspect.heightRatio
-    val sx = if (ratio >= 1f) ratio else 1f
-    val sy = if (ratio >= 1f) 1f else 1f / ratio
     val layer = state.activeScene.activeLayer(state.brush.layer)
     val targets = state.activeScene.strokes.filter {
-        it.layer == layer.id && !it.lock && (it.brush == "line" || it.brush == "pencil" || it.brush == "marker")
+        it.layer == layer.id && !it.lock && it.points.size > 1 &&
+            (it.brush == "line" || it.brush == "pencil" || it.brush == "marker")
     }
-    if (layer.hidden || targets.isEmpty()) {
+    if (layer.hidden || targets.isEmpty() || !Cv.ready) {
         _uiState.update { it.copy(statusToast = "Tidak ada garis untuk dirapikan.") }
         return
     }
-    val cleaned = StrokeTidy.tidy(targets.map { s -> s.points.map { StrokeTidy.Pt(it.x * sx, it.y * sy) } })
-    val byId = targets.indices.associate { i ->
-        targets[i].id to targets[i].copy(points = cleaned[i].map { Vec2(it.x / sx, it.y / sy) }, brush = "line")
-    }
+    // Warna diproses terpisah supaya tidak tercampur
+    val cleaned = targets.groupBy { it.colorHex }.mapValues { (_, group) -> inkLines(group, ratio) }
+    val ids = targets.map { it.id }.toSet()
+    val done = HashSet<Long>()
     recordUndoSnapshot(force = true)
-    updateActiveScene { scene -> scene.copy(strokes = scene.strokes.map { byId[it.id] ?: it }) }
+    updateActiveScene { scene ->
+        scene.copy(
+            strokes = scene.strokes.flatMap { s ->
+                when {
+                    s.id !in ids -> listOf(s)
+                    done.add(s.colorHex) -> cleaned.getValue(s.colorHex)
+                    else -> emptyList()
+                }
+            },
+        )
+    }
 }
 
-private fun pushStrokes(
-    strokes: List<DrawStroke>,
-    layerId: Int,
-    drag: DrawStroke,
-    ratio: Float,
-    width: Float,
-): List<DrawStroke> {
-    val sx = if (ratio >= 1f) ratio else 1f
-    val sy = if (ratio >= 1f) 1f else 1f / ratio
-    fun scaled(p: Vec2) = StrokeTidy.Pt(p.x * sx, p.y * sy)
-    fun back(p: StrokeTidy.Pt) = Vec2(p.x / sx, p.y / sy)
-    val path = drag.points.map(::scaled)
-    val radius = (width * 4f).coerceAtLeast(0.05f)
-    return strokes.map { s ->
-        if (s.layer != layerId) {
-            s
-        } else if (s.brush == "fill") {
-            var start = 0
-            var touched = false
-            val rings = s.rings.map { size ->
-                val ring = s.points.subList(start, (start + size).coerceAtMost(s.points.size))
-                start += size
-                val moved = Liquify.push(ring.map(::scaled), path, radius, closed = true)
-                if (moved != null) touched = true
-                moved?.map(::back) ?: ring
-            }
-            if (touched) s.copy(points = rings.flatten(), rings = rings.map { it.size }) else s
-        } else {
-            val moved = Liquify.push(s.points.map(::scaled), path, radius)
-            if (moved != null) s.copy(points = moved.map(::back)) else s
-        }
+private const val INK_RASTER = 960
+
+/** Raster -> closing OpenCV (menyatukan coretan berulang) -> garis tengah -> dihaluskan. */
+private fun inkLines(group: List<DrawStroke>, ratio: Float): List<DrawStroke> {
+    val w = if (ratio >= 1f) INK_RASTER else (INK_RASTER * ratio).toInt()
+    val h = if (ratio >= 1f) (INK_RASTER / ratio).toInt() else INK_RASTER
+    val side = minOf(w, h).toFloat()
+    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    DrawingRenderer.drawStrokes(Canvas(bitmap), group.map { it.copy(brush = "line") }, w.toFloat(), h.toFloat())
+    val pixels = IntArray(w * h)
+    bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+    bitmap.recycle()
+    val ink = Cv.mat(BooleanArray(w * h) { (pixels[it] ushr 24) > 60 }, w, h)
+    Imgproc.morphologyEx(ink, ink, Imgproc.MORPH_CLOSE, Cv.ellipse((side * 0.007f).toInt().coerceAtLeast(2)))
+    val lines = AutoTrace.trace(Cv.mask(ink), w, h).map { line -> line.map { StrokeTidy.Pt(it.first / side, it.second / side) } }
+    val width = group.map { it.width }.sorted()[group.size / 2]
+    val first = group.first()
+    return StrokeTidy.tidy(lines).map { line ->
+        DrawStroke(
+            points = line.map { Vec2(it.x * side / w, it.y * side / h) },
+            colorHex = first.colorHex,
+            width = width,
+            layer = first.layer,
+        )
     }
 }
 

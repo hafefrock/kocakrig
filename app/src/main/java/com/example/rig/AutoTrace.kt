@@ -1,40 +1,23 @@
 package com.example.rig
 
-/** Menjiplak garis gelap dari gambar: ambang lokal, penipisan Zhang-Suen, lalu ditelusuri. */
+/** Garis tengah dari raster: penipisan Zhang-Suen, lalu ditelusuri. */
 object AutoTrace {
-    private const val WINDOW = 15
-    private const val DARKER = 14
     private const val MIN_POINTS = 6
 
-    /** [gray] 0..255 per piksel. Hasil: garis-garis (pasangan x, y piksel), terpanjang dulu. */
-    fun trace(gray: IntArray, w: Int, h: Int, maxLines: Int = 600): List<List<Pair<Int, Int>>> {
-        val ink = threshold(gray, w, h)
-        thin(ink, w, h)
-        return walk(ink, w, h).filter { it.size >= MIN_POINTS }.sortedByDescending { it.size }.take(maxLines)
-    }
-
-    /** Gelap dibanding sekitarnya, supaya bayangan di kertas tidak ikut terjiplak. */
-    private fun threshold(gray: IntArray, w: Int, h: Int): BooleanArray {
-        val sum = LongArray((w + 1) * (h + 1))
+    /** [ink] piksel garis. Hasil: garis tengah (pasangan x, y piksel), terpanjang dulu. */
+    fun trace(ink: BooleanArray, w: Int, h: Int, maxLines: Int = 600): List<List<Pair<Int, Int>>> {
+        val skeleton = ink.copyOf()
+        // Tepi 1 px dikosongkan agar tetangga selalu ada
+        for (x in 0 until w) {
+            skeleton[x] = false
+            skeleton[(h - 1) * w + x] = false
+        }
         for (y in 0 until h) {
-            var row = 0L
-            for (x in 0 until w) {
-                row += gray[y * w + x]
-                sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] + row
-            }
+            skeleton[y * w] = false
+            skeleton[y * w + w - 1] = false
         }
-        return BooleanArray(w * h) { i ->
-            val x = i % w
-            val y = i / w
-            // Tepi 1 px dikosongkan agar tetangga selalu ada
-            if (x == 0 || y == 0 || x == w - 1 || y == h - 1) return@BooleanArray false
-            val l = maxOf(0, x - WINDOW)
-            val t = maxOf(0, y - WINDOW)
-            val r = minOf(w, x + WINDOW + 1)
-            val b = minOf(h, y + WINDOW + 1)
-            val total = sum[b * (w + 1) + r] - sum[t * (w + 1) + r] - sum[b * (w + 1) + l] + sum[t * (w + 1) + l]
-            gray[i] < total / ((r - l) * (b - t)) - DARKER
-        }
+        thin(skeleton, w, h)
+        return walk(skeleton, w, h).filter { it.size >= MIN_POINTS }.sortedByDescending { it.size }.take(maxLines)
     }
 
     /** Urutan tetangga: atas, lalu searah jarum jam. */

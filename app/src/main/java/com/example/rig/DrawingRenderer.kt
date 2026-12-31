@@ -61,7 +61,11 @@ object DrawingRenderer {
             var end = i + 1
             while (end < stack.size && stack[end].clip) end++
             // Lapisan dasar tersembunyi ikut menyembunyikan lapisan klipnya
-            if (!bottom.hidden && !byLayer[bottom.id].isNullOrEmpty()) {
+            val isolated = end > i + 1 || bottom.blend != "normal" || byLayer[bottom.id].orEmpty().any { it.lock }
+            if (!bottom.hidden && !isolated) {
+                // Lapisan biasa digambar langsung, jadi puluhan lapisan tetap ringan
+                content(bottom)
+            } else if (!bottom.hidden && !byLayer[bottom.id].isNullOrEmpty()) {
                 val group = canvas.saveLayer(null, blendPaint(bottom.blend))
                 content(bottom)
                 for (top in stack.subList(i + 1, end)) {

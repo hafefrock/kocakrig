@@ -10,11 +10,14 @@ import androidx.lifecycle.viewModelScope
 import com.example.model.DrawStroke
 import com.example.model.Vec2
 import com.example.rig.AutoTrace
+import com.example.rig.Cv
 import com.example.rig.StrokeTidy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.opencv.core.Mat
+import org.opencv.imgproc.Imgproc
 
 private const val TRACE_SIDE = 720
 
@@ -82,7 +85,15 @@ private fun traceStrokes(app: Application, uri: Uri, ratio: Float, color: Long, 
         (value * alpha + 255 * (255 - alpha)) / 255
     }
     val side = minOf(w, h).toFloat()
-    val lines = AutoTrace.trace(gray, w, h).map { line -> line.map { StrokeTidy.Pt(it.first / side, it.second / side) } }
+    if (!Cv.ready) return emptyList()
+    // OpenCV: ambang adaptif agar bayangan kertas hilang, lalu closing menyatukan garis dobel
+    val ink = Mat()
+    Imgproc.adaptiveThreshold(
+        Cv.gray(ByteArray(w * h) { gray[it].toByte() }, w, h), ink, 255.0,
+        Imgproc.ADAPTIVE_THRESH_GAUSSIAN_C, Imgproc.THRESH_BINARY_INV, 31, 14.0,
+    )
+    Imgproc.morphologyEx(ink, ink, Imgproc.MORPH_CLOSE, Cv.ellipse(2))
+    val lines = AutoTrace.trace(Cv.mask(ink), w, h).map { line -> line.map { StrokeTidy.Pt(it.first / side, it.second / side) } }
 
     // Gambar dipaskan di tengah panggung tanpa mengubah perbandingannya
     val imageRatio = w.toFloat() / h

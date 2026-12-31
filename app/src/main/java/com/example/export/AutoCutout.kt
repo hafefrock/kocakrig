@@ -6,6 +6,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import com.example.rig.Cv
+import org.opencv.core.Size
+import org.opencv.imgproc.Imgproc
 import java.io.File
 import java.nio.FloatBuffer
 
@@ -45,6 +48,7 @@ internal object AutoCutout {
             val a = ((mask[it] - lo) / (hi - lo) * 255f).toInt().coerceIn(0, 255)
             Color.rgb(a, a, a)
         }
+        if (Cv.ready) smoothMask(gray)
         val small = Bitmap.createBitmap(gray, SIZE, SIZE, Bitmap.Config.ARGB_8888)
         val full = Bitmap.createScaledBitmap(small, w, h, true)
 
@@ -66,6 +70,19 @@ internal object AutoCutout {
         val file = File(input.parentFile, input.nameWithoutExtension + "_cut.png")
         val saved = file.outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
         return if (saved) file else null
+    }
+
+    /** OpenCV: buang bintik lepas, lalu lembutkan tangga piksel sebelum diperbesar. */
+    private fun smoothMask(gray: IntArray) {
+        val mat = Cv.gray(ByteArray(gray.size) { Color.red(gray[it]).toByte() }, SIZE, SIZE)
+        Imgproc.morphologyEx(mat, mat, Imgproc.MORPH_OPEN, Cv.ellipse(1))
+        Imgproc.GaussianBlur(mat, mat, Size(3.0, 3.0), 0.0)
+        val bytes = ByteArray(gray.size)
+        mat.get(0, 0, bytes)
+        for (i in gray.indices) {
+            val v = bytes[i].toInt() and 255
+            gray[i] = Color.rgb(v, v, v)
+        }
     }
 
     private fun predict(context: Context, src: Bitmap): FloatArray {
