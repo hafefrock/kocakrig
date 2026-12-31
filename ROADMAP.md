@@ -14,7 +14,8 @@ Tanda `[x]` berarti sudah masuk kode dan lolos build. **Belum semuanya diuji di 
   - [x] Pintu masuk sendiri (tombol Gambar di halaman depan)
   - [x] Layar kanvas dengan 5 kuas, penghapus, isi, undo/redo, simpan PNG, dan Kirim ke Studio
   - [x] Lapisan (blend, clipping mask, alpha lock), dorong, rapikan, dan jiplak gambar
-  - [ ] Tinta cepat dan zoom kanvas
+  - [x] Zoom dan geser kanvas dengan dua jari
+  - [ ] Tinta cepat
   - [ ] Banyak proyek gambar (sekarang satu, tersimpan otomatis dan terpisah)
   - [x] Tab Gambar di Studio dilepas
 
