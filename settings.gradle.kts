@@ -18,6 +18,8 @@ dependencyResolutionManagement {
   repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
   repositories {
     google()
+    // Cermin Maven Central milik Google; dipakai dulu karena repo.maven.apache.org bisa membalas 429
+    maven("https://maven-central.storage-download.googleapis.com/maven2/")
     mavenCentral()
   }
 }
