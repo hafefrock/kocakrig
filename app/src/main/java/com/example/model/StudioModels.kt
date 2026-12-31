@@ -45,8 +45,8 @@ enum class BodyStyle(val label: String) {
     CLOUD("Awan");
 
     companion object {
-        /** Pilihan yang ditawarkan di UI. ALIEN tidak digambar lagi (tampil sebagai Klasik); nilainya disimpan agar proyek lama tetap bisa dibuka. */
-        val selectable: List<BodyStyle> get() = entries.filter { it != ALIEN }
+        /** Pilihan bentuk dasar di UI. Bentuk lain tersedia sebagai tokoh bawaan di Karakter Kustom. */
+        val selectable: List<BodyStyle> get() = listOf(CLASSIC)
     }
 }
 

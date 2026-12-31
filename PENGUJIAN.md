@@ -61,7 +61,8 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Tinta cepat (Android 10+, kuas Garis): aktifkan, gambar cepat; ujung garis menempel di jari, posisi tidak bergeser atau terbalik, dan layar panggung tidak hitam. Coba juga saat kamera di-zoom.
 
 ## Tokoh bawaan baru
-- [ ] Tab Tokoh, ketuk **+**: daftar bisa digeser dan berisi 29 bentuk.
+- [ ] Tab Tokoh, ketuk **+**: daftar bisa digeser, berisi Klasik dan karakter kustom (termasuk 28 bawaan).
+- [ ] Dashboard > Karakter: 28 tokoh bawaan ada; edit atau hapus satu, tutup aplikasi, buka lagi, perubahan tetap.
 - [ ] Tambah Kucing, Jamur, Hantu, Pocong, Robot, TV: bentuk dan wajahnya pas; Hantu tanpa kaki, Pocong tanpa tangan dan kaki.
 - [ ] Pasang Topi dan Kacamata pada Cebol dan Awan: posisinya mengikuti kepala.
 - [ ] Coba arah 3/4, animasi Jalan, lalu ekspor video.
