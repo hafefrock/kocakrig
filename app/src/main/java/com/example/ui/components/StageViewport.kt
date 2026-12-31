@@ -58,6 +58,7 @@ import com.example.rig.CharacterCanvasRenderer
 import com.example.rig.RigAnimator
 import com.example.rig.StagePropRenderer
 import com.example.rig.getCaptionBoundsInStage
+import com.example.ui.pushStrokes
 import com.example.ui.StudioUiState
 import com.example.ui.theme.ElectricCoral
 import com.example.ui.theme.HandleSky
@@ -117,6 +118,7 @@ fun StageViewport(
 
     val isDrawMode = uiState.activeTab == StudioTab.DRAW && uiState.isToolDrawerOpen && !uiState.isPlaying
     var liveStroke by remember(isDrawMode) { mutableStateOf<DrawStroke?>(null) }
+    var pushPreview by remember(isDrawMode) { mutableStateOf<List<DrawStroke>?>(null) }
 
     val scene = uiState.effectiveSceneForStage
     val aspect = uiState.project.aspectMode
@@ -249,6 +251,17 @@ fun StageViewport(
                             points.add(toPoint(stabilizer.x, stabilizer.y))
                             stroke = stroke.copy(points = points.toList())
                             if (!brush.eraser && !bucket && !pushing) liveStroke = stroke
+                            val layer = currentScene.activeLayer(brush.layer)
+                            if (pushing && !layer.hidden) {
+                                // Cukup geseran terakhir, di atas hasil sebelumnya
+                                pushPreview = pushStrokes(
+                                    pushPreview ?: currentScene.strokes,
+                                    layer.id,
+                                    stroke.copy(points = points.takeLast(2)),
+                                    w / h,
+                                    brush.width,
+                                )
+                            }
                         }
                         val tail = stabilizer.finish(finger.x, finger.y)
                         if (tail.isNotEmpty()) {
@@ -258,6 +271,7 @@ fun StageViewport(
                         latestOnDrawStroke(if (bucket) stroke.copy(points = stroke.points.take(1)) else stroke)
                         if (useInk) ink.clear()
                         liveStroke = null
+                        pushPreview = null
                     }
                 }
         } else {
@@ -606,7 +620,8 @@ fun StageViewport(
                         canvas = canvas.nativeCanvas,
                         stageW = size.width,
                         stageH = size.height,
-                        scene = liveStroke?.let { scene.copy(strokes = scene.strokes + it) } ?: scene,
+                        scene = pushPreview?.let { scene.copy(strokes = it) }
+                            ?: liveStroke?.let { scene.copy(strokes = scene.strokes + it) } ?: scene,
                         timeSec = uiState.animTimeSec,
                         bgBitmap = uiState.bgBitmap,
                         audioMouth = uiState.liveMouth,

@@ -90,3 +90,9 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] **Dorong**: seret garis lurus dan area berwarna; bentuknya ikut terdorong halus, Undo mengembalikan.
 - [ ] **Jiplak gambar**: foto sketsa di kertas (potret dan lanskap) menjadi garis dengan arah yang benar; aplikasi tetap lancar.
 - [ ] Potong latar stiker foto: tepinya bersih, rambut atau detail tipis tidak hilang berlebihan.
+
+## OpenCV, lapisan banyak, dorong langsung
+- [ ] APK terpasang dan **Isi**, **Rapikan**, **Jiplak gambar** bekerja (tidak ada pesan gagal).
+- [ ] **Rapikan**: coret satu garis berulang-ulang, hasilnya menjadi satu garis.
+- [ ] Buat 30 lapisan berisi coretan: menggambar tetap lancar.
+- [ ] **Dorong**: bentuk berubah mengikuti jari selagi diseret.

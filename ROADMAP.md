@@ -19,13 +19,13 @@ Tanda `[x]` berarti sudah masuk kode dan lolos build. **Belum semuanya diuji di 
   - [x] Versi beta untuk kuas Garis: OpenGL ES lewat `GLFrontBufferedRenderer` (Android 10+, mati secara default)
   - [ ] Uji di HP, lalu dukung kuas libmypaint
 - [ ] **Tile Engine Resolusi Tinggi:** Kanvas 2K/4K, puluhan layer, *clipping mask*, *alpha lock*, *blend mode* (*Multiply / Overlay / Screen*), dan alat *warp/liquify* real-time tanpa boros RAM.
-  - [ ] Alat **Dorong** (warp garis dan isian, diterapkan saat jari diangkat; kode sudah masuk, menunggu build)
-  - [ ] Lapisan gambar (maksimal 8), *clipping mask*, *alpha lock*, *blend mode* (kode sudah masuk, menunggu build)
-  - [ ] Tile engine 2K/4K dan pratinjau dorong secara langsung
+  - [ ] Alat **Dorong** (warp garis dan isian, pratinjau langsung; kode sudah masuk, menunggu build)
+  - [ ] Lapisan gambar (sampai 40), *clipping mask*, *alpha lock*, *blend mode* (kode sudah masuk, menunggu build)
+  - [ ] Tile engine 2K/4K
 - [ ] **OpenCV (Pemrosesan Gambar Cepat):** *Magic wand / flood fill* tajam tanpa bocor, *auto-trace* sketsa tangan kasar jadi garis tinta bersih, dan merapikan tepi stiker/latar.
-  - [ ] *Flood fill* (alat Isi, menutup celah kecil, ditulis di Kotlin; kode sudah masuk, menunggu build)
-  - [ ] Tombol **Rapikan**: sketsa jadi garis tinta bersih (di Kotlin, dari coretan vektor; kode sudah masuk, menunggu build)
-  - [ ] **Jiplak gambar** (*auto-trace* foto/sketsa) dan perapian tepi potong latar (di Kotlin; kode sudah masuk, menunggu build)
+  - [ ] *Flood fill* (alat Isi dengan OpenCV, menutup celah kecil; kode sudah masuk, menunggu build)
+  - [ ] Tombol **Rapikan**: sketsa jadi garis tinta bersih (OpenCV, garis dobel disatukan; kode sudah masuk, menunggu build)
+  - [ ] **Jiplak gambar** (*auto-trace* foto/sketsa) dan perapian tepi potong latar (OpenCV; kode sudah masuk, menunggu build)
 - [ ] **Auto-Color & Cel-Shading AI (`.onnx`):** Mewarnai dan menambahkan bayangan kartun otomatis pada gambar garis hitam-putih dari beberapa titik warna petunjuk.
 
 ## Catatan
