@@ -13,6 +13,7 @@ import com.example.model.SceneState
 import com.example.model.Vec2
 import com.example.rig.DrawingRenderer
 import com.example.rig.FloodFill
+import com.example.rig.Liquify
 import com.example.rig.StrokeTidy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
@@ -37,7 +38,9 @@ fun StudioViewModel.commitStroke(stroke: DrawStroke) {
         _uiState.update { it.copy(statusToast = "Lapisan ini disembunyikan.") }
         return
     }
-    val next = if (stroke.brush == "fill") {
+    val next = if (stroke.brush == "push") {
+        pushStrokes(state.activeScene.strokes, layer.id, stroke, aspect.widthRatio / aspect.heightRatio, state.brush.width)
+    } else if (stroke.brush == "fill") {
         val filled = fillArea(state.activeScene, stroke, aspect.widthRatio / aspect.heightRatio)
         if (filled == null) {
             _uiState.update { it.copy(statusToast = "Ketuk di area kosong, bukan di garis.") }
@@ -172,6 +175,40 @@ fun StudioViewModel.tidyStrokes() {
     }
     recordUndoSnapshot(force = true)
     updateActiveScene { scene -> scene.copy(strokes = scene.strokes.map { byId[it.id] ?: it }) }
+}
+
+private fun pushStrokes(
+    strokes: List<DrawStroke>,
+    layerId: Int,
+    drag: DrawStroke,
+    ratio: Float,
+    width: Float,
+): List<DrawStroke> {
+    val sx = if (ratio >= 1f) ratio else 1f
+    val sy = if (ratio >= 1f) 1f else 1f / ratio
+    fun scaled(p: Vec2) = StrokeTidy.Pt(p.x * sx, p.y * sy)
+    fun back(p: StrokeTidy.Pt) = Vec2(p.x / sx, p.y / sy)
+    val path = drag.points.map(::scaled)
+    val radius = (width * 4f).coerceAtLeast(0.05f)
+    return strokes.map { s ->
+        if (s.layer != layerId) {
+            s
+        } else if (s.brush == "fill") {
+            var start = 0
+            var touched = false
+            val rings = s.rings.map { size ->
+                val ring = s.points.subList(start, (start + size).coerceAtMost(s.points.size))
+                start += size
+                val moved = Liquify.push(ring.map(::scaled), path, radius, closed = true)
+                if (moved != null) touched = true
+                moved?.map(::back) ?: ring
+            }
+            if (touched) s.copy(points = rings.flatten(), rings = rings.map { it.size }) else s
+        } else {
+            val moved = Liquify.push(s.points.map(::scaled), path, radius)
+            if (moved != null) s.copy(points = moved.map(::back)) else s
+        }
+    }
 }
 
 /** Simpan coretan shot aktif sebagai PNG transparan di library Properti. */

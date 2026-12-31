@@ -55,7 +55,9 @@ internal object AutoCutout {
             src.getPixels(row, 0, w, 0, y, w, 1)
             full.getPixels(alpha, 0, w, 0, y, w, 1)
             for (x in 0 until w) {
-                val a = Color.alpha(row[x]) * Color.red(alpha[x]) / 255
+                // Rapikan tepi: kabut tipis dibuang, inti jadi pekat, peralihannya halus
+                val t = ((Color.red(alpha[x]) - 64) / 128f).coerceIn(0f, 1f)
+                val a = (Color.alpha(row[x]) * t * t * (3f - 2f * t)).toInt()
                 row[x] = (row[x] and 0x00FFFFFF) or (a shl 24)
             }
             out.setPixels(row, 0, w, 0, y, w, 1)

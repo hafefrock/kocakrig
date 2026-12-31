@@ -13,7 +13,10 @@ object StrokeTidy {
     private val CORNER_COS = cos(Math.toRadians(55.0)).toFloat()
 
     /** Koordinat dalam satuan sisi terpendek panggung. */
-    fun tidy(lines: List<List<Pt>>): List<List<Pt>> = snapEnds(lines.map { smooth(simplify(it)) })
+    fun tidy(lines: List<List<Pt>>): List<List<Pt>> = snapEnds(clean(lines))
+
+    /** Tanpa menyambung ujung; dipakai untuk hasil jiplakan yang garisnya banyak. */
+    fun clean(lines: List<List<Pt>>): List<List<Pt>> = lines.map { smooth(simplify(it)) }
 
     private fun dist(a: Pt, b: Pt) = hypot(a.x - b.x, a.y - b.y)
 

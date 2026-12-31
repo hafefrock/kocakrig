@@ -595,6 +595,8 @@ data class BrushSettings(
     val alphaLock: Boolean = false,
     /** Alat ember: ketuk untuk mengisi area. */
     val fill: Boolean = false,
+    /** Alat dorong (warp) untuk garis dan isian. */
+    val push: Boolean = false,
 )
 
 @JsonClass(generateAdapter = true)
