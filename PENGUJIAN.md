@@ -105,3 +105,4 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Studio tidak lagi punya tab Gambar; butir uji gambar di atas dijalankan di layar Gambar (halaman depan).
 - [ ] Layar Gambar: tambah lapisan, blend, klip, kunci alfa, Dorong, Rapikan, Jiplak; semuanya bisa di-Undo dan tetap ada setelah dibuka ulang.
 - [ ] Layar Gambar: cubit untuk zoom, geser dua jari, gambar saat di-zoom (garis tepat di bawah jari), tombol Pas layar. Zoom tidak meninggalkan coretan.
+- [ ] Galeri gambar: gambar lama muncul sebagai Gambar 1; buat baru, pindah-pindah, hapus; isi tiap gambar tidak tercampur.

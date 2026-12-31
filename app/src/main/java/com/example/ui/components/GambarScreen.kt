@@ -17,7 +17,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -91,13 +97,50 @@ private data class Doc(
     val layers: List<DrawLayer> = listOf(DrawLayer()),
 )
 
-/** Gambar yang sedang dikerjakan, disimpan otomatis terpisah dari proyek animasi. */
+/** Semua gambar disimpan otomatis di folder "gambar", terpisah dari proyek animasi. */
 private object GambarStore {
     private val writer = Executors.newSingleThreadExecutor()
 
-    private fun file(context: Context) = File(context.filesDir, "gambar.json")
+    private fun dir(context: Context) = File(context.filesDir, "gambar").apply {
+        if (!exists()) {
+            mkdirs()
+            // Pindahkan gambar tunggal dari versi sebelumnya
+            val old = File(context.filesDir, "gambar.json")
+            if (old.exists()) old.renameTo(File(this, "1.json"))
+        }
+    }
 
-    fun save(context: Context, doc: Doc) {
+    private fun file(context: Context, id: Int) = File(dir(context), "$id.json")
+
+    /** Tunggu semua penyimpanan selesai sebelum membaca. */
+    private fun flush() {
+        writer.submit {}.get()
+    }
+
+    fun list(context: Context): List<Int> {
+        flush()
+        return dir(context).listFiles().orEmpty()
+            .filter { it.name.endsWith(".json") }
+            .sortedByDescending { it.lastModified() }
+            .mapNotNull { it.name.removeSuffix(".json").toIntOrNull() }
+    }
+
+    fun current(context: Context): Int {
+        val all = list(context)
+        val saved = runCatching { File(dir(context), "aktif.txt").readText().toInt() }.getOrNull()
+        return if (saved != null && saved in all) saved else all.firstOrNull() ?: 1
+    }
+
+    fun setCurrent(context: Context, id: Int) {
+        runCatching { File(dir(context), "aktif.txt").writeText(id.toString()) }
+    }
+
+    fun delete(context: Context, id: Int) {
+        flush()
+        file(context, id).delete()
+    }
+
+    fun save(context: Context, id: Int, doc: Doc) {
         val app = context.applicationContext
         writer.execute {
             runCatching {
@@ -114,19 +157,20 @@ private object GambarStore {
                             .put("lock", s.lock),
                     )
                 }
-                val temp = File(app.filesDir, "gambar.tmp")
+                val temp = File(dir(app), "$id.tmp")
                 val layers = JSONArray()
                 doc.layers.forEach {
                     layers.put(JSONObject().put("id", it.id).put("blend", it.blend).put("clip", it.clip).put("hidden", it.hidden))
                 }
                 temp.writeText(JSONObject().put("strokes", array).put("layers", layers).toString())
-                temp.renameTo(file(app))
+                temp.renameTo(file(app, id))
             }
         }
     }
 
-    fun load(context: Context): Doc = runCatching {
-        val text = file(context).readText()
+    fun load(context: Context, id: Int): Doc = runCatching {
+        flush()
+        val text = file(context, id).readText()
         val root = if (text.startsWith("[")) null else JSONObject(text)
         val array = root?.getJSONArray("strokes") ?: JSONArray(text)
         val layerArray = root?.getJSONArray("layers") ?: JSONArray()
@@ -196,6 +240,63 @@ private val Colors = listOf(
 )
 
 @Composable
+private fun GalleryDialog(
+    current: Int,
+    onOpen: (Int) -> Unit,
+    onNew: () -> Unit,
+    onDelete: (Int) -> Unit,
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current
+    var version by remember { mutableStateOf(0) }
+    var confirm by remember { mutableStateOf<Int?>(null) }
+    val ids = remember(version) { GambarStore.list(context) }
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Gambar saya") },
+        confirmButton = { StudioChip("Gambar baru", false, onNew) },
+        dismissButton = { StudioChip("Tutup", false, onClose) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(ids, key = { it }) { id ->
+                    var thumb by remember { mutableStateOf<Bitmap?>(null) }
+                    LaunchedEffect(id) {
+                        thumb = withContext(Dispatchers.Default) {
+                            runCatching {
+                                val saved = GambarStore.load(context, id)
+                                Bitmap.createBitmap(192, 256, Bitmap.Config.ARGB_8888).also { bitmap ->
+                                    DrawingRenderer.draw(Canvas(bitmap), saved.strokes, 192f, 256f, saved.layers)
+                                }
+                            }.getOrNull()
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onOpen(id) },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(Modifier.size(60.dp, 80.dp).background(Color.White)) {
+                            thumb?.let { Image(it.asImageBitmap(), contentDescription = null, Modifier.fillMaxSize()) }
+                        }
+                        Text(if (id == current) "Gambar $id (dibuka)" else "Gambar $id", Modifier.weight(1f))
+                        StudioChip(if (confirm == id) "Yakin?" else "Hapus", confirm == id, {
+                            if (confirm == id) {
+                                onDelete(id)
+                                confirm = null
+                                version++
+                            } else {
+                                confirm = id
+                            }
+                        })
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
 fun GambarScreen(
     onBack: () -> Unit,
     onSendToStudio: (String) -> Unit,
@@ -203,7 +304,9 @@ fun GambarScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var doc by remember { mutableStateOf(GambarStore.load(context)) }
+    var drawingId by remember { mutableStateOf(GambarStore.current(context)) }
+    var doc by remember { mutableStateOf(GambarStore.load(context, drawingId)) }
+    var showGallery by remember { mutableStateOf(false) }
     var undo by remember { mutableStateOf(listOf<Doc>()) }
     var redo by remember { mutableStateOf(listOf<Doc>()) }
     var layerId by remember { mutableStateOf(0) }
@@ -229,7 +332,7 @@ fun GambarScreen(
         undo = (undo + doc).takeLast(50)
         redo = emptyList()
         doc = next
-        GambarStore.save(context, next)
+        GambarStore.save(context, drawingId, next)
     }
 
     fun setStrokes(next: List<DrawStroke>) = change(doc.copy(strokes = next))
@@ -258,6 +361,41 @@ fun GambarScreen(
         }
     }
     val latestCommit by rememberUpdatedState(::commit)
+
+    fun open(id: Int) {
+        drawingId = id
+        doc = GambarStore.load(context, id)
+        GambarStore.setCurrent(context, id)
+        undo = emptyList()
+        redo = emptyList()
+        layerId = 0
+        alphaLock = false
+        zoom = 1f
+        pan = Offset.Zero
+        showGallery = false
+    }
+
+    fun newDrawing() {
+        val id = (GambarStore.list(context).maxOrNull() ?: 0) + 1
+        GambarStore.save(context, id, Doc())
+        open(id)
+    }
+
+    if (showGallery) {
+        GalleryDialog(
+            current = drawingId,
+            onOpen = { open(it) },
+            onNew = { newDrawing() },
+            onDelete = { id ->
+                GambarStore.delete(context, id)
+                if (id == drawingId) {
+                    val next = GambarStore.list(context).firstOrNull()
+                    if (next != null) open(next) else newDrawing()
+                }
+            },
+            onClose = { showGallery = false },
+        )
+    }
 
     fun tidy() {
         val layer = activeLayer()
@@ -319,6 +457,12 @@ fun GambarScreen(
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             StudioChip("Kembali", false, onBack, Modifier.weight(1f))
+            StudioChip("Galeri", false, {
+                if (!busy) {
+                    GambarStore.save(context, drawingId, doc)
+                    showGallery = true
+                }
+            }, Modifier.weight(1f))
             StudioChip("Simpan PNG", false, {
                 if (doc.strokes.isNotEmpty()) scope.launch {
                     val ok = withContext(Dispatchers.IO) { runCatching { saveToGallery(context, doc) }.getOrDefault(false) }
@@ -523,7 +667,7 @@ fun GambarScreen(
                     redo = redo + doc
                     doc = it
                     undo = undo.dropLast(1)
-                    GambarStore.save(context, it)
+                    GambarStore.save(context, drawingId, it)
                 }
             }, Modifier.weight(1f))
             StudioChip("Redo", false, {
@@ -531,7 +675,7 @@ fun GambarScreen(
                     undo = undo + doc
                     doc = it
                     redo = redo.dropLast(1)
-                    GambarStore.save(context, it)
+                    GambarStore.save(context, drawingId, it)
                 }
             }, Modifier.weight(1f))
             StudioChip("Hapus semua", false, { setStrokes(emptyList()) }, Modifier.weight(1f))
