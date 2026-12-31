@@ -59,3 +59,9 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Spidol: pilih 'Spidol', tumpuk dua garis; bagian bertumpuk lebih pekat. Cek juga APK di HP 32-bit.
 - [ ] Cat air dan smudge: gores merah, lalu cat air biru di atasnya (warna bercampur), lalu smudge melewati keduanya (warna terseret). Cek undo, simpan properti, MP4.
 - [ ] Tinta cepat (Android 10+, kuas Garis): aktifkan, gambar cepat; ujung garis menempel di jari, posisi tidak bergeser atau terbalik, dan layar panggung tidak hitam. Coba juga saat kamera di-zoom.
+
+## Tokoh bawaan baru
+- [ ] Tab Tokoh, ketuk **+**: daftar bisa digeser dan berisi 29 bentuk.
+- [ ] Tambah Kucing, Jamur, Hantu, Pocong, Robot, TV: bentuk dan wajahnya pas; Hantu tanpa kaki, Pocong tanpa tangan dan kaki.
+- [ ] Pasang Topi dan Kacamata pada Cebol dan Awan: posisinya mengikuti kepala.
+- [ ] Coba arah 3/4, animasi Jalan, lalu ekspor video.

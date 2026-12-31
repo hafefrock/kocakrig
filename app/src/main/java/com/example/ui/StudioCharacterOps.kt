@@ -82,7 +82,7 @@ internal fun buildNewCharacter(
     return CharacterState(
         id = UUID.randomUUID().toString(),
         name = "Tokoh $num",
-        bodyColorHex = colors[count % colors.size],
+        bodyColorHex = com.example.rig.presetFor(bodyStyle)?.color ?: colors[count % colors.size],
         bodyStyle = bodyStyle,
         view = view,
         posX = spawnPositions[count % spawnPositions.size],
