@@ -107,4 +107,4 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Layar Gambar: cubit untuk zoom, geser dua jari, gambar saat di-zoom (garis tepat di bawah jari), tombol Pas layar. Zoom tidak meninggalkan coretan.
 - [ ] Galeri gambar: gambar lama muncul sebagai Gambar 1; buat baru, pindah-pindah, hapus; isi tiap gambar tidak tercampur.
 - [ ] Layar Gambar, Tinta cepat: aktifkan, gambar pada zoom 1x dan diperbesar; pratinjau pas di jari, tidak tertinggal setelah jari diangkat atau saat mencubit.
-- [ ] Ekspor 2K/4K: tombol muncul hanya kalau didukung; hasil MP4 bisa diputar, ukurannya benar, dan aplikasi tidak macet. Coba tiap rasio.
+- [ ] Layar Gambar, PNG 4K: pilih 4K lalu Simpan PNG dengan beberapa lapisan dan cat air; ukuran 3072x4096 dan aplikasi tidak macet.

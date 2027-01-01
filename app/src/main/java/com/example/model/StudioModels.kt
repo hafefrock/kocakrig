@@ -333,8 +333,6 @@ enum class ExportResolution(val label: String, val shortEdge: Int, val baseBitra
     HD_720P("720p HD", 720, 3_500_000),
     FHD_1080P("1080p FHD", 1080, 6_500_000),
     FHD_HEVC("1080p HEVC", 1080, 4_500_000),
-    QHD_2K("2K", 1440, 12_000_000),
-    UHD_4K("4K", 2160, 28_000_000),
 }
 
 enum class ExportFps(val label: String, val fps: Int, val bitrateMultiplier: Float) {

@@ -196,11 +196,13 @@ private object GambarStore {
     }.getOrDefault(Doc())
 }
 
-private fun renderPaper(doc: Doc, background: Int): Bitmap {
-    val ink = Bitmap.createBitmap(PAPER_W, PAPER_H, Bitmap.Config.ARGB_8888)
-    DrawingRenderer.draw(Canvas(ink), doc.strokes, PAPER_W.toFloat(), PAPER_H.toFloat(), doc.layers)
+private fun renderPaper(doc: Doc, background: Int, scale: Int = 1): Bitmap {
+    val width = PAPER_W * scale
+    val height = PAPER_H * scale
+    val ink = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    DrawingRenderer.draw(Canvas(ink), doc.strokes, width.toFloat(), height.toFloat(), doc.layers)
     if (background == AndroidColor.TRANSPARENT) return ink
-    val out = Bitmap.createBitmap(PAPER_W, PAPER_H, Bitmap.Config.ARGB_8888)
+    val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     Canvas(out).apply {
         drawColor(background)
         drawBitmap(ink, 0f, 0f, null)
@@ -219,16 +221,16 @@ private fun savePropPng(context: Context, doc: Doc): String {
 }
 
 /** Simpan ke galeri (Pictures/KocakRig) dengan kertas putih. Android 10+. */
-private fun saveToGallery(context: Context, doc: Doc): Boolean {
+private fun saveToGallery(context: Context, doc: Doc, scale: Int): Boolean {
     if (Build.VERSION.SDK_INT < 29) return false
     val values = ContentValues().apply {
         put(MediaStore.Images.Media.DISPLAY_NAME, "gambar_${System.currentTimeMillis()}.png")
         put(MediaStore.Images.Media.MIME_TYPE, "image/png")
         put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/KocakRig")
     }
+    val bitmap = renderPaper(doc, AndroidColor.WHITE, scale)
     val resolver = context.contentResolver
     val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
-    val bitmap = renderPaper(doc, AndroidColor.WHITE)
     val ok = resolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } ?: false
     bitmap.recycle()
     return ok
@@ -312,6 +314,7 @@ fun GambarScreen(
     var layerId by remember { mutableStateOf(0) }
     var alphaLock by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var pngScale by remember { mutableStateOf(1) } // 1 = 2K, 2 = 4K
     var pushPreview by remember { mutableStateOf<List<DrawStroke>?>(null) }
     var live by remember { mutableStateOf<DrawStroke?>(null) }
     var tool by remember { mutableStateOf(0) } // 0 kuas, 1 penghapus, 2 isi, 3 dorong
@@ -468,8 +471,8 @@ fun GambarScreen(
             }, Modifier.weight(1f))
             StudioChip("Simpan PNG", false, {
                 if (doc.strokes.isNotEmpty()) scope.launch {
-                    val ok = withContext(Dispatchers.IO) { runCatching { saveToGallery(context, doc) }.getOrDefault(false) }
-                    onMessage(if (ok) "Tersimpan di Galeri (Pictures/KocakRig)." else "Gagal menyimpan. Perlu Android 10 ke atas.")
+                    val ok = withContext(Dispatchers.IO) { runCatching { saveToGallery(context, doc, pngScale) }.getOrDefault(false) }
+                    onMessage(if (ok) "Tersimpan di Galeri (Pictures/KocakRig)." else "Gagal menyimpan. Perlu Android 10 ke atas; kalau memori kurang, pilih 2K.")
                 }
             }, Modifier.weight(1f))
             StudioChip("Kirim ke Studio", false, {
@@ -684,6 +687,10 @@ fun GambarScreen(
         }
         if (inkKind) {
             StudioChip("Tinta cepat (beta)", fastInk, { fastInk = !fastInk }, Modifier.fillMaxWidth())
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            StudioChip("PNG 2K", pngScale == 1, { pngScale = 1 }, Modifier.weight(1f))
+            StudioChip("PNG 4K", pngScale == 2, { pngScale = 2 }, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             StudioChip("Rapikan", false, { if (!busy) tidy() }, Modifier.weight(1f))

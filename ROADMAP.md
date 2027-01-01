@@ -33,7 +33,7 @@ Tanda `[x]` berarti sudah masuk kode dan lolos build. **Belum semuanya diuji di 
   - [x] Alat **Dorong** (warp garis dan isian, pratinjau langsung)
   - [x] Lapisan gambar (sampai 40), *clipping mask*, *alpha lock*, *blend mode*
   - [x] Cache petak 256 px untuk pensil dan spidol (petak kosong dibuang)
-  - [x] Ekspor MP4 2K/4K (hanya tampil kalau encoder HP mendukung)
+  - [x] Simpan PNG 2K/4K di layar Gambar (video Studio tetap maksimal 1080p)
   - [ ] Petak untuk lapisan cat air/smudge
 - [x] **OpenCV (Pemrosesan Gambar Cepat):** *Magic wand / flood fill* tajam tanpa bocor, *auto-trace* sketsa tangan kasar jadi garis tinta bersih, dan merapikan tepi stiker/latar.
   - [x] *Flood fill* (alat Isi dengan OpenCV, menutup celah kecil)
