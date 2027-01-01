@@ -19,3 +19,4 @@ debug.keystore
 .android-preview/
 app/src/main/assets/u2netp.onnx
 app/src/main/assets/ggml-base.bin
+app/src/main/assets/phones/

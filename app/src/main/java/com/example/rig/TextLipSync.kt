@@ -18,6 +18,11 @@ object TextLipSync {
         sensitivity: Float,
         vowels: Array<MouthShape?>? = null,
     ): MouthShape {
+        if (base == MouthShape.IDLE && vowels?.getOrNull(index) == MouthShape.FV &&
+            (rms.getOrNull(index) ?: 0f) > 0.04f && shapesOf(text).isEmpty()
+        ) {
+            return MouthShape.FV
+        }
         if (base != MouthShape.A && base != MouthShape.O && base != MouthShape.E) return base
         val shapes = shapesOf(text)
         // Tanpa teks: pakai vokal yang terdengar di rekaman

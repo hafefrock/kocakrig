@@ -135,6 +135,7 @@ class AudioEngine(private val context: Context) {
 
         // Tebak vokal hanya untuk rekaman sampai 16 kHz (cukup untuk LPC orde 16)
         val vowels = if (sampleRate <= 16000) arrayOfNulls<com.example.model.MouthShape>(frames) else null
+        val speech = ArrayList<FloatArray>()
         var maxRms = 0.03f
         for (f in 0 until frames) {
             val startSample = f * hop
@@ -157,6 +158,7 @@ class AudioEngine(private val context: Context) {
                     if (at + 1 < bytes.size - pcmStart) bb.getShort(at) / 32768f else 0f
                 }
                 vowels[f] = VowelDetector.shapeOf(frame, sampleRate)
+                speech.add(frame)
             }
             val r = sqrt(sumSq / n).toFloat()
             rmsRaw[f] = r
@@ -166,6 +168,7 @@ class AudioEngine(private val context: Context) {
 
         val rms = FloatArray(frames) { (rmsRaw[it] / maxRms).coerceIn(0f, 1f) }
         val durationMs = (totalSamples.toLong() * 1000L) / sampleRate
+        if (vowels != null) NativePhones.mark(context, speech, sampleRate, vowels)
         return AudioEnvelope(rms, zcr, durationMs, downsampleBars(rms, 48), vowels)
     }
 
@@ -214,6 +217,7 @@ class AudioEngine(private val context: Context) {
         var decSum = 0f
         var decCount = 0
         val vowelList = ArrayList<com.example.model.MouthShape?>(256)
+        val speech = ArrayList<FloatArray>()
 
         val info = MediaCodec.BufferInfo()
         var sawInputEos = false
@@ -261,7 +265,9 @@ class AudioEngine(private val context: Context) {
                         if (count >= hop) {
                             rmsList.add(sqrt(sumSq / count).toFloat())
                             zcrList.add(zc.toFloat() / count)
-                            vowelList.add(VowelDetector.shapeOf(vowelFrame.copyOf(vowelLen), sampleRate / dec))
+                            val part = vowelFrame.copyOf(vowelLen)
+                            speech.add(part)
+                            vowelList.add(VowelDetector.shapeOf(part, sampleRate / dec))
                             vowelLen = 0
                             sumSq = 0.0
                             zc = 0
@@ -279,7 +285,9 @@ class AudioEngine(private val context: Context) {
         if (count > 0) {
             rmsList.add(sqrt(sumSq / count).toFloat())
             zcrList.add(zc.toFloat() / count)
-            vowelList.add(VowelDetector.shapeOf(vowelFrame.copyOf(vowelLen), sampleRate / dec))
+            val part = vowelFrame.copyOf(vowelLen)
+            speech.add(part)
+            vowelList.add(VowelDetector.shapeOf(part, sampleRate / dec))
         }
 
         codec.stop()
@@ -290,7 +298,9 @@ class AudioEngine(private val context: Context) {
         val rms = FloatArray(rmsList.size) { (rmsList[it] / maxRms).coerceIn(0f, 1f) }
         val zcr = FloatArray(zcrList.size) { zcrList[it] }
         val durationMs = if (durationUs > 0L) durationUs / 1000L else (sampleIdx.toLong() * 1000L) / sampleRate
-        return AudioEnvelope(rms, zcr, durationMs.coerceAtLeast(500L), downsampleBars(rms, 48), vowelList.toTypedArray())
+        val shapes = vowelList.toTypedArray()
+        NativePhones.mark(context, speech, sampleRate / dec, shapes)
+        return AudioEnvelope(rms, zcr, durationMs.coerceAtLeast(500L), downsampleBars(rms, 48), shapes)
     }
 
     private fun downsampleBars(rms: FloatArray, targetCount: Int): List<Float> {

@@ -51,3 +51,4 @@ target_sources(meshwarp PRIVATE aidenoise.cpp
 target_include_directories(meshwarp PRIVATE ${rnnoise_SOURCE_DIR}/include)
 
 include(mypaint.cmake)
+include(phones.cmake)

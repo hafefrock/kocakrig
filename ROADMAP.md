@@ -6,7 +6,8 @@ Tanda `[x]` berarti sudah masuk kode dan lolos build. **Belum semuanya diuji di 
 
 - [ ] **Auto Lip-Sync Fonem Akurat (`Rhubarb` / `Wav2Vec2` C++ / ONNX):** Mulut tokoh otomatis membaca bunyi huruf (*A, I, U, E, O, M, B, P, F, V*) dari rekaman dubbing, bukan sekadar volume suara.
   - [x] Vokal A/I/U/E/O dari rekaman dan MP3 impor (analisis formant di Kotlin, bukan model AI)
-  - [ ] F/V dan M/B/P dari bunyi dengan model fonem (saat ini dari teks dialog)
+  - [x] F/V dan M dari bunyi dengan PocketSphinx (beta, model bahasa Inggris)
+  - [ ] P/B dari bunyi (sering keliru, masih dari teks dialog)
 
 ## Gambar sebagai fitur sendiri (prioritas)
 
