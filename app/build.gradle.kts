@@ -46,8 +46,6 @@ android {
     versionCode = 1
     versionName = "1.0"
 
-    ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -91,6 +89,15 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+  }
+  // Satu APK per ABI ARM; x86 dan x86_64 tidak dibangun
+  splits {
+    abi {
+      isEnable = true
+      reset()
+      include("arm64-v8a", "armeabi-v7a")
+      isUniversalApk = false
+    }
   }
   externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
   // OpenCV dan FFmpeg sama-sama membawa libc++_shared.so

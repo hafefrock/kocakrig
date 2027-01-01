@@ -43,7 +43,7 @@ Tanda `[x]` berarti sudah masuk kode dan lolos build. **Belum semuanya diuji di 
 
 ## Catatan
 
-- APK hanya untuk `arm64-v8a` dan `armeabi-v7a`. FFmpeg tidak tersedia untuk `armeabi-v7a` (perlu dibangun dari source), jadi fiturnya dilewati di HP 32-bit.
+- APK dipisah per ABI: `arm64-v8a` dan `armeabi-v7a`. FFmpeg tidak tersedia untuk `armeabi-v7a` (perlu dibangun dari source), jadi fiturnya dilewati di HP 32-bit.
 
 ---
 
