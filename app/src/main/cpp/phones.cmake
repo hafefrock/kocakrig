@@ -5,9 +5,11 @@ FetchContent_Declare(pocketsphinx
     SOURCE_SUBDIR tidak-ada)  # hanya unduh; ditambahkan manual di bawah
 FetchContent_MakeAvailable(pocketsphinx)
 set(PS_BIN ${CMAKE_CURRENT_BINARY_DIR}/pocketsphinx-lib)
-if(NOT TARGET check)
-    add_custom_target(check)  # dirujuk folder programs milik PocketSphinx
-endif()
+# Gradle membangun semua target, jadi program dan contoh bawaan PocketSphinx dikeluarkan
+file(READ ${pocketsphinx_SOURCE_DIR}/CMakeLists.txt PS_CMAKE)
+string(REPLACE "add_subdirectory(programs)" "" PS_CMAKE "${PS_CMAKE}")
+string(REPLACE "add_subdirectory(examples)" "" PS_CMAKE "${PS_CMAKE}")
+file(WRITE ${pocketsphinx_SOURCE_DIR}/CMakeLists.txt "${PS_CMAKE}")
 add_subdirectory(${pocketsphinx_SOURCE_DIR} ${PS_BIN} EXCLUDE_FROM_ALL)
 # CMake-nya mengandaikan ia proyek paling atas, jadi folder header ditambahkan sendiri
 target_include_directories(pocketsphinx PRIVATE ${PS_BIN})
