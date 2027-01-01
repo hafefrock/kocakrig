@@ -17,5 +17,5 @@ target_include_directories(pocketsphinx PUBLIC ${pocketsphinx_SOURCE_DIR}/includ
 set_target_properties(pocketsphinx PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(phones SHARED phones_jni.cpp)
-target_link_libraries(phones PRIVATE pocketsphinx m)
+target_link_libraries(phones PRIVATE pocketsphinx m log)
 target_link_options(phones PRIVATE "-Wl,-z,max-page-size=16384")
