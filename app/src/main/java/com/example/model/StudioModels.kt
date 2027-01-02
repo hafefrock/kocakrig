@@ -368,7 +368,6 @@ enum class StudioTab(val label: String) {
     STICKER("Stiker"),
     DIALOG("Dialog"),
     AUDIO("Audio"),
-    DRAW("Gambar"),
 }
 
 enum class AudioLibraryKind {

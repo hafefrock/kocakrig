@@ -28,9 +28,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checkroom
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -71,6 +72,9 @@ import com.example.model.StudioTab
 import com.example.rig.CharacterCanvasRenderer
 import com.example.ui.StudioUiState
 import com.example.ui.StudioViewModel
+import com.example.ui.duplicateCharacter
+import com.example.ui.setCharLineColor
+import com.example.ui.toggleSelectedCharLipSync
 import com.example.ui.theme.ElectricCoral
 import com.example.ui.theme.HandleSky
 import com.example.ui.theme.OnSketchYellow
@@ -110,197 +114,7 @@ fun CharacterTabContent(
     )
 }
 
-@Composable
-private fun CharacterGalleryView(
-    charactersOnStage: List<CharacterState>,
-    customCharacters: List<com.example.model.CustomCharacterTemplate>,
-    selectedCharId: String?,
-    onAddByStyle: (BodyStyle) -> Unit,
-    onAddFromTemplate: (com.example.model.CustomCharacterTemplate) -> Unit,
-    onEditCharacter: (String) -> Unit,
-) {
-    var picking by remember { mutableStateOf(false) }
-    // Panggung kosong: daftar tokoh langsung ditampilkan.
-    val showPicker = picking || charactersOnStage.isEmpty()
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (!showPicker) {
-            // Tokoh di panggung, lalu tombol + untuk menambah
-            SectionLabel("Di Panggung (${charactersOnStage.size}) · Ketuk untuk edit")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                charactersOnStage.forEach { item ->
-                    val isSelected = item.id == selectedCharId
-                    val itemColor = Color(item.bodyColorHex)
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                        modifier = Modifier
-                            .width(74.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onEditCharacter(item.id) }
-                            .testTag("stage_char_card_${item.id}"),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(72.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (isSelected) SketchYellow.copy(alpha = 0.14f) else StudioSurfaceElevated,
-                                )
-                                .border(
-                                    width = if (isSelected) 2.dp else 1.dp,
-                                    color = if (isSelected) SketchYellow else StudioOutline,
-                                    shape = RoundedCornerShape(12.dp),
-                                )
-                                .padding(horizontal = 4.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Canvas(modifier = Modifier.matchParentSize()) {
-                                drawIntoCanvas { canvas ->
-                                    CharacterCanvasRenderer.drawCharacterPreview(
-                                        canvas = canvas.nativeCanvas,
-                                        char = item,
-                                        width = size.width,
-                                        height = size.height,
-                                    )
-                                }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(16.dp)
-                                    .clip(CircleShape)
-                                    .background(itemColor)
-                                    .border(1.dp, Color.Black.copy(alpha = 0.35f), CircleShape),
-                            )
-                        }
-                        Text(
-                            text = item.name,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isSelected) SketchYellow else TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .width(74.dp)
-                        .height(72.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(2.dp, SketchYellow, RoundedCornerShape(12.dp))
-                        .clickable { picking = true }
-                        .semantics { contentDescription = "Tambah tokoh" }
-                        .testTag("gallery_add_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        tint = SketchYellow,
-                        modifier = Modifier.size(30.dp),
-                    )
-                }
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                SectionLabel("Pilih Tokoh")
-                if (charactersOnStage.isNotEmpty()) {
-                    TextButton(
-                        onClick = { picking = false },
-                        modifier = Modifier.testTag("gallery_picker_close"),
-                    ) {
-                        Text("Batal", color = TextSecondary)
-                    }
-                }
-            }
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(BodyStyle.selectable, key = { it.name }) { style ->
-                    val plainPreview = remember(style) {
-                        CharacterState(
-                            id = "preview_${style.name}",
-                            name = style.label,
-                            bodyColorHex = com.example.rig.presetFor(style)?.color ?: 0xFFFFFE22L,
-                            bodyStyle = style,
-                            view = RigView.FRONT,
-                            accessory = AccessoryType.NONE,
-                            extraAccessories = emptyList(),
-                            handProp = HandPropType.NONE,
-                        )
-                    }
-                    PickerCard(
-                        previewChar = plainPreview,
-                        label = style.label,
-                        tag = "gallery_add_${style.name.lowercase()}",
-                        onClick = {
-                            picking = false
-                            onAddByStyle(style)
-                        },
-                    )
-                }
-                items(customCharacters, key = { it.id }) { tpl ->
-                    PickerCard(
-                        previewChar = tpl.character,
-                        label = tpl.name,
-                        tag = "gallery_custom_${tpl.id}",
-                        onClick = {
-                            picking = false
-                            onAddFromTemplate(tpl)
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PickerCard(
-    previewChar: CharacterState,
-    label: String,
-    tag: String,
-    onClick: () -> Unit,
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-        modifier = Modifier.width(74.dp),
-    ) {
-        CharacterMiniPreviewCard(
-            previewChar = previewChar,
-            selected = false,
-            accent = SketchYellow,
-            onAccent = OnSketchYellow,
-            contentDescription = "Tambah $label",
-            tag = tag,
-            onClick = onClick,
-            showAddBadge = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(72.dp),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
 
 @Composable
 private fun CharacterEditView(
@@ -356,6 +170,18 @@ private fun CharacterEditView(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+
+            IconButton(
+                onClick = { viewModel.duplicateCharacter(ch.id) },
+                modifier = Modifier.testTag("duplicate_char_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ContentCopy,
+                    contentDescription = "Duplikat tokoh",
+                    tint = HandleSky,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
 
             IconButton(
                 onClick = {
@@ -604,6 +430,70 @@ private fun CharacterEditView(
                 modifier = Modifier.fillMaxWidth(),
                 tag = "toggle_boil",
             )
+
+            Text(
+                text = "Warna Garis",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 2.dp, top = 2.dp),
+            )
+            val lineSwatches = remember {
+                listOf(
+                    0xFF1A1A1AL to "Hitam",
+                    0xFF3F2E21L to "Coklat",
+                    0xFF1E3A8AL to "Biru",
+                    0xFF7F1D1DL to "Merah",
+                    0xFF14532DL to "Hijau",
+                    0xFF581C87L to "Ungu",
+                    0xFFFFFFFFL to "Putih",
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                lineSwatches.forEach { (hex, label) ->
+                    val swatchColor = Color(hex)
+                    val isSelected = (ch.lineColorHex and 0xFFFFFFFFL) == (hex and 0xFFFFFFFFL)
+                    val checkColor = if (swatchColor.luminance() > 0.45f) OnSketchYellow else Color.White
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable { viewModel.setCharLineColor(hex) }
+                            .semantics { contentDescription = "Warna garis $label" }
+                            .testTag("line_swatch_${label.lowercase()}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(if (isSelected) 28.dp else 23.dp)
+                                .clip(CircleShape)
+                                .background(swatchColor)
+                                .border(
+                                    width = if (isSelected) 2.5.dp else 1.dp,
+                                    color = if (isSelected) SketchYellow else StudioOutline,
+                                    shape = CircleShape,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = checkColor,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         } else {
             // Sub-tab 3: Lainnya
             CompactSliderRow(
@@ -670,41 +560,26 @@ private fun CharacterEditView(
                     .background(StudioOutline.copy(alpha = 0.55f)),
             )
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .clickable { viewModel.setTab(StudioTab.DIALOG) }
-                    .testTag("goto_dialog_from_char"),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    color = StudioSurfaceElevated,
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, if (ch.lipSyncEnabled) SketchYellow.copy(alpha = 0.7f) else StudioOutline),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.RecordVoiceOver,
-                            contentDescription = null,
-                            tint = if (ch.lipSyncEnabled) SketchYellow else TextSecondary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (ch.lipSyncEnabled) "Bicara: Aktif" else "Atur Dialog",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (ch.lipSyncEnabled) SketchYellow else TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                ToggleOptionChip(
+                    label = "Ikut bicara",
+                    checked = ch.lipSyncEnabled,
+                    onToggle = { viewModel.toggleSelectedCharLipSync() },
+                    modifier = Modifier.weight(1f),
+                    tag = "toggle_char_lipsync",
+                )
+                StudioChip(
+                    label = "Dialog",
+                    selected = false,
+                    onClick = { viewModel.setTab(StudioTab.DIALOG) },
+                    accent = SketchYellow,
+                    onAccent = OnSketchYellow,
+                    tag = "goto_dialog_from_char",
+                )
             }
         }
     }
@@ -815,121 +690,4 @@ private fun CharacterEditView(
     }
 }
 
-@Composable
-private fun LabeledTokohRow(
-    label: String,
-    content: @Composable () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = TextSecondary,
-            maxLines = 1,
-            modifier = Modifier.width(44.dp),
-        )
-        Box(modifier = Modifier.weight(1f)) {
-            content()
-        }
-    }
-}
 
-@Composable
-private fun ToggleOptionChip(
-    label: String,
-    checked: Boolean,
-    onToggle: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    tag: String? = null,
-) {
-    StudioChip(
-        label = if (checked) "✓ $label" else label,
-        selected = checked,
-        onClick = { onToggle(!checked) },
-        modifier = modifier,
-        accent = HandleSky,
-        onAccent = StudioBg,
-        tag = tag,
-    )
-}
-
-@Composable
-private fun CharacterMiniPreviewCard(
-    previewChar: CharacterState,
-    selected: Boolean,
-    accent: Color,
-    onAccent: Color,
-    contentDescription: String,
-    tag: String,
-    onClick: () -> Unit,
-    showAddBadge: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        color = if (selected) accent.copy(alpha = 0.16f) else StudioSurfaceElevated,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = if (selected) accent else StudioOutline,
-        ),
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .semantics { this.contentDescription = contentDescription }
-            .testTag(tag),
-    ) {
-        Box(
-            modifier = Modifier
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                drawIntoCanvas { canvas ->
-                    CharacterCanvasRenderer.drawCharacterPreview(
-                        canvas = canvas.nativeCanvas,
-                        char = previewChar,
-                        width = size.width,
-                        height = size.height,
-                    )
-                }
-            }
-            if (showAddBadge) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(SketchYellow),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        tint = OnSketchYellow,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-            } else if (selected) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(accent),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = onAccent,
-                        modifier = Modifier.size(12.dp),
-                    )
-                }
-            }
-        }
-    }
-}

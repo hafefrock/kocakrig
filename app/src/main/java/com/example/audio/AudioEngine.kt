@@ -100,6 +100,15 @@ class AudioEngine(private val context: Context) {
             }
     }
 
+    /** Returns a cached 16 kHz mono WAV suitable for [VoiceCleanup], converting imported MP3/M4A/WAV if needed. */
+    fun resolveVoiceSource(path: String?): File? {
+        val direct = VoiceCleanup.sourceOf(path)
+        if (direct != null) return direct
+        val src = File(path ?: return null)
+        if (!src.exists()) return null
+        return runCatching { AudioPcmDecoder.decodeToWav16kMono(src, recordingsDir) }.getOrNull()
+    }
+
     suspend fun getAudioDurationMs(file: File): Long = withContext(Dispatchers.IO) {
         if (!file.exists()) return@withContext 0L
         runCatching { probeDurationMs(file) }.getOrDefault(0L)
@@ -119,23 +128,18 @@ class AudioEngine(private val context: Context) {
     }
 
     private fun decodeWavEnvelope(file: File): AudioEnvelope? {
-        val bytes = file.readBytes()
-        if (bytes.size <= 44) return null
-        val sampleRate = ByteBuffer.wrap(bytes, 24, 4).order(ByteOrder.LITTLE_ENDIAN).int.coerceAtLeast(8000)
-        val channels = ByteBuffer.wrap(bytes, 22, 2).order(ByteOrder.LITTLE_ENDIAN).short.toInt().coerceAtLeast(1)
-        val pcmStart = 44
-        val totalSamples = (bytes.size - pcmStart) / (2 * channels)
-        if (totalSamples <= 0) return null
-
+        val (mono, sampleRate) = AudioPcmDecoder.decodeWavMono(file, AudioPcmDecoder.VOICE_SAMPLE_RATE)
+        if (mono.isEmpty()) return null
+        val totalSamples = mono.size
         val hop = max(1, sampleRate / 20)
         val frames = max(1, (totalSamples + hop - 1) / hop)
         val rmsRaw = FloatArray(frames)
         val zcr = FloatArray(frames)
-        val bb = ByteBuffer.wrap(bytes, pcmStart, bytes.size - pcmStart).order(ByteOrder.LITTLE_ENDIAN)
 
-        // Tebak vokal hanya untuk rekaman sampai 16 kHz (cukup untuk LPC orde 16)
-        val vowels = if (sampleRate <= 16000) arrayOfNulls<com.example.model.MouthShape>(frames) else null
-        val speech = ArrayList<FloatArray>()
+        // Tebak vokal dari audio yang di-downmix sampai laju maksimal 16 kHz
+        val dec = max(1, (sampleRate + 15999) / 16000)
+        val vowels = arrayOfNulls<com.example.model.MouthShape>(frames)
+        val speech = ArrayList<FloatArray>(frames)
         var maxRms = 0.03f
         for (f in 0 until frames) {
             val startSample = f * hop
@@ -143,23 +147,26 @@ class AudioEngine(private val context: Context) {
             var sumSq = 0.0
             var zc = 0
             var prev = 0f
+            val n = max(1, endSample - startSample)
+            val frameBuf = FloatArray((n + dec - 1) / dec)
+            var frameLen = 0
+            var decSum = 0f
+            var decCount = 0
             for (s in startSample until endSample) {
-                val idx = s * 2 * channels
-                if (idx + 1 >= bytes.size - pcmStart) break
-                val v = bb.getShort(idx) / 32768f
+                val v = mono[s] / 32768f
                 sumSq += (v * v).toDouble()
                 if (s > startSample && ((v >= 0f && prev < 0f) || (v < 0f && prev >= 0f))) zc++
                 prev = v
-            }
-            val n = max(1, endSample - startSample)
-            if (vowels != null) {
-                val frame = FloatArray(n) {
-                    val at = (startSample + it) * 2 * channels
-                    if (at + 1 < bytes.size - pcmStart) bb.getShort(at) / 32768f else 0f
+                decSum += v
+                if (++decCount == dec) {
+                    if (frameLen < frameBuf.size) frameBuf[frameLen++] = decSum / dec
+                    decSum = 0f
+                    decCount = 0
                 }
-                vowels[f] = VowelDetector.shapeOf(frame, sampleRate)
-                speech.add(frame)
             }
+            val effFrame = if (frameLen == frameBuf.size) frameBuf else frameBuf.copyOf(frameLen)
+            vowels[f] = VowelDetector.shapeOf(effFrame, sampleRate / dec)
+            speech.add(effFrame)
             val r = sqrt(sumSq / n).toFloat()
             rmsRaw[f] = r
             zcr[f] = zc.toFloat() / n
@@ -168,8 +175,8 @@ class AudioEngine(private val context: Context) {
 
         val rms = FloatArray(frames) { (rmsRaw[it] / maxRms).coerceIn(0f, 1f) }
         val durationMs = (totalSamples.toLong() * 1000L) / sampleRate
-        if (vowels != null) NativePhones.mark(context, speech, sampleRate, vowels)
-        return AudioEnvelope(rms, zcr, durationMs, downsampleBars(rms, 48), vowels)
+        NativePhones.mark(context, speech, sampleRate / dec, vowels)
+        return AudioEnvelope(rms, zcr, durationMs.coerceAtLeast(500L), downsampleBars(rms, 48), vowels)
     }
 
     private fun decodeWithMediaCodec(file: File): AudioEnvelope {
@@ -192,15 +199,25 @@ class AudioEngine(private val context: Context) {
         }
         extractor.selectTrack(audioTrack)
         val mime = format.getString(MediaFormat.KEY_MIME)!!
-        val sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) format.getInteger(MediaFormat.KEY_SAMPLE_RATE) else 44100
-        val channels = if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) else 1
+        var sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+            format.getInteger(MediaFormat.KEY_SAMPLE_RATE).coerceAtLeast(8000)
+        } else {
+            44100
+        }
+        var channels = (if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+            format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+        } else {
+            1
+        }).coerceAtLeast(1)
+        var isFloat = format.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
+            format.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
         val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
 
         val codec = MediaCodec.createDecoderByType(mime)
         codec.configure(format, null, null, 0)
         codec.start()
 
-        val hop = max(1, sampleRate / 20)
+        var hop = max(1, sampleRate / 20)
         val rmsList = ArrayList<Float>(256)
         val zcrList = ArrayList<Float>(256)
 
@@ -210,9 +227,8 @@ class AudioEngine(private val context: Context) {
         var count = 0
         var sampleIdx = 0
 
-        // Untuk tebak vokal: rata-ratakan sampel sampai lajunya maksimal 16 kHz
-        val dec = max(1, (sampleRate + 15999) / 16000)
-        val vowelFrame = FloatArray(hop / dec + 1)
+        var dec = max(1, (sampleRate + 15999) / 16000)
+        var vowelFrame = FloatArray(hop / dec + 2)
         var vowelLen = 0
         var decSum = 0f
         var decCount = 0
@@ -222,65 +238,105 @@ class AudioEngine(private val context: Context) {
         val info = MediaCodec.BufferInfo()
         var sawInputEos = false
         var sawOutputEos = false
-        var maxFrames = 60 * 20 * 3 // cap at 3 minutes envelope for speed
+        var idle = 0
+        val maxFrames = 60 * 20 * 3 // cap at 3 minutes envelope for speed
 
-        while (!sawOutputEos && rmsList.size < maxFrames) {
-            if (!sawInputEos) {
-                val inIdx = codec.dequeueInputBuffer(10_000)
-                if (inIdx >= 0) {
-                    val buf = codec.getInputBuffer(inIdx)
-                    val sampleSize = if (buf != null) extractor.readSampleData(buf, 0) else -1
-                    if (sampleSize < 0) {
-                        codec.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                        sawInputEos = true
-                    } else {
-                        codec.queueInputBuffer(inIdx, 0, sampleSize, extractor.sampleTime, 0)
-                        extractor.advance()
+        fun pushSample(s: Float) {
+            sumSq += (s * s).toDouble()
+            if (count > 0 && ((s >= 0f && prev < 0f) || (s < 0f && prev >= 0f))) zc++
+            prev = s
+            count++
+            sampleIdx++
+            decSum += s
+            if (++decCount == dec) {
+                if (vowelLen < vowelFrame.size) vowelFrame[vowelLen++] = decSum / dec
+                decSum = 0f
+                decCount = 0
+            }
+            if (count >= hop) {
+                rmsList.add(sqrt(sumSq / count).toFloat())
+                zcrList.add(zc.toFloat() / count)
+                val part = vowelFrame.copyOf(vowelLen)
+                speech.add(part)
+                vowelList.add(VowelDetector.shapeOf(part, sampleRate / dec))
+                vowelLen = 0
+                sumSq = 0.0
+                zc = 0
+                count = 0
+            }
+        }
+
+        try {
+            while (!sawOutputEos && idle < 300 && rmsList.size < maxFrames) {
+                if (!sawInputEos) {
+                    val inIdx = codec.dequeueInputBuffer(10_000)
+                    if (inIdx >= 0) {
+                        val buf = codec.getInputBuffer(inIdx)
+                        val sampleSize = if (buf != null) extractor.readSampleData(buf, 0) else -1
+                        if (sampleSize < 0) {
+                            codec.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            sawInputEos = true
+                        } else {
+                            codec.queueInputBuffer(inIdx, 0, sampleSize, extractor.sampleTime, 0)
+                            extractor.advance()
+                        }
                     }
                 }
-            }
 
-            val outIdx = codec.dequeueOutputBuffer(info, 10_000)
-            if (outIdx >= 0) {
-                val outBuf = codec.getOutputBuffer(outIdx)
-                if (outBuf != null && info.size > 0) {
-                    outBuf.position(info.offset)
-                    outBuf.limit(info.offset + info.size)
-                    val shortBuf = outBuf.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-                    val step = channels.coerceAtLeast(1)
-                    var i = 0
-                    while (i < shortBuf.remaining()) {
-                        val s = shortBuf.get(i) / 32768f
-                        sumSq += (s * s).toDouble()
-                        if (count > 0 && ((s >= 0f && prev < 0f) || (s < 0f && prev >= 0f))) zc++
-                        prev = s
-                        count++
-                        sampleIdx++
-                        decSum += s
-                        if (++decCount == dec) {
-                            if (vowelLen < vowelFrame.size) vowelFrame[vowelLen++] = decSum / dec
-                            decSum = 0f
-                            decCount = 0
-                        }
-                        if (count >= hop) {
-                            rmsList.add(sqrt(sumSq / count).toFloat())
-                            zcrList.add(zc.toFloat() / count)
-                            val part = vowelFrame.copyOf(vowelLen)
-                            speech.add(part)
-                            vowelList.add(VowelDetector.shapeOf(part, sampleRate / dec))
-                            vowelLen = 0
-                            sumSq = 0.0
-                            zc = 0
-                            count = 0
-                        }
-                        i += step
+                val outIdx = codec.dequeueOutputBuffer(info, 10_000)
+                if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    val out = codec.outputFormat
+                    if (out.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                        sampleRate = out.getInteger(MediaFormat.KEY_SAMPLE_RATE).coerceAtLeast(8000)
+                        hop = max(1, sampleRate / 20)
+                        dec = max(1, (sampleRate + 15999) / 16000)
+                        vowelFrame = FloatArray(hop / dec + 2)
+                        vowelLen = 0
+                        decSum = 0f
+                        decCount = 0
                     }
-                }
-                codec.releaseOutputBuffer(outIdx, false)
-                if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                    sawOutputEos = true
+                    if (out.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                        channels = out.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
+                    }
+                    isFloat = out.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
+                        out.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
+                    idle = 0
+                } else if (outIdx >= 0) {
+                    idle = 0
+                    val outBuf = codec.getOutputBuffer(outIdx)
+                    if (outBuf != null && info.size > 0) {
+                        outBuf.position(info.offset)
+                        outBuf.limit(info.offset + info.size)
+                        val ordered = outBuf.order(ByteOrder.LITTLE_ENDIAN)
+                        val step = channels.coerceAtLeast(1)
+                        if (isFloat) {
+                            val floatBuf = ordered.asFloatBuffer()
+                            var i = 0
+                            while (i < floatBuf.remaining()) {
+                                pushSample(floatBuf.get(i).coerceIn(-1f, 1f))
+                                i += step
+                            }
+                        } else {
+                            val shortBuf = ordered.asShortBuffer()
+                            var i = 0
+                            while (i < shortBuf.remaining()) {
+                                pushSample(shortBuf.get(i) / 32768f)
+                                i += step
+                            }
+                        }
+                    }
+                    codec.releaseOutputBuffer(outIdx, false)
+                    if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                        sawOutputEos = true
+                    }
+                } else {
+                    idle++
                 }
             }
+        } finally {
+            runCatching { codec.stop() }
+            runCatching { codec.release() }
+            runCatching { extractor.release() }
         }
         if (count > 0) {
             rmsList.add(sqrt(sumSq / count).toFloat())
@@ -289,10 +345,6 @@ class AudioEngine(private val context: Context) {
             speech.add(part)
             vowelList.add(VowelDetector.shapeOf(part, sampleRate / dec))
         }
-
-        codec.stop()
-        codec.release()
-        extractor.release()
 
         val maxRms = max(0.03f, rmsList.maxOrNull() ?: 0.03f)
         val rms = FloatArray(rmsList.size) { (rmsList[it] / maxRms).coerceIn(0f, 1f) }

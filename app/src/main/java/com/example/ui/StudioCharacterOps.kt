@@ -12,6 +12,7 @@ import com.example.model.StickerOverlay
 import com.example.model.StickerType
 import com.example.model.Vec2
 import com.example.rig.RigAnimator
+import kotlinx.coroutines.flow.update
 import java.util.UUID
 
 internal fun toggleAccessoryOnChar(ch: CharacterState, acc: AccessoryType): CharacterState =
@@ -115,3 +116,70 @@ internal fun buildNewSticker(scene: SceneState, selectedCharId: String?, type: S
         rotation = 0f,
     )
 }
+
+fun StudioViewModel.duplicateCharacter(charId: String) {
+    var createdId: String? = null
+    updateActiveScene { scene ->
+        val source = scene.characters.firstOrNull { it.id == charId } ?: return@updateActiveScene scene
+        val existingNames = scene.characters.map { it.name }.toSet()
+        val baseName = source.name.replace(Regex("""\s+\d+$"""), "").ifBlank { "Tokoh" }
+        var suffix = 2
+        while ("$baseName $suffix" in existingNames) suffix++
+        val offsetX = if (source.posX > 0.78f) -0.10f else 0.10f
+        val newId = UUID.randomUUID().toString()
+        createdId = newId
+        val clone = source.copy(
+            id = newId,
+            name = "$baseName $suffix",
+            posX = (source.posX + offsetX).coerceIn(0.12f, 0.88f),
+        )
+        scene.copy(characters = scene.characters + clone)
+    }
+    createdId?.let { newId ->
+        _uiState.update {
+            it.copy(
+                selectedCharId = newId,
+                selectedPropId = null,
+                selectedStickerId = null,
+                selectedCaption = false,
+                isEditingCharacter = true,
+                showHandles = true,
+                statusToast = "Tokoh diduplikat",
+            )
+        }
+    }
+}
+
+fun StudioViewModel.toggleSelectedCharLipSync() {
+    updateActiveScene { scene ->
+        val targetId = _uiState.value.selectedCharId ?: scene.characters.firstOrNull()?.id ?: return@updateActiveScene scene
+        scene.copy(
+            characters = scene.characters.map { c ->
+                if (c.id == targetId) c.copy(lipSyncEnabled = !c.lipSyncEnabled) else c
+            },
+        )
+    }
+}
+
+fun StudioViewModel.setCharLineColor(hex: Long) {
+    updateActiveScene { scene ->
+        val targetId = _uiState.value.selectedCharId ?: scene.characters.firstOrNull()?.id ?: return@updateActiveScene scene
+        scene.copy(
+            characters = scene.characters.map { c ->
+                if (c.id == targetId) c.copy(lineColorHex = hex) else c
+            },
+        )
+    }
+}
+
+fun StudioViewModel.clearHeadFaceAccessories() {
+    updateActiveScene { scene ->
+        val targetId = _uiState.value.selectedCharId ?: scene.characters.firstOrNull()?.id ?: return@updateActiveScene scene
+        scene.copy(
+            characters = scene.characters.map { c ->
+                if (c.id == targetId) c.copy(accessory = AccessoryType.NONE, extraAccessories = emptyList()) else c
+            },
+        )
+    }
+}
+

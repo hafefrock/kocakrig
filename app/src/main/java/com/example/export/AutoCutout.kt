@@ -21,7 +21,7 @@ internal object AutoCutout {
     /** PNG transparan baru di samping [input], atau null jika objek tidak ditemukan / gagal. */
     fun process(context: Context, input: File): File? = try {
         cut(context, input)
-    } catch (e: Throwable) {
+    } catch (_: Throwable) {
         null
     }
 
@@ -32,45 +32,55 @@ internal object AutoCutout {
         while (maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_SIDE) sample *= 2
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
         val src = BitmapFactory.decodeFile(input.path, options) ?: return null
-        val w = src.width
-        val h = src.height
+        var small: Bitmap? = null
+        var full: Bitmap? = null
+        var out: Bitmap? = null
+        try {
+            val w = src.width
+            val h = src.height
 
-        val mask = predict(context, src)
-        var lo = Float.MAX_VALUE
-        var hi = -Float.MAX_VALUE
-        for (v in mask) {
-            lo = minOf(lo, v)
-            hi = maxOf(hi, v)
-        }
-        // Keluaran nyaris rata = tidak ada objek yang jelas
-        if (hi - lo < 0.2f) return null
-
-        val gray = IntArray(SIZE * SIZE) {
-            val a = ((mask[it] - lo) / (hi - lo) * 255f).toInt().coerceIn(0, 255)
-            Color.rgb(a, a, a)
-        }
-        if (Cv.ready) smoothMask(gray)
-        val small = Bitmap.createBitmap(gray, SIZE, SIZE, Bitmap.Config.ARGB_8888)
-        val full = Bitmap.createScaledBitmap(small, w, h, true)
-
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val row = IntArray(w)
-        val alpha = IntArray(w)
-        for (y in 0 until h) {
-            src.getPixels(row, 0, w, 0, y, w, 1)
-            full.getPixels(alpha, 0, w, 0, y, w, 1)
-            for (x in 0 until w) {
-                // Rapikan tepi: kabut tipis dibuang, inti jadi pekat, peralihannya halus
-                val t = ((Color.red(alpha[x]) - 64) / 128f).coerceIn(0f, 1f)
-                val a = (Color.alpha(row[x]) * t * t * (3f - 2f * t)).toInt()
-                row[x] = (row[x] and 0x00FFFFFF) or (a shl 24)
+            val mask = predict(context, src)
+            var lo = Float.MAX_VALUE
+            var hi = -Float.MAX_VALUE
+            for (v in mask) {
+                lo = minOf(lo, v)
+                hi = maxOf(hi, v)
             }
-            out.setPixels(row, 0, w, 0, y, w, 1)
-        }
+            // Keluaran nyaris rata = tidak ada objek yang jelas
+            if (hi - lo < 0.2f) return null
 
-        val file = File(input.parentFile, input.nameWithoutExtension + "_cut.png")
-        val saved = file.outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        return if (saved) file else null
+            val gray = IntArray(SIZE * SIZE) {
+                val a = ((mask[it] - lo) / (hi - lo) * 255f).toInt().coerceIn(0, 255)
+                Color.rgb(a, a, a)
+            }
+            if (Cv.ready) smoothMask(gray)
+            small = Bitmap.createBitmap(gray, SIZE, SIZE, Bitmap.Config.ARGB_8888)
+            full = Bitmap.createScaledBitmap(small, w, h, true)
+
+            out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val row = IntArray(w)
+            val alpha = IntArray(w)
+            for (y in 0 until h) {
+                src.getPixels(row, 0, w, 0, y, w, 1)
+                full.getPixels(alpha, 0, w, 0, y, w, 1)
+                for (x in 0 until w) {
+                    // Rapikan tepi: kabut tipis dibuang, inti jadi pekat, peralihannya halus
+                    val t = ((Color.red(alpha[x]) - 64) / 128f).coerceIn(0f, 1f)
+                    val a = (Color.alpha(row[x]) * t * t * (3f - 2f * t)).toInt()
+                    row[x] = (row[x] and 0x00FFFFFF) or (a shl 24)
+                }
+                out.setPixels(row, 0, w, 0, y, w, 1)
+            }
+
+            val file = File(input.parentFile, input.nameWithoutExtension + "_cut.png")
+            val saved = file.outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            return if (saved) file else null
+        } finally {
+            out?.recycle()
+            if (full != null && full !== small) full.recycle()
+            small?.recycle()
+            src.recycle()
+        }
     }
 
     /** OpenCV: buang bintik lepas, lalu lembutkan tangga piksel sebelum diperbesar. */
@@ -89,7 +99,11 @@ internal object AutoCutout {
     private fun predict(context: Context, src: Bitmap): FloatArray {
         val scaled = Bitmap.createScaledBitmap(src, SIZE, SIZE, true)
         val px = IntArray(SIZE * SIZE)
-        scaled.getPixels(px, 0, SIZE, 0, 0, SIZE, SIZE)
+        try {
+            scaled.getPixels(px, 0, SIZE, 0, 0, SIZE, SIZE)
+        } finally {
+            if (scaled !== src) scaled.recycle()
+        }
         var peak = 1
         for (c in px) peak = maxOf(peak, Color.red(c), Color.green(c), Color.blue(c))
 

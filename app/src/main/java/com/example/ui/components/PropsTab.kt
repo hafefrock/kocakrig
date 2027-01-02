@@ -497,23 +497,20 @@ private fun SavedPropCard(
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, HandleSky.copy(alpha = 0.65f)),
         modifier = modifier
-            .height(68.dp)
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onAdd)
             .testTag("prop_saved_${item.id}"),
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .clickable(onClick = onAdd)
                     .padding(horizontal = 4.dp, vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween,
+                contentAlignment = Alignment.Center,
             ) {
                 Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(40.dp),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
                     drawIntoCanvas { canvas ->
                         StagePropRenderer.drawPropMiniPreview(
@@ -525,31 +522,34 @@ private fun SavedPropCard(
                         )
                     }
                 }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(StudioBg.copy(alpha = 0.55f))
+                    .padding(start = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Text(
                     text = item.name,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Medium),
                     color = HandleSky,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
                 )
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .minimumInteractiveComponentSize()
-                    .size(22.dp)
-                    .clip(RoundedCornerShape(bottomStart = 7.dp))
-                    .background(StudioBg.copy(alpha = 0.78f))
-                    .clickable(onClick = onDelete),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Delete,
-                    contentDescription = "Hapus ${item.name}",
-                    tint = ElectricCoral,
-                    modifier = Modifier.size(12.dp),
-                )
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("prop_saved_delete_${item.id}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Delete,
+                        contentDescription = "Hapus ${item.name}",
+                        tint = ElectricCoral,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }

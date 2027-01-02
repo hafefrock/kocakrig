@@ -46,8 +46,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.MovieCreation
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -86,8 +86,10 @@ import com.example.ui.components.ExportOptionsDialog
 import com.example.ui.components.ExportProgressDialog
 import com.example.ui.components.PlaybackTimelineBar
 import com.example.ui.components.QuickGuideBottomSheet
+import com.example.ui.components.SettingsBottomSheet
 import com.example.ui.components.StageViewport
 import com.example.ui.components.StudioDock
+import com.example.ui.theme.HandleSky
 import com.example.ui.theme.KocakRigTheme
 import com.example.ui.theme.OnSketchYellow
 import com.example.ui.theme.SketchYellow
@@ -120,6 +122,7 @@ fun KocakRigStudioApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var showRenameDialog by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
 
     val micDeniedMsg = stringResource(R.string.msg_mic_denied)
 
@@ -285,15 +288,52 @@ fun KocakRigStudioApp(
                         onPickGalleryBg = triggerPickGalleryBg,
                         onDeleteSavedBg = viewModel::deleteSavedBackground,
                         onOpenGuide = { viewModel.setShowGuideSheet(true) },
+                        onOpenSettings = { showSettingsSheet = true },
                     )
-                    Button(
-                        onClick = { viewModel.openGambar() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.navigationBars)
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    Surface(
+                        color = StudioSurface,
+                        border = BorderStroke(1.dp, StudioOutline.copy(alpha = 0.55f)),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Gambar")
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .windowInsetsPadding(WindowInsets.navigationBars)
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                        ) {
+                            Surface(
+                                color = StudioSurfaceElevated,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, HandleSky.copy(alpha = 0.65f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .clickable { viewModel.openGambar() }
+                                    .testTag("dashboard_open_gambar_button"),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Brush,
+                                        contentDescription = "Buka Studio Gambar",
+                                        tint = HandleSky,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Studio Gambar",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = HandleSky,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -517,6 +557,14 @@ fun KocakRigStudioApp(
                 viewModel.createDemoMotionKeyframes()
             },
             onDismiss = { viewModel.setShowGuideSheet(false) },
+        )
+    }
+
+    if (showSettingsSheet) {
+        SettingsBottomSheet(
+            downloadScope = coroutineScope,
+            onDismiss = { showSettingsSheet = false },
+            onShowMessage = { viewModel.showMessage(it) },
         )
     }
 }

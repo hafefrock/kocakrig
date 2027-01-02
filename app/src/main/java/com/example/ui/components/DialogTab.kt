@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -118,15 +120,42 @@ fun DialogTabContent(
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SubToggleBar(
-            options = listOf("Suara & Teks", "Gaya Balon"),
-            selectedIndex = subTab,
+            options = listOf("Dialog", "SFX", "Musik", "Mixer"),
+            selectedIndex = 0,
             onSelect = { idx ->
-                subTab = idx
-                if (idx == 1 && scene.caption.isNotBlank()) {
-                    viewModel.selectCaption(true)
-                }
+                if (idx > 0) viewModel.openAudioSubTab(idx - 1)
             },
         )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StudioChip(
+                label = "Suara & Teks",
+                selected = subTab == 0,
+                onClick = { subTab = 0 },
+                modifier = Modifier.weight(1f),
+                accent = HandleSky,
+                onAccent = StudioBg,
+                tag = "dialog_mode_voice",
+            )
+            StudioChip(
+                label = "Gaya Balon",
+                selected = subTab == 1,
+                onClick = {
+                    subTab = 1
+                    if (scene.caption.isNotBlank()) {
+                        viewModel.selectCaption(true)
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                accent = HandleSky,
+                onAccent = StudioBg,
+                tag = "dialog_mode_bubble",
+            )
+        }
 
         if (subTab == 0) {
             // 1. Voice source row: Rekam Mic, MP3/WAV, Preview Play, Delete
@@ -275,15 +304,33 @@ fun DialogTabContent(
             }
 
             if (scene.audioPath != null) {
-                androidx.compose.material3.TextButton(onClick = { viewModel.autoSubtitle() }) {
-                    Text("Teks otomatis dari suara", color = SketchYellow)
-                }
-            }
-
-            val recording = scene.audioPath?.substringAfterLast('/').orEmpty()
-            if (recording.startsWith("dub_") && !recording.contains("_ai")) {
-                androidx.compose.material3.TextButton(onClick = { viewModel.cleanVoiceAi() }) {
-                    Text("Bersihkan bising (AI)", color = SketchYellow)
+                val recording = scene.audioPath.substringAfterLast('/')
+                val canCleanAi = !recording.contains("_ai")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CompactActionButton(
+                        label = "Teks Otomatis",
+                        icon = Icons.Rounded.Subtitles,
+                        bgColor = StudioSurfaceElevated,
+                        fgColor = SketchYellow,
+                        onClick = { viewModel.autoSubtitle() },
+                        modifier = Modifier.weight(1f),
+                        tag = "auto_subtitle_button",
+                    )
+                    if (canCleanAi) {
+                        CompactActionButton(
+                            label = "Bersihkan AI",
+                            icon = Icons.Rounded.AutoAwesome,
+                            bgColor = StudioSurfaceElevated,
+                            fgColor = HandleSky,
+                            onClick = { viewModel.cleanVoiceAi() },
+                            modifier = Modifier.weight(1f),
+                            tag = "clean_voice_ai_button",
+                        )
+                    }
                 }
             }
 

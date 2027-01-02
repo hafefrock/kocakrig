@@ -22,4 +22,7 @@
     <string name="cd_duplicate_project">Duplikat proyek</string>
     <string name="cd_rename_project">Ubah nama proyek</string>
     <string name="cd_new_project">Buat proyek baru</string>
+    <string name="settings_title">Pengaturan</string>
+    <string name="settings_subtitle">Kelola unduhan model AI lokal &amp; penyimpanan</string>
+    <string name="cd_settings_button">Buka pengaturan dan unduhan model AI</string>
 </resources>

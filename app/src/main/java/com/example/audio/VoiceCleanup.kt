@@ -5,37 +5,27 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Membersihkan WAV 16-bit mono hasil rekam (src/main/cpp/voicedsp.cpp). */
+/** Membersihkan dan memberi efek pada WAV 16-bit mono (src/main/cpp/voicedsp.cpp). */
 internal object VoiceCleanup {
-    private const val HEADER = 44
-
     init {
         System.loadLibrary("meshwarp")
     }
 
     /** Menimpa [file]; rekaman asli disimpan di sampingnya berakhiran .asli */
     fun clean(file: File, sampleRate: Int) {
-        val bytes = file.readBytes()
-        if (bytes.size <= HEADER + 1) return
+        val (pcm, decodedRate) = AudioPcmDecoder.decodeWavMono(file, sampleRate)
+        if (pcm.isEmpty()) return
         file.copyTo(File(file.path + ".asli"), overwrite = true)
-        val count = (bytes.size - HEADER) / 2
-        val pcm = ShortArray(count)
-        ByteBuffer.wrap(bytes, HEADER, count * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm)
-        process(pcm, sampleRate)
-        val out = ByteBuffer.allocate(count * 2).order(ByteOrder.LITTLE_ENDIAN)
-        out.asShortBuffer().put(pcm)
-        RandomAccessFile(file, "rw").use {
-            it.seek(HEADER.toLong())
-            it.write(out.array())
-        }
+        process(pcm, decodedRate)
+        AudioPcmDecoder.writeWav16Mono(file, pcm, decodedRate)
     }
 
     private val suffix = Regex("_fx[0-9]+$")
 
-    /** Rekaman asli (tanpa efek) dari [path], atau null jika bukan rekaman aplikasi. */
+    /** Rekaman asli (tanpa efek) dari [path], atau null jika bukan file WAV hasil rekam/konversi aplikasi. */
     fun sourceOf(path: String?): File? {
         val file = File(path ?: return null)
-        if (!file.name.startsWith("dub_") || file.extension != "wav") return null
+        if (!file.name.startsWith("dub_") || !file.extension.equals("wav", ignoreCase = true)) return null
         val source = File(file.parentFile, file.nameWithoutExtension.replace(suffix, "") + ".wav")
         return source.takeIf { it.exists() }
     }
@@ -43,24 +33,30 @@ internal object VoiceCleanup {
     /** Membuat salinan [source] berefek [mode]; 0 mengembalikan [source]. */
     fun applyEffect(source: File, mode: Int): File {
         if (mode == 0) return source
-        val bytes = source.readBytes()
-        val count = (bytes.size - HEADER) / 2
-        val pcm = ShortArray(count)
-        ByteBuffer.wrap(bytes, HEADER, count * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm)
-        effect(pcm, 16000, mode)
-        ByteBuffer.wrap(bytes, HEADER, count * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(pcm)
-        return File(source.parentFile, source.nameWithoutExtension + "_fx$mode.wav").apply { writeBytes(bytes) }
+        val (rawPcm, rawRate) = AudioPcmDecoder.decodeWavMono(source, AudioPcmDecoder.VOICE_SAMPLE_RATE)
+        val pcm = if (rawRate != AudioPcmDecoder.VOICE_SAMPLE_RATE) {
+            AudioPcmDecoder.resampleMono(rawPcm, rawRate, AudioPcmDecoder.VOICE_SAMPLE_RATE)
+        } else {
+            rawPcm
+        }
+        effect(pcm, AudioPcmDecoder.VOICE_SAMPLE_RATE, mode)
+        return File(source.parentFile, source.nameWithoutExtension + "_fx$mode.wav").also {
+            AudioPcmDecoder.writeWav16Mono(it, pcm, AudioPcmDecoder.VOICE_SAMPLE_RATE)
+        }
     }
 
     /** Membuat salinan [source] tanpa bising; [source] tidak diubah. */
     fun aiClean(source: File): File {
-        val bytes = source.readBytes()
-        val count = (bytes.size - HEADER) / 2
-        val pcm = ShortArray(count)
-        ByteBuffer.wrap(bytes, HEADER, count * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm)
+        val (rawPcm, rawRate) = AudioPcmDecoder.decodeWavMono(source, AudioPcmDecoder.VOICE_SAMPLE_RATE)
+        val pcm = if (rawRate != AudioPcmDecoder.VOICE_SAMPLE_RATE) {
+            AudioPcmDecoder.resampleMono(rawPcm, rawRate, AudioPcmDecoder.VOICE_SAMPLE_RATE)
+        } else {
+            rawPcm
+        }
         denoise(pcm)
-        ByteBuffer.wrap(bytes, HEADER, count * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(pcm)
-        return File(source.parentFile, source.nameWithoutExtension + "_ai.wav").apply { writeBytes(bytes) }
+        return File(source.parentFile, source.nameWithoutExtension + "_ai.wav").also {
+            AudioPcmDecoder.writeWav16Mono(it, pcm, AudioPcmDecoder.VOICE_SAMPLE_RATE)
+        }
     }
 
     private external fun denoise(pcm: ShortArray)

@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FlipToBack
 import androidx.compose.material.icons.rounded.FlipToFront
@@ -40,7 +41,6 @@ import com.example.rig.CharacterCanvasRenderer
 import com.example.ui.StudioUiState
 import com.example.ui.StudioViewModel
 import com.example.ui.cutoutSticker
-import androidx.compose.material3.TextButton
 import com.example.ui.theme.ElectricCoral
 import com.example.ui.theme.HandleSky
 import com.example.ui.theme.StudioOutline
@@ -145,12 +145,15 @@ fun StickerTabContent(
             if (selectedSticker.type == StickerType.CUSTOM_IMAGE &&
                 selectedSticker.customImagePath?.endsWith("_cut.png") == false
             ) {
-                TextButton(
+                CompactActionButton(
+                    label = "Potong Latar",
+                    icon = Icons.Rounded.ContentCut,
+                    bgColor = StudioSurfaceElevated,
+                    fgColor = HandleSky,
                     onClick = { viewModel.cutoutSticker(selectedSticker.id) },
-                    modifier = Modifier.testTag("cutout_selected_sticker"),
-                ) {
-                    Text("Potong Latar", color = HandleSky)
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                    tag = "cutout_selected_sticker",
+                )
             }
             CompactSliderRow(
                 label = "Ukuran",

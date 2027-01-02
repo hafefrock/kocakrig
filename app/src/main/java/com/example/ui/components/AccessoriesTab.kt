@@ -47,6 +47,7 @@ import com.example.model.HandPropType
 import com.example.rig.CharacterCanvasRenderer
 import com.example.ui.StudioUiState
 import com.example.ui.StudioViewModel
+import com.example.ui.clearHeadFaceAccessories
 import com.example.ui.theme.HandleSky
 import com.example.ui.theme.LightTileBg
 import com.example.ui.theme.OnSketchYellow
@@ -142,14 +143,18 @@ fun AccessoriesTabContent(
                 }
             }
 
-            if (activeHeadFaceCount > 0 || hasHandProp) {
+            val canClearCurrent = if (subTab == 0) activeHeadFaceCount > 0 else hasHandProp
+            if (canClearCurrent) {
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .height(48.dp)
                         .clickable {
-                            viewModel.toggleAccessory(AccessoryType.NONE)
-                            viewModel.setHandProp(HandPropType.NONE)
+                            if (subTab == 0) {
+                                viewModel.clearHeadFaceAccessories()
+                            } else {
+                                viewModel.setHandProp(HandPropType.NONE)
+                            }
                         }
                         .testTag("reset_all_accessories"),
                     contentAlignment = Alignment.Center,
@@ -166,7 +171,11 @@ fun AccessoriesTabContent(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
-                                contentDescription = null,
+                                contentDescription = if (subTab == 0) {
+                                    "Lepas aksesori kepala dan wajah"
+                                } else {
+                                    "Lepas properti tangan"
+                                },
                                 tint = TextSecondary,
                                 modifier = Modifier.size(14.dp),
                             )

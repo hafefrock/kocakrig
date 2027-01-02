@@ -42,6 +42,7 @@ data class StudioUiState(
     val selectedCaption: Boolean = false,
     val captionPreviewTimeSec: Float? = null,
     val activeTab: StudioTab = StudioTab.ANIM,
+    val audioSubTab: Int = 0,
     val isToolDrawerOpen: Boolean = false,
     val isEditingCharacter: Boolean = false,
     val isCameraMode: Boolean = false,

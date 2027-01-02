@@ -453,11 +453,22 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             isCameraMode = if (tab != StudioTab.CAMERA) false else it.isCameraMode,
         )
     }
+    fun setAudioSubTab(index: Int) = _uiState.update {
+        it.copy(audioSubTab = index.coerceIn(0, 2))
+    }
+    fun openAudioSubTab(index: Int) = _uiState.update {
+        it.copy(
+            activeTab = StudioTab.AUDIO,
+            audioSubTab = index.coerceIn(0, 2),
+            isToolDrawerOpen = true,
+            isCameraMode = false,
+        )
+    }
     fun toggleTab(tab: StudioTab) = _uiState.update {
         val effectiveTab = when (it.activeTab) {
             StudioTab.ACCESSORIES -> StudioTab.CHAR
             StudioTab.STICKER -> StudioTab.PROPS
-            StudioTab.DIALOG -> StudioTab.AUDIO
+            StudioTab.AUDIO -> StudioTab.DIALOG
             else -> it.activeTab
         }
         if (it.isToolDrawerOpen && effectiveTab == tab) {
@@ -867,14 +878,15 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun cleanVoiceAi() {
         val scene = _uiState.value.activeScene
-        val source = com.example.audio.VoiceCleanup.sourceOf(scene.audioPath) ?: return
+        val rawPath = scene.audioPath ?: return
         stopPlayback()
         _uiState.update { it.copy(statusToast = "Membersihkan suara...") }
         viewModelScope.launch {
             val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val source = audioEngine.resolveVoiceSource(rawPath) ?: return@withContext null
                 runCatching { com.example.audio.VoiceCleanup.aiClean(source) }.getOrNull()
             }
-            if (file == null || _uiState.value.activeScene.audioPath != scene.audioPath) {
+            if (file == null || _uiState.value.activeScene.audioPath != rawPath) {
                 _uiState.update { it.copy(statusToast = "Suara tidak dibersihkan.") }
                 return@launch
             }
@@ -893,17 +905,27 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun applyVoiceEffect(mode: Int) {
         val scene = _uiState.value.activeScene
-        val source = com.example.audio.VoiceCleanup.sourceOf(scene.audioPath) ?: return
+        val rawPath = scene.audioPath ?: return
         stopPlayback()
+        _uiState.update { it.copy(statusToast = if (mode == 0) "Mengembalikan suara..." else "Menerapkan efek suara...") }
         viewModelScope.launch {
             val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val source = audioEngine.resolveVoiceSource(rawPath) ?: return@withContext null
                 runCatching { com.example.audio.VoiceCleanup.applyEffect(source, mode) }.getOrNull()
-            } ?: return@launch
+            }
+            if (file == null || _uiState.value.activeScene.audioPath != rawPath) {
+                _uiState.update { it.copy(statusToast = "Efek suara gagal diterapkan.") }
+                return@launch
+            }
             val env = audioEngine.analyzeAudioFile(file.absolutePath)
             audioEnvelopes[scene.id] = env
             updateActiveScene { if (it.id == scene.id) it.copy(audioPath = file.absolutePath) else it }
             _uiState.update {
-                it.copy(waveformBars = env.waveformBars, waveformMap = it.waveformMap + (scene.id to env.waveformBars))
+                it.copy(
+                    waveformBars = env.waveformBars,
+                    waveformMap = it.waveformMap + (scene.id to env.waveformBars),
+                    statusToast = null,
+                )
             }
         }
     }

@@ -116,10 +116,6 @@ fun StageViewport(
     val latestOnTapEmpty by rememberUpdatedState(onTapEmpty)
     val latestOnDrawStroke by rememberUpdatedState(onDrawStroke)
 
-    val isDrawMode = uiState.activeTab == StudioTab.DRAW && uiState.isToolDrawerOpen && !uiState.isPlaying
-    var liveStroke by remember(isDrawMode) { mutableStateOf<DrawStroke?>(null) }
-    var pushPreview by remember(isDrawMode) { mutableStateOf<List<DrawStroke>?>(null) }
-
     val scene = uiState.effectiveSceneForStage
     val aspect = uiState.project.aspectMode
     val selectedChar = scene.characters.firstOrNull { it.id == uiState.selectedCharId } ?: scene.characters.firstOrNull()
@@ -185,94 +181,6 @@ fun StageViewport(
                         val w = size.width.toFloat().coerceAtLeast(1f)
                         val h = size.height.toFloat().coerceAtLeast(1f)
                         latestOnTransformCamera(pan.x / w, pan.y / h, zoom, rotation)
-                    }
-                }
-        } else if (isDrawMode) {
-            Modifier
-                .fillMaxSize()
-                .pointerInput("draw_mode") {
-                    awaitEachGesture {
-                        val down = awaitFirstDown()
-                        down.consume()
-                        val w = size.width.toFloat().coerceAtLeast(1f)
-                        val h = size.height.toFloat().coerceAtLeast(1f)
-                        val brush = latestUiState.brush
-                        val currentScene = latestUiState.effectiveSceneForStage
-                        fun toPoint(x: Float, y: Float): Vec2 {
-                            val world = CharacterCanvasRenderer.stageToWorldPoint(x, y, w, h, currentScene)
-                            return Vec2(world.x / w, world.y / h)
-                        }
-                        val useInk = latestUiState.brush.let { it.frontBuffer && it.brush in listOf("line", "pencil", "marker") && !it.eraser && !it.fill && !it.push }
-                        val bucket = brush.fill && !brush.eraser
-                        val pushing = brush.push && !brush.eraser
-                        val o = CharacterCanvasRenderer.stageToWorldPoint(0f, 0f, w, h, currentScene)
-                        val p = CharacterCanvasRenderer.stageToWorldPoint(100f, 0f, w, h, currentScene)
-                        val zoom = 100f / hypot(p.x - o.x, p.y - o.y).coerceAtLeast(0.001f)
-                        val inkRadius = brush.width * minOf(w, h) * zoom / 2f
-                        val argb = brush.colorHex.toInt()
-                        var inkX = down.position.x
-                        var inkY = down.position.y
-                        fun inkTo(x: Float, y: Float) {
-                            if (!useInk) return
-                            ink.draw(
-                                floatArrayOf(
-                                    inkX, inkY, x, y, inkRadius,
-                                    (argb shr 16 and 255) / 255f, (argb shr 8 and 255) / 255f, (argb and 255) / 255f,
-                                    when (brush.brush) { "pencil" -> 1f; "marker" -> 2f; else -> 0f },
-                                ),
-                            )
-                            inkX = x
-                            inkY = y
-                        }
-                        inkTo(inkX, inkY)
-                        val points = mutableListOf(toPoint(down.position.x, down.position.y))
-                        var last = down.position
-                        var finger = down.position
-                        val stabilizer = com.example.rig.StrokeStabilizer(
-                            down.position.x, down.position.y, if (brush.eraser) 0f else brush.stabilizer,
-                        )
-                        var stroke = DrawStroke(
-                            points = points.toList(),
-                            colorHex = brush.colorHex,
-                            width = brush.width,
-                            brush = if (bucket) "fill" else if (pushing) "push" else brush.brush,
-                            layer = currentScene.activeLayer(brush.layer).id,
-                            lock = !bucket && !pushing && brush.alphaLock && brush.brush != "water" && brush.brush != "smudge",
-                        )
-                        if (!brush.eraser && !bucket && !pushing) liveStroke = stroke
-                        while (true) {
-                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
-                            change.consume()
-                            finger = change.position
-                            if (hypot(finger.x - last.x, finger.y - last.y) < 3f) continue
-                            last = finger
-                            stabilizer.move(finger.x, finger.y)
-                            inkTo(stabilizer.x, stabilizer.y)
-                            points.add(toPoint(stabilizer.x, stabilizer.y))
-                            stroke = stroke.copy(points = points.toList())
-                            if (!brush.eraser && !bucket && !pushing) liveStroke = stroke
-                            val layer = currentScene.activeLayer(brush.layer)
-                            if (pushing && !layer.hidden) {
-                                // Cukup geseran terakhir, di atas hasil sebelumnya
-                                pushPreview = pushStrokes(
-                                    pushPreview ?: currentScene.strokes,
-                                    layer.id,
-                                    stroke.copy(points = points.takeLast(2)),
-                                    w / h,
-                                    brush.width,
-                                )
-                            }
-                        }
-                        val tail = stabilizer.finish(finger.x, finger.y)
-                        if (tail.isNotEmpty()) {
-                            points.addAll(tail.map { toPoint(it.first, it.second) })
-                            stroke = stroke.copy(points = points.toList())
-                        }
-                        latestOnDrawStroke(if (bucket) stroke.copy(points = stroke.points.take(1)) else stroke)
-                        if (useInk) ink.clear()
-                        liveStroke = null
-                        pushPreview = null
                     }
                 }
         } else {
@@ -609,20 +517,14 @@ fun StageViewport(
             }
         }
 
-        val fastInk = isDrawMode && uiState.brush.frontBuffer && uiState.brush.brush in listOf("line", "pencil", "marker") &&
-            !uiState.brush.eraser && !uiState.brush.fill && !uiState.brush.push && android.os.Build.VERSION.SDK_INT >= 29
-
         Box(modifier = stageBoxModifier) {
-            // Diletakkan sebelum Canvas supaya sentuhan tetap diterima Canvas; tampilannya tetap di atas
-            if (fastInk) FrontInkOverlay(ink, Modifier.matchParentSize())
             Canvas(modifier = canvasGestureModifier) {
                 drawIntoCanvas { canvas ->
                     CharacterCanvasRenderer.renderSceneWithTransition(
                         canvas = canvas.nativeCanvas,
                         stageW = size.width,
                         stageH = size.height,
-                        scene = pushPreview?.let { scene.copy(strokes = it) }
-                            ?: liveStroke?.let { scene.copy(strokes = scene.strokes + it) } ?: scene,
+                        scene = scene,
                         timeSec = uiState.animTimeSec,
                         bgBitmap = uiState.bgBitmap,
                         audioMouth = uiState.liveMouth,

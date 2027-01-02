@@ -4,20 +4,19 @@ import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.ReturnCode
 import java.io.File
 
-/** Pengolahan akhir dengan FFmpeg. Jika gagal, berkas asli tetap dipakai. */
+/** Pengolahan akhir dengan FFmpeg. Jika gagal, berkas asli tetap dipakai dan mengembalikan false. */
 internal object FfmpegPost {
     /** MP4 H.264 ke HEVC dengan encoder perangkat keras. */
-    fun toHevc(file: File, bitrate: Int) {
+    fun toHevc(file: File, bitrate: Int): Boolean =
         replace(file, "mp4") { out ->
             arrayOf(
                 "-y", "-i", file.absolutePath, "-c:v", "hevc_mediacodec", "-b:v", bitrate.toString(),
                 "-tag:v", "hvc1", "-c:a", "copy", out,
             )
         }
-    }
 
     /** Warna green screen di GIF menjadi transparan. */
-    fun transparentGif(file: File) {
+    fun transparentGif(file: File): Boolean =
         replace(file, "gif") { out ->
             arrayOf(
                 "-y", "-i", file.absolutePath, "-filter_complex",
@@ -26,18 +25,18 @@ internal object FfmpegPost {
                 "-gifflags", "-offsetting-transdiff", out,
             )
         }
-    }
 
-    private fun replace(file: File, extension: String, args: (String) -> Array<String>) {
+    private fun replace(file: File, extension: String, args: (String) -> Array<String>): Boolean {
         val out = File(file.parentFile, file.nameWithoutExtension + "_ff." + extension)
-        // Throwable: di HP 32-bit pustaka FFmpeg tidak tersedia
+        // Throwable: di HP 32-bit (armeabi-v7a) pustaka FFmpeg tidak tersedia
         val ok = try {
             val session = FFmpegKit.executeWithArguments(args(out.absolutePath))
             ReturnCode.isSuccess(session.returnCode) && out.length() > 0
-        } catch (e: Throwable) {
+        } catch (_: Throwable) {
             false
         }
-        if (ok) out.renameTo(file)
-        out.delete()
+        val moved = ok && out.renameTo(file)
+        if (!moved) out.delete()
+        return moved
     }
 }

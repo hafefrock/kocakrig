@@ -124,7 +124,6 @@ fun StudioDock(
                 val parentTab: StudioTab? = when (uiState.activeTab) {
                     StudioTab.ACCESSORIES -> StudioTab.CHAR
                     StudioTab.STICKER -> StudioTab.PROPS
-                    StudioTab.DIALOG -> StudioTab.AUDIO
                     else -> null
                 }
                 Column(
@@ -133,20 +132,20 @@ fun StudioDock(
                         .background(StudioSurfaceElevated.copy(alpha = 0.42f))
                         .border(width = 1.dp, color = StudioOutline.copy(alpha = 0.4f)),
                 ) {
-                    if (!alwaysExpanded && parentTab != null) {
+                    if (parentTab != null) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(StudioSurface)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                .padding(horizontal = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .defaultMinSize(minHeight = 30.dp)
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clip(RoundedCornerShape(7.dp))
                                     .clickable { viewModel.setTab(parentTab) }
-                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                                     .testTag("drawer_back_parent_tab"),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -192,7 +191,6 @@ fun StudioDock(
                                 StudioTab.STICKER -> StickerTabContent(uiState, viewModel, onPickCustomSticker)
                                 StudioTab.DIALOG -> DialogTabContent(uiState, viewModel, onUploadAudio, onToggleRecord)
                                 StudioTab.AUDIO -> AudioTabContent(uiState, viewModel, onImportBgm, onImportSfx)
-                                StudioTab.DRAW -> DrawTabContent(uiState, viewModel)
                             }
                         }
                     }
@@ -218,7 +216,7 @@ private val PRIMARY_DOCK_TABS = listOf(
     StudioTab.BG,
     StudioTab.CAMERA,
     StudioTab.FX,
-    StudioTab.AUDIO,
+    StudioTab.DIALOG,
 )
 
 @Composable
@@ -230,7 +228,7 @@ private fun ToolStripRow(
     val effectiveTab = when (activeTab) {
         StudioTab.ACCESSORIES -> StudioTab.CHAR
         StudioTab.STICKER -> StudioTab.PROPS
-        StudioTab.DIALOG -> StudioTab.AUDIO
+        StudioTab.AUDIO -> StudioTab.DIALOG
         else -> activeTab
     }
     Row(
@@ -256,7 +254,6 @@ private fun ToolStripRow(
                 StudioTab.STICKER -> Icons.Rounded.EmojiEmotions
                 StudioTab.DIALOG -> Icons.Rounded.RecordVoiceOver
                 StudioTab.AUDIO -> Icons.Rounded.MusicNote
-                StudioTab.DRAW -> Icons.Rounded.Brush
             }
             Box(
                 modifier = Modifier
@@ -330,25 +327,33 @@ internal fun SubToggleBar(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = 36.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .clip(RoundedCornerShape(7.dp))
-                    .background(if (active) StudioSurfaceElevated else Color.Transparent)
-                    .border(
-                        width = if (active) 1.dp else 0.dp,
-                        color = if (active) SketchYellow.copy(alpha = 0.7f) else Color.Transparent,
-                        shape = RoundedCornerShape(7.dp),
-                    )
-                    .clickable { onSelect(idx) }
-                    .padding(horizontal = 3.dp, vertical = 4.dp),
+                    .clickable { onSelect(idx) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = label,
-                    style = if (compactText) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
-                    color = if (active) SketchYellow else TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 32.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(if (active) StudioSurfaceElevated else Color.Transparent)
+                        .border(
+                            width = if (active) 1.dp else 0.dp,
+                            color = if (active) SketchYellow.copy(alpha = 0.7f) else Color.Transparent,
+                            shape = RoundedCornerShape(7.dp),
+                        )
+                        .padding(horizontal = 3.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = if (compactText) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                        color = if (active) SketchYellow else TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -371,7 +376,7 @@ internal fun StudioChip(
 ) {
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 38.dp)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clickable(onClick = onClick)
             .let { if (tag != null) it.testTag(tag) else it },
         contentAlignment = Alignment.Center,

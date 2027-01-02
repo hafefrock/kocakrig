@@ -272,11 +272,20 @@ fun ExportProgressDialog(
                     }
                 }
                 is ExportUiState.Success -> {
-                    Text(
-                        "Tersimpan di folder ${if (state.result.cacheFile.extension == "gif") "Pictures" else "Movies"}/KocakRig (${formatTimeMs(state.result.durationMs)}). Siap dibagikan ke TikTok, Reels, atau YouTube Shorts!",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Tersimpan di folder ${if (state.result.cacheFile.extension == "gif") "Pictures" else "Movies"}/KocakRig (${formatTimeMs(state.result.durationMs)}). Siap dibagikan ke TikTok, Reels, atau YouTube Shorts!",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary,
+                        )
+                        state.result.warning?.let { warn ->
+                            Text(
+                                text = "Catatan: $warn",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SketchYellow,
+                            )
+                        }
+                    }
                 }
                 is ExportUiState.Error -> {
                     Text(state.message, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)

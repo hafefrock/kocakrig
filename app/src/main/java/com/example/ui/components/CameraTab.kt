@@ -78,19 +78,25 @@ fun CameraTabContent(
             it.characterId == null && (it.camZoom != null || it.camera != null || it.camX != null || it.camY != null || it.camTilt != null)
         }.sortedBy { it.timeMs }
     }
+    val activeCamFxCount = listOf(
+        activeScene.camShake,
+        activeScene.camPunch,
+        activeScene.camFollowId != null,
+        activeScene.camBlur,
+    ).count { it }
     var subTab by remember { mutableIntStateOf(0) }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // Persistent quick toolbar: Stage Camera Mode toggle + Lihat preview
+        // Single sleek top action row: Mode Kamera + Reset + KF ◆
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 42.dp)
+                    .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(9.dp))
                     .background(if (uiState.isCameraMode) HandleSky else StudioSurfaceElevated)
                     .border(
@@ -114,7 +120,7 @@ fun CameraTabContent(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = if (uiState.isCameraMode) "Mode Kamera: AKTIF" else "Geser/Cubit di Panggung",
+                        text = if (uiState.isCameraMode) "Kamera: AKTIF" else "Mode Kamera",
                         style = MaterialTheme.typography.labelLarge,
                         color = if (uiState.isCameraMode) StudioBg else TextPrimary,
                         maxLines = 1,
@@ -123,20 +129,40 @@ fun CameraTabContent(
                 }
             }
 
+            IconButton(
+                onClick = viewModel::resetCamera,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(StudioSurfaceElevated)
+                    .border(1.dp, StudioOutline, RoundedCornerShape(9.dp))
+                    .testTag("reset_cam_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = if (camCues.isNotEmpty()) "Reset kamera dan keyframe" else "Reset kamera",
+                    tint = TextPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
             CompactActionButton(
-                label = if (uiState.isPreviewingCamera) "Stop" else "Lihat",
-                icon = if (uiState.isPreviewingCamera) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                bgColor = if (uiState.isPreviewingCamera) ElectricCoral else MintPlay,
+                label = "KF ◆",
+                icon = Icons.Rounded.Add,
+                bgColor = HandleSky,
                 fgColor = StudioBg,
-                onClick = viewModel::previewCameraMotion,
-                modifier = Modifier.widthIn(min = 80.dp),
-                tag = "preview_camera_button",
+                onClick = viewModel::addCameraKeyframeAtPlayhead,
+                modifier = Modifier.widthIn(min = 78.dp),
+                tag = "save_cam_kf_button",
             )
         }
 
-        // 3 compact sub-tabs
+        // 3 compact sub-tabs with subtle live counts
         SubToggleBar(
-            options = listOf("Fokus", "Gerak", "Manual"),
+            options = listOf(
+                "Fokus",
+                if (activeCamFxCount > 0) "Gerak ($activeCamFxCount)" else "Gerak",
+                if (camCues.isNotEmpty()) "Manual (${camCues.size})" else "Manual",
+            ),
             selectedIndex = subTab,
             onSelect = { subTab = it },
         )
@@ -148,54 +174,6 @@ fun CameraTabContent(
                 uiState = uiState,
                 viewModel = viewModel,
                 camCues = camCues,
-            )
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            val active = uiState.activeScene
-            listOf(
-                Triple("Goyang", active.camShake, viewModel::toggleCamShake),
-                Triple("Hentak", active.camPunch, viewModel::toggleCamPunch),
-                Triple("Ikuti", active.camFollowId != null, viewModel::toggleCamFollow),
-                Triple("Blur", active.camBlur, viewModel::toggleCamBlur),
-            ).forEach { (nama, aktif, aksi) ->
-                StudioChip(
-                    label = nama,
-                    selected = aktif,
-                    onClick = { aksi() },
-                    accent = HandleSky,
-                    onAccent = StudioBg,
-                    modifier = Modifier.weight(1f),
-                    tag = "cam_fx_$nama",
-                )
-            }
-        }
-
-        // Persistent bottom actions: Reset + Save Camera Keyframe
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            CompactActionButton(
-                label = if (camCues.isNotEmpty()) "Reset + KF" else "Reset Cam",
-                icon = Icons.Rounded.Refresh,
-                bgColor = StudioSurfaceElevated,
-                fgColor = TextPrimary,
-                onClick = viewModel::resetCamera,
-                modifier = Modifier.weight(1f),
-                tag = "reset_cam_button",
-            )
-            CompactActionButton(
-                label = "KF Kamera ◆",
-                icon = Icons.Rounded.Add,
-                bgColor = HandleSky,
-                fgColor = StudioBg,
-                onClick = viewModel::addCameraKeyframeAtPlayhead,
-                modifier = Modifier.weight(1f),
-                tag = "save_cam_kf_button",
             )
         }
     }
@@ -338,28 +316,76 @@ private fun CameraMotionSubTab(
         }
     }
 
+    val active = uiState.activeScene
+    val followName = remember(active.camFollowId, active.characters) {
+        active.camFollowId?.let { id -> active.characters.firstOrNull { it.id == id }?.name }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // Quick curve selector for generated camera keyframes
+        // Motion preview + Curve selector row
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Kurva:",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
+            CompactActionButton(
+                label = if (uiState.isPreviewingCamera) "Stop" else "Lihat",
+                icon = if (uiState.isPreviewingCamera) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                bgColor = if (uiState.isPreviewingCamera) ElectricCoral else MintPlay,
+                fgColor = StudioBg,
+                onClick = viewModel::previewCameraMotion,
+                modifier = Modifier.widthIn(min = 78.dp),
+                tag = "preview_camera_button",
             )
-            quickEasings.forEach { easing ->
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                quickEasings.forEach { easing ->
+                    StudioChip(
+                        label = easing.label,
+                        selected = uiState.selectedEasing == easing,
+                        onClick = { viewModel.setSelectedEasing(easing) },
+                        accent = SketchYellow,
+                        onAccent = StudioBg,
+                        tag = "cam_easing_${easing.name.lowercase()}",
+                    )
+                }
+            }
+        }
+
+        // Camera effects chips (live shake, punch, follow target, motion blur)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            listOf(
+                Triple("Goyang", active.camShake, viewModel::toggleCamShake),
+                Triple("Hentak", active.camPunch, viewModel::toggleCamPunch),
+                Triple(
+                    if (followName != null) "Ikuti: $followName" else "Ikuti",
+                    active.camFollowId != null,
+                    viewModel::toggleCamFollow,
+                ),
+                Triple("Blur", active.camBlur, viewModel::toggleCamBlur),
+            ).forEachIndexed { idx, (nama, aktif, aksi) ->
+                val tagName = when (idx) {
+                    0 -> "Goyang"
+                    1 -> "Hentak"
+                    2 -> "Ikuti"
+                    else -> "Blur"
+                }
                 StudioChip(
-                    label = easing.label,
-                    selected = uiState.selectedEasing == easing,
-                    onClick = { viewModel.setSelectedEasing(easing) },
-                    accent = SketchYellow,
+                    label = nama,
+                    selected = aktif,
+                    onClick = { aksi() },
+                    accent = HandleSky,
                     onAccent = StudioBg,
-                    tag = "cam_easing_${easing.name.lowercase()}",
+                    modifier = Modifier.weight(1f),
+                    tag = "cam_fx_$tagName",
                 )
             }
         }

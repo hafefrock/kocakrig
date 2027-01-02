@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
@@ -45,6 +46,7 @@ data class ExportResult(
     val cacheFile: File,
     val galleryUri: Uri?,
     val durationMs: Long,
+    val warning: String? = null,
 )
 
 object VideoExporter {
@@ -236,21 +238,36 @@ object VideoExporter {
                     }
                 }
             } finally {
-                encoder.stop()
-                encoder.release()
+                runCatching { encoder.stop() }
+                runCatching { encoder.release() }
                 if (muxerStarted) {
                     runCatching { muxer.stop() }
                 }
-                muxer.release()
+                runCatching { muxer.release() }
                 bgBitmaps.values.forEach { it?.recycle() }
             }
 
-            if (resolution == ExportResolution.FHD_HEVC) FfmpegPost.toHevc(outFile, bitrate)
+            val warnings = mutableListOf<String>()
+            if (resolution == ExportResolution.FHD_HEVC && !FfmpegPost.toHevc(outFile, bitrate)) {
+                warnings += "HEVC tidak tersedia di perangkat ini; video disimpan sebagai H.264."
+            }
 
             // Copy to MediaStore Movies/KocakRig on API 29+ (zero permission!)
             val galleryUri = saveToMediaStore(context, outFile, "${safeName}_${System.currentTimeMillis()}.mp4")
+            if (galleryUri == null) {
+                warnings += if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    "Android 7–9 belum otomatis menyalin ke Galeri; gunakan tombol Bagikan."
+                } else {
+                    "Video belum tersalin ke Galeri; gunakan tombol Bagikan."
+                }
+            }
             onProgress(1f)
-            ExportResult(outFile, galleryUri, totalDurationMs)
+            ExportResult(
+                cacheFile = outFile,
+                galleryUri = galleryUri,
+                durationMs = totalDurationMs,
+                warning = warnings.joinToString(" ").ifBlank { null },
+            )
         }
     }
 
@@ -539,122 +556,9 @@ object VideoExporter {
         return out
     }
 
-    private fun decodeWavMono(file: File): Pair<ShortArray, Int> {
-        val bytes = file.readBytes()
-        if (bytes.size <= 44) return ShortArray(0) to EXPORT_SAMPLE_RATE
-        val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        val channels = bb.getShort(22).toInt().coerceAtLeast(1)
-        val sampleRate = bb.getInt(24).coerceAtLeast(8000)
+    private fun decodeWavMono(file: File): Pair<ShortArray, Int> =
+        com.example.audio.AudioPcmDecoder.decodeWavMono(file, EXPORT_SAMPLE_RATE)
 
-        // Locate 'data' chunk safely
-        var pos = 12
-        var dataStart = 44
-        var dataSize = bytes.size - 44
-        while (pos + 8 <= bytes.size) {
-            val id0 = bytes[pos].toInt().toChar()
-            val id1 = bytes[pos + 1].toInt().toChar()
-            val id2 = bytes[pos + 2].toInt().toChar()
-            val id3 = bytes[pos + 3].toInt().toChar()
-            val chunkSize = bb.getInt(pos + 4).coerceAtLeast(0)
-            if (id0 == 'd' && id1 == 'a' && id2 == 't' && id3 == 'a') {
-                dataStart = pos + 8
-                dataSize = min(chunkSize, bytes.size - dataStart)
-                break
-            }
-            pos += 8 + chunkSize
-        }
-
-        val frameCount = (dataSize / (2 * channels)).coerceAtLeast(0)
-        val mono = ShortArray(frameCount)
-        for (i in 0 until frameCount) {
-            var sum = 0
-            val base = dataStart + i * 2 * channels
-            for (c in 0 until channels) {
-                sum += bb.getShort(base + c * 2).toInt()
-            }
-            mono[i] = (sum / channels).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-        }
-        return mono to sampleRate
-    }
-
-    private fun decodeWithCodecMono(file: File): Pair<ShortArray, Int> {
-        val extractor = MediaExtractor()
-        extractor.setDataSource(file.absolutePath)
-        var audioTrack = -1
-        var format: MediaFormat? = null
-        for (i in 0 until extractor.trackCount) {
-            val f = extractor.getTrackFormat(i)
-            val mime = f.getString(MediaFormat.KEY_MIME) ?: ""
-            if (mime.startsWith("audio/")) {
-                audioTrack = i
-                format = f
-                break
-            }
-        }
-        if (audioTrack < 0 || format == null) {
-            extractor.release()
-            return ShortArray(0) to EXPORT_SAMPLE_RATE
-        }
-        extractor.selectTrack(audioTrack)
-        val mime = format.getString(MediaFormat.KEY_MIME)!!
-        val sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) format.getInteger(MediaFormat.KEY_SAMPLE_RATE) else EXPORT_SAMPLE_RATE
-        val channels = (if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) else 1).coerceAtLeast(1)
-
-        val decoder = MediaCodec.createDecoderByType(mime)
-        decoder.configure(format, null, null, 0)
-        decoder.start()
-
-        val collected = ArrayList<Short>(sampleRate * 4)
-        val info = MediaCodec.BufferInfo()
-        var sawInputEos = false
-        var sawOutputEos = false
-        val maxSamples = sampleRate * 180 // cap 3 min per shot
-
-        try {
-            while (!sawOutputEos && collected.size < maxSamples) {
-                if (!sawInputEos) {
-                    val inIdx = decoder.dequeueInputBuffer(10_000)
-                    if (inIdx >= 0) {
-                        val buf = decoder.getInputBuffer(inIdx)
-                        val sampleSize = if (buf != null) extractor.readSampleData(buf, 0) else -1
-                        if (sampleSize < 0) {
-                            decoder.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            sawInputEos = true
-                        } else {
-                            decoder.queueInputBuffer(inIdx, 0, sampleSize, extractor.sampleTime, 0)
-                            extractor.advance()
-                        }
-                    }
-                }
-                val outIdx = decoder.dequeueOutputBuffer(info, 10_000)
-                if (outIdx >= 0) {
-                    val outBuf = decoder.getOutputBuffer(outIdx)
-                    if (outBuf != null && info.size > 0) {
-                        outBuf.position(info.offset)
-                        outBuf.limit(info.offset + info.size)
-                        val shortBuf = outBuf.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-                        val frames = shortBuf.remaining() / channels
-                        var f = 0
-                        while (f < frames && collected.size < maxSamples) {
-                            var sum = 0
-                            for (c in 0 until channels) {
-                                sum += shortBuf.get(f * channels + c).toInt()
-                            }
-                            collected.add((sum / channels).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
-                            f++
-                        }
-                    }
-                    decoder.releaseOutputBuffer(outIdx, false)
-                    if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                        sawOutputEos = true
-                    }
-                }
-            }
-        } finally {
-            runCatching { decoder.stop() }
-            decoder.release()
-            extractor.release()
-        }
-        return collected.toShortArray() to sampleRate
-    }
+    private fun decodeWithCodecMono(file: File): Pair<ShortArray, Int> =
+        com.example.audio.AudioPcmDecoder.decodeWithCodecMono(file, EXPORT_SAMPLE_RATE)
 }

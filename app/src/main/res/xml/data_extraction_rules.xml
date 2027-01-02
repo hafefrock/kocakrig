@@ -1,19 +1,21 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
--->
+<?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <!-- Exclude large downloadable AI models and caches from cloud backup -->
+        <exclude domain="file" path="u2netp.onnx" />
+        <exclude domain="file" path="ggml-base.bin" />
+        <exclude domain="file" path="ggml-tiny.bin" />
+        <exclude domain="file" path="ai/" />
+        <exclude domain="file" path="phones-5.0.3/" />
+        <exclude domain="cache" path="." />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <!-- Keep user projects/drawings, skip re-downloadable AI models and caches -->
+        <exclude domain="file" path="u2netp.onnx" />
+        <exclude domain="file" path="ggml-base.bin" />
+        <exclude domain="file" path="ggml-tiny.bin" />
+        <exclude domain="file" path="ai/" />
+        <exclude domain="file" path="phones-5.0.3/" />
+        <exclude domain="cache" path="." />
     </device-transfer>
-    -->
 </data-extraction-rules>

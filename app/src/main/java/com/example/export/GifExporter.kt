@@ -142,11 +142,28 @@ object GifExporter {
             frame.recycle()
             bgBitmaps.values.forEach { it?.recycle() }
 
+            val warnings = mutableListOf<String>()
             // Latar "Green Scr" di semua shot: hasilkan GIF transparan
-            if (project.scenes.all { it.background == BackgroundPreset.CHECKER }) FfmpegPost.transparentGif(outFile)
+            if (project.scenes.all { it.background == BackgroundPreset.CHECKER } &&
+                !FfmpegPost.transparentGif(outFile)
+            ) {
+                warnings += "GIF transparan tidak tersedia di perangkat ini; latar hijau dipertahankan."
+            }
             val galleryUri = saveToPictures(context, outFile, fileName)
+            if (galleryUri == null) {
+                warnings += if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
+                    "Android 7–9 belum otomatis menyalin GIF ke Galeri; gunakan tombol Bagikan."
+                } else {
+                    "GIF belum tersalin ke Galeri; gunakan tombol Bagikan."
+                }
+            }
             onProgress(1f)
-            ExportResult(outFile, galleryUri, totalDurationMs)
+            ExportResult(
+                cacheFile = outFile,
+                galleryUri = galleryUri,
+                durationMs = totalDurationMs,
+                warning = warnings.joinToString(" ").ifBlank { null },
+            )
         }
     }
 

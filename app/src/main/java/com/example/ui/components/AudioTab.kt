@@ -18,17 +18,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Icon
@@ -39,7 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,7 +77,7 @@ fun AudioTabContent(
     onImportBgm: () -> Unit,
     onImportSfx: () -> Unit,
 ) {
-    var subTab by remember { mutableIntStateOf(0) }
+    val subTab = uiState.audioSubTab.coerceIn(0, 2)
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SubToggleBar(
@@ -85,7 +85,7 @@ fun AudioTabContent(
             selectedIndex = subTab + 1,
             onSelect = { idx ->
                 if (idx == 0) viewModel.setTab(StudioTab.DIALOG)
-                else subTab = idx - 1
+                else viewModel.setAudioSubTab(idx - 1)
             },
         )
 
@@ -629,24 +629,77 @@ private fun MixerSubTab(
             tag = "mixer_bgm",
         )
 
-        if (com.example.audio.VoiceCleanup.sourceOf(scene.audioPath) != null) {
-            listOf(
-                "Normal", "Tupai", "Raksasa", "Radio", "Jernih", "Hangat",
-                "Anak Kecil", "Kakek", "Robot", "Monster", "Alien", "Hantu", "Gema", "Telepon",
-                "Bawah Air", "Megafon", "Bayi", "Ibu-ibu", "Bapak-bapak", "Raja Iblis", "Cempreng",
-                "Pilek", "Gemetar", "Walkie-Talkie", "TV Jadul", "Speaker Masjid",
-            ).withIndex().chunked(9).forEach { baris ->
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                    baris.forEach { (mode, nama) ->
-                        val path = scene.audioPath.orEmpty()
-                        StudioChip(
-                            label = nama,
-                            selected = if (mode == 0) !path.contains("_fx") else path.endsWith("_fx$mode.wav"),
-                            onClick = { viewModel.applyVoiceEffect(mode) },
-                            accent = HandleSky,
-                            onAccent = StudioBg,
-                            tag = "voice_fx_$mode",
-                        )
+        if (!scene.audioPath.isNullOrBlank() && java.io.File(scene.audioPath).exists()) {
+            val fxNames = remember {
+                listOf(
+                    "Normal", "Tupai", "Raksasa", "Radio", "Jernih", "Hangat",
+                    "Anak Kecil", "Kakek", "Robot", "Monster", "Alien", "Hantu", "Gema", "Telepon",
+                    "Bawah Air", "Megafon", "Bayi", "Ibu-ibu", "Bapak-bapak", "Raja Iblis", "Cempreng",
+                    "Pilek", "Gemetar", "Walkie-Talkie", "TV Jadul", "Speaker Masjid",
+                )
+            }
+            val path = scene.audioPath.orEmpty()
+            val activeFxMode = remember(path) {
+                Regex("""_fx(\d+)\.wav$""").find(path)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+            }
+            val activeFxName = fxNames.getOrElse(activeFxMode) { "Normal" }
+            var fxExpanded by remember(scene.audioPath) { mutableStateOf(activeFxMode != 0) }
+
+            Surface(
+                color = StudioSurfaceElevated,
+                shape = RoundedCornerShape(9.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (activeFxMode != 0) HandleSky.copy(alpha = 0.7f) else StudioOutline,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { fxExpanded = !fxExpanded }
+                    .testTag("mixer_voice_fx_toggle"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = if (activeFxMode != 0) {
+                            "Efek Suara: $activeFxName"
+                        } else {
+                            "Efek Suara (${fxNames.size})"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (activeFxMode != 0) HandleSky else TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(
+                        imageVector = if (fxExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = if (fxExpanded) "Tutup daftar efek suara" else "Buka daftar efek suara",
+                        tint = if (activeFxMode != 0) HandleSky else TextSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
+            if (fxExpanded) {
+                fxNames.withIndex().chunked(9).forEach { baris ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
+                        baris.forEach { (mode, nama) ->
+                            StudioChip(
+                                label = nama,
+                                selected = activeFxMode == mode,
+                                onClick = { viewModel.applyVoiceEffect(mode) },
+                                accent = HandleSky,
+                                onAccent = StudioBg,
+                                tag = "voice_fx_$mode",
+                            )
+                        }
                     }
                 }
             }
@@ -661,62 +714,6 @@ private fun MixerSubTab(
             modifier = Modifier.fillMaxWidth(),
             tag = "mixer_auto_duck_toggle",
         )
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 2.dp)
-                .height(1.dp)
-                .background(StudioOutline.copy(alpha = 0.55f)),
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .clickable { viewModel.setTab(StudioTab.DIALOG) }
-                .testTag("goto_dialog_from_audio"),
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                color = StudioSurfaceElevated,
-                shape = RoundedCornerShape(9.dp),
-                border = BorderStroke(1.dp, SketchYellow.copy(alpha = 0.55f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.RecordVoiceOver,
-                            contentDescription = null,
-                            tint = SketchYellow,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = "Rekam Dubbing & Lip-Sync",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                        contentDescription = "Buka tab Dialog",
-                        tint = SketchYellow,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
 
         Surface(
             color = StudioSurface,
