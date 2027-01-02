@@ -109,3 +109,4 @@ Centang jika lolos; jika gagal, catat tipe HP, versi Android, dan langkahnya.
 - [ ] Layar Gambar, Tinta cepat: aktifkan, gambar pada zoom 1x dan diperbesar; pratinjau pas di jari, tidak tertinggal setelah jari diangkat atau saat mencubit.
 - [ ] Layar Gambar, PNG 4K: pilih 4K lalu Simpan PNG dengan beberapa lapisan dan cat air; ukuran 3072x4096 dan aplikasi tidak macet.
 - [ ] Lip-sync F/V dan M: kosongkan teks dialog, rekam 'Vivi foto mobil baru'; gigi menyentuh bibir pada f/v, mulut menutup pada m. Catat waktu tunggunya untuk audio 1 menit.
+- [ ] Warnai otomatis: gambar dua bentuk tertutup (satu bercelah kecil), beri titik warna, tekan Warnai; warna tidak bocor, bayangan di sisi berlawanan cahaya, Undo mengembalikan.

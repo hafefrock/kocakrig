@@ -69,6 +69,7 @@ import com.example.model.Vec2
 import com.example.rig.DrawingRenderer
 import com.example.rig.StrokeStabilizer
 import com.example.ui.MAX_DRAW_LAYERS
+import com.example.ui.autoColor
 import com.example.ui.eraseStrokes
 import com.example.ui.inkLines
 import com.example.ui.pushStrokes
@@ -317,7 +318,7 @@ fun GambarScreen(
     var pngScale by remember { mutableStateOf(1) } // 1 = 2K, 2 = 4K
     var pushPreview by remember { mutableStateOf<List<DrawStroke>?>(null) }
     var live by remember { mutableStateOf<DrawStroke?>(null) }
-    var tool by remember { mutableStateOf(0) } // 0 kuas, 1 penghapus, 2 isi, 3 dorong
+    var tool by remember { mutableStateOf(0) } // 0 kuas, 1 penghapus, 2 isi, 3 dorong, 4 warnai otomatis
     var brush by remember { mutableStateOf("pencil") }
     var color by remember { mutableStateOf(0xFF1A1A1AL) }
     var width by remember { mutableStateOf(0.016f) }
@@ -325,6 +326,8 @@ fun GambarScreen(
     var zoom by remember { mutableStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     var fastInk by remember { mutableStateOf(false) }
+    var hints by remember { mutableStateOf(listOf<DrawStroke>()) }
+    var light by remember { mutableStateOf(-1) } // -1 kiri atas, 1 kanan atas, 0 tanpa bayangan
     val ink = remember { InkController() }
     val inkKind = Build.VERSION.SDK_INT >= 29 && (brush == "line" || brush == "pencil" || brush == "marker")
 
@@ -363,12 +366,39 @@ fun GambarScreen(
                 if (fill == null) onMessage("Ketuk di area kosong, bukan di garis.") else setStrokes(insertFill(doc.strokes, fill))
             }
             3 -> pushPreview?.let { setStrokes(it) }
+            4 -> hints = hints + stroke.copy(points = stroke.points.take(1), colorHex = color)
             else -> setStrokes(doc.strokes + stroke)
         }
     }
     val latestCommit by rememberUpdatedState(::commit)
 
+    fun colorize() {
+        val source = doc
+        val targets = hints.filter { it.layer == activeLayer().id }
+        if (targets.isEmpty()) {
+            onMessage("Ketuk dulu area yang mau diwarnai.")
+            return
+        }
+        val hidden = source.layers.filter { it.hidden }.map { it.id }.toSet()
+        val lines = source.strokes.filter { it.brush != "fill" && it.brush != "smudge" && !it.lock && it.layer !in hidden }
+        val direction = light
+        busy = true
+        scope.launch {
+            val fills = withContext(Dispatchers.Default) {
+                runCatching { autoColor(lines, targets, ratio, direction) }.getOrNull()
+            }
+            busy = false
+            if (fills.isNullOrEmpty() || doc != source) {
+                onMessage("Tidak ada area yang bisa diwarnai. Letakkan titik di dalam garis.")
+            } else {
+                setStrokes(fills.fold(source.strokes) { all, fill -> insertFill(all, fill) })
+                hints = emptyList()
+            }
+        }
+    }
+
     fun open(id: Int) {
+        hints = emptyList()
         drawingId = id
         doc = GambarStore.load(context, id)
         GambarStore.setCurrent(context, id)
@@ -608,6 +638,16 @@ fun GambarScreen(
                         h,
                         doc.layers,
                     )
+                    if (tool == 4) {
+                        val dot = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                        hints.filter { it.layer == activeLayer().id }.forEach {
+                            val p = it.points.first()
+                            dot.color = AndroidColor.BLACK
+                            native.drawCircle(p.x * w, p.y * h, w * 0.022f / zoom, dot)
+                            dot.color = it.colorHex.toInt()
+                            native.drawCircle(p.x * w, p.y * h, w * 0.016f / zoom, dot)
+                        }
+                    }
                     native.restore()
                 }
             }
@@ -621,10 +661,19 @@ fun GambarScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
         SubToggleBar(
-            options = listOf("Kuas", "Penghapus", "Isi", "Dorong"),
+            options = listOf("Kuas", "Penghapus", "Isi", "Dorong", "Warnai"),
             selectedIndex = tool,
             onSelect = { tool = it },
         )
+        if (tool == 4) {
+            Text("Pilih warna, ketuk tiap area, lalu tekan Warnai.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                StudioChip("Warnai (${hints.count { it.layer == activeLayer().id }})", false, { if (!busy) colorize() }, Modifier.weight(1f))
+                val lightName = when (light) { -1 -> "Cahaya kiri"; 1 -> "Cahaya kanan"; else -> "Tanpa bayangan" }
+                StudioChip(lightName, light != 0, { light = when (light) { -1 -> 1; 1 -> 0; else -> -1 } }, Modifier.weight(1f))
+                StudioChip("Hapus titik", false, { hints = emptyList() }, Modifier.weight(1f))
+            }
+        }
         Row(Modifier.fillMaxWidth()) {
             Colors.forEach { hex ->
                 val selected = color == hex
