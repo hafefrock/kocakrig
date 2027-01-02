@@ -118,7 +118,7 @@ fun DialogTabContent(
     val chars = scene.characters
     val allSpeaking = chars.size > 1 && chars.all { it.lipSyncEnabled }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SubToggleBar(
             options = listOf("Dialog", "SFX", "Musik", "Mixer"),
             selectedIndex = 0,
@@ -129,7 +129,7 @@ fun DialogTabContent(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             StudioChip(

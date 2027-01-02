@@ -6,7 +6,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,10 +32,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Diamond
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
@@ -45,6 +47,8 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -69,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -80,7 +85,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.BackgroundPreset
@@ -108,12 +115,10 @@ import com.example.ui.theme.ScrimDark
 import com.example.ui.theme.ScrimMedium
 import com.example.ui.theme.SketchYellow
 import com.example.ui.theme.StagePink
-import com.example.ui.theme.StudioBg
 import com.example.ui.theme.StudioOutline
 import com.example.ui.theme.StudioOutlineSubtle
 import com.example.ui.theme.StudioSurface
 import com.example.ui.theme.StudioSurfaceElevated
-import com.example.ui.theme.StudioSurfaceHighest
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -123,7 +128,6 @@ import com.example.ui.theme.TimelineRulerTick
 import com.example.ui.theme.TimelineTrackBg
 import com.example.ui.theme.YellowTintBg
 import java.io.File
-import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -131,22 +135,25 @@ private const val DEFAULT_DP_PER_SECOND = 104f
 private const val MIN_DP_PER_SECOND = 36f
 private const val MAX_DP_PER_SECOND = 360f
 private val PLAYHEAD_START_OFFSET = 14.dp
-private val TRACK_RAIL_WIDTH = 30.dp
+private val TRACK_RAIL_WIDTH = 34.dp
 private val RULER_HEIGHT = 18.dp
 private val SHOT_TRACK_HEIGHT = 36.dp
-private val TEXT_TRACK_HEIGHT = 19.dp
-private val KF_TRACK_HEIGHT = 15.dp
-private val VOICE_TRACK_HEIGHT = 20.dp
-private val SFX_TRACK_HEIGHT = 19.dp
-private val BGM_TRACK_HEIGHT = 17.dp
-private val QUICK_ADD_ROW_HEIGHT = 22.dp
+private val TEXT_TRACK_HEIGHT = 22.dp
+private val FX_TRACK_HEIGHT = 20.dp
+private val KF_TRACK_HEIGHT = 18.dp
+private val VOICE_TRACK_HEIGHT = 24.dp
+private val SFX_TRACK_HEIGHT = 21.dp
+private val BGM_TRACK_HEIGHT = 20.dp
+private val QUICK_ADD_ROW_HEIGHT = 24.dp
 private val TRACK_GAP = 2.dp
 
 /**
- * CapCut / VN / Alight Motion-style multi-track video timeline:
- * - Single sleek Transport Strip (Timecode, Scene dropdown, center Play/Stop, Keyframe ◆ & Auto)
- * - Fixed left labeled Track Rail (Shot / Teks / KF / Suara / SFX / optional BGM)
- * - Horizontally scrollable proportional clip tracks aligned under a fixed center white playhead
+ * CapCut-style non-overlapping multi-track timeline tuned for phones:
+ * - Slim single-line Transport Strip (timecode, Scene selector, Play/Stop, Keyframe ◆ & Auto)
+ * - Compact Track Filter pills (Semua · Audio · Teks · FX·KF)
+ * - Sticky Ruler + Shot clip strip pinned at the top
+ * - Vertically scrollable separated lanes below (Teks, FX, KF Pose/Kamera/Ekspresi, Suara,
+ *   auto-packed non-overlapping SFX lanes, and BGM) synced horizontally to one shared scrollState
  */
 @Composable
 fun PlaybackTimelineBar(
@@ -154,6 +161,7 @@ fun PlaybackTimelineBar(
     aspectLabel: String = "16:9",
     onCycleAspect: () -> Unit = {},
     compactMode: Boolean = false,
+    maxTracksHeight: Dp = 152.dp,
     onTogglePlay: () -> Unit,
     onStop: () -> Unit,
     onSeek: (Long) -> Unit,
@@ -172,20 +180,33 @@ fun PlaybackTimelineBar(
     onMoveShot: (Int) -> Unit,
     onDeleteShot: (Int) -> Unit,
     onJumpToTab: (StudioTab) -> Unit,
+    onJumpToAudioSubTab: (Int) -> Unit = { onJumpToTab(StudioTab.AUDIO) },
     onToggleKeyframe: () -> Unit,
     onToggleAutoKeyframe: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val activeShots = uiState.shotsInActiveGroup
     val hasKfHere = uiState.hasKeyframeAtPlayhead
+    var trackFilter by remember { mutableStateOf(TrackFilter.ALL) }
+    var showFilterMenu by remember { mutableStateOf(false) }
+    var showEditSceneSheet by remember { mutableStateOf(false) }
+    var showEditShotSheet by remember { mutableStateOf(false) }
+
     val hasAnyCaptions = remember(activeShots) { activeShots.any { it.second.caption.isNotBlank() } }
-    val hasAnyKeyframes = remember(activeShots) { activeShots.any { it.second.cues.isNotEmpty() } }
+    val hasAnyFx = remember(activeShots) { activeShots.any { shot -> shot.second.activeVfx.any { !it.isHeadVfx } } }
     val hasAnyVoice = remember(activeShots) { activeShots.any { !it.second.audioPath.isNullOrBlank() } }
     val hasAnySfx = remember(activeShots) { activeShots.any { it.second.sfxEvents.isNotEmpty() } }
     val hasBgm = uiState.project.bgmPreset == BgmPreset.CUSTOM && !uiState.project.bgmPath.isNullOrBlank()
-    val hasMissingQuickTracks = !hasAnyCaptions || !hasAnyVoice || !hasAnySfx
-    var showEditSceneSheet by remember { mutableStateOf(false) }
-    var showEditShotSheet by remember { mutableStateOf(false) }
+
+    // Separate keyframe lanes so concurrent pose/camera/expression cues never collide
+    val activeKfLanes = remember(activeShots) {
+        val present = mutableSetOf<KeyframeLaneKind>()
+        activeShots.forEach { (_, shot) ->
+            shot.cues.forEach { cue -> present.addAll(classifyCueLanes(cue)) }
+        }
+        KeyframeLaneKind.entries.filter { it in present }
+    }
+    val hasAnyKeyframes = activeKfLanes.isNotEmpty()
 
     val totalGroupMs = remember(activeShots) {
         activeShots.sumOf { it.second.durationMs.coerceAtLeast(500L) }.coerceAtLeast(500L)
@@ -205,6 +226,33 @@ fun PlaybackTimelineBar(
     var isPinching by remember { mutableStateOf(false) }
     val pxPerSec = with(density) { dpPerSecond.dp.toPx() }
     val scrollState = rememberScrollState()
+    val verticalScrollState = rememberScrollState()
+
+    // Precompute non-overlapping SFX lanes across the active scene group at current zoom level
+    val packedSfxLanes = remember(activeShots, dpPerSecond) {
+        val raw = mutableListOf<PackedSfxItem>()
+        var cursorMs = 0L
+        activeShots.forEach { (globalIdx, shot) ->
+            val durMs = shot.durationMs.coerceAtLeast(500L)
+            shot.sfxEvents.forEach { ev ->
+                val absMs = cursorMs + ev.timeMs.coerceIn(0L, durMs)
+                val startDp = (absMs / 1000f) * dpPerSecond
+                val widthDp = estimateSfxPillWidthDp(ev.label)
+                raw.add(
+                    PackedSfxItem(
+                        globalShotIndex = globalIdx,
+                        eventId = ev.id,
+                        label = ev.label,
+                        startDp = startDp,
+                        endDp = startDp + widthDp,
+                        timeMs = ev.timeMs,
+                    ),
+                )
+            }
+            cursorMs += durMs
+        }
+        packSfxIntoLanes(raw, gapDp = 3f)
+    }
 
     val latestShots by rememberUpdatedState(activeShots)
     val latestTotalGroupMs by rememberUpdatedState(totalGroupMs)
@@ -239,7 +287,7 @@ fun PlaybackTimelineBar(
             }
     }
 
-    // Playback / external seek / shot switch / pinch-zoom -> keep active timestamp centered under playhead
+    // Playback / external seek / shot switch / pinch-zoom -> keep active timestamp anchored under playhead
     LaunchedEffect(currentGroupTimeMs, uiState.activeSceneGroupId, pxPerSec, isPinching, scrollState.maxValue) {
         if (scrollState.isScrollInProgress && !isPinching) return@LaunchedEffect
         val targetPx = ((currentGroupTimeMs / 1000f) * pxPerSec).roundToInt()
@@ -249,6 +297,20 @@ fun PlaybackTimelineBar(
         }
     }
 
+    // Filtered lane visibility rules
+    val showTextLane = hasAnyCaptions && (trackFilter == TrackFilter.ALL || trackFilter == TrackFilter.TEXT)
+    val showFxLane = hasAnyFx && (trackFilter == TrackFilter.ALL || trackFilter == TrackFilter.FX_KF)
+    val visibleKfLanes = if (trackFilter == TrackFilter.ALL || trackFilter == TrackFilter.FX_KF) activeKfLanes else emptyList()
+    val showVoiceLane = hasAnyVoice && (trackFilter == TrackFilter.ALL || trackFilter == TrackFilter.AUDIO)
+    val showSfxLanes = packedSfxLanes.isNotEmpty() && (trackFilter == TrackFilter.ALL || trackFilter == TrackFilter.AUDIO)
+    val showBgmLane = hasBgm && (trackFilter == TrackFilter.ALL || trackFilter == TrackFilter.AUDIO)
+
+    val showQuickText = !hasAnyCaptions && (trackFilter == TrackFilter.ALL || trackFilter == TrackFilter.TEXT)
+    val showQuickFx = !hasAnyFx && (trackFilter == TrackFilter.ALL || trackFilter == TrackFilter.FX_KF)
+    val showQuickVoice = !hasAnyVoice && (trackFilter == TrackFilter.ALL || trackFilter == TrackFilter.AUDIO)
+    val showQuickSfx = !hasAnySfx && (trackFilter == TrackFilter.ALL || trackFilter == TrackFilter.AUDIO)
+    val hasQuickAddRow = showQuickText || showQuickFx || showQuickVoice || showQuickSfx
+
     Surface(
         color = StudioSurface,
         modifier = modifier
@@ -256,24 +318,25 @@ fun PlaybackTimelineBar(
             .border(width = 0.5.dp, color = StudioOutlineSubtle),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // 1. Sleek Single-Line Transport Strip (CapCut x Alight Motion density, 48dp hit targets preserved)
+            // 1. Sleek Single-Line Transport Strip
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(StudioSurface),
             ) {
                 val showInlineAspect = maxWidth >= 480.dp
+                val showTotalTime = maxWidth >= 420.dp
+                val showFilterLabel = maxWidth >= 430.dp
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp),
+                        .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    // Left: Single-line timecode + subtle borderless Scene selector
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(0.dp),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -287,13 +350,17 @@ fun PlaybackTimelineBar(
                                 ),
                                 color = TextPrimary,
                                 maxLines = 1,
+                                softWrap = false,
                             )
-                            Text(
-                                text = " / ${formatTimeMs(totalGroupMs)}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                color = TextMuted,
-                                maxLines = 1,
-                            )
+                            if (showTotalTime) {
+                                Text(
+                                    text = " / ${formatTimeMs(totalGroupMs)}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                    color = TextMuted,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
                         }
                         Box(
                             modifier = Modifier
@@ -301,13 +368,13 @@ fun PlaybackTimelineBar(
                                 .heightIn(min = 26.dp)
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable { showEditSceneSheet = true }
-                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
                                 .testTag("timeline_add_scene_button"),
                             contentAlignment = Alignment.Center,
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(1.dp),
                             ) {
                                 val activeGroupTrans = uiState.sceneGroups.getOrNull(uiState.activeSceneGroupIndex)?.transitionIn
                                 Text(
@@ -318,6 +385,7 @@ fun PlaybackTimelineBar(
                                     ),
                                     color = TextPrimary,
                                     maxLines = 1,
+                                    softWrap = false,
                                 )
                                 if (uiState.activeSceneGroupIndex > 0 && activeGroupTrans != null && activeGroupTrans != SceneTransition.NONE) {
                                     Box(
@@ -331,8 +399,96 @@ fun PlaybackTimelineBar(
                                     imageVector = Icons.Rounded.KeyboardArrowDown,
                                     contentDescription = "Pilih atau kelola scene",
                                     tint = TextMuted,
-                                    modifier = Modifier.size(13.dp),
+                                    modifier = Modifier.size(12.dp),
                                 )
+                            }
+                        }
+                        if (!compactMode) {
+                            Box {
+                                val filterActive = trackFilter != TrackFilter.ALL
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 26.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (filterActive) YellowTintBg else Color.Transparent)
+                                        .clickable { showFilterMenu = true }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                        .testTag("timeline_filter_button"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.FilterList,
+                                            contentDescription = "Filter track timeline",
+                                            tint = if (filterActive) SketchYellow else TextMuted,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        if (showFilterLabel || filterActive) {
+                                            Text(
+                                                text = trackFilter.label,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 8.5.sp,
+                                                    fontWeight = if (filterActive) FontWeight.Bold else FontWeight.Medium,
+                                                ),
+                                                color = if (filterActive) SketchYellow else TextMuted,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                            )
+                                        }
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = showFilterMenu,
+                                    onDismissRequest = { showFilterMenu = false },
+                                    containerColor = StudioSurfaceElevated,
+                                ) {
+                                    TrackFilter.entries.forEach { filter ->
+                                        val selected = trackFilter == filter
+                                        val hasContent = when (filter) {
+                                            TrackFilter.ALL -> false
+                                            TrackFilter.AUDIO -> hasAnyVoice || hasAnySfx || hasBgm
+                                            TrackFilter.TEXT -> hasAnyCaptions
+                                            TrackFilter.FX_KF -> hasAnyFx || hasAnyKeyframes
+                                        }
+                                        val dotColor = when (filter) {
+                                            TrackFilter.AUDIO -> AudioTrackBorder
+                                            TrackFilter.TEXT -> CaptionTrackIcon
+                                            TrackFilter.FX_KF -> SketchYellow
+                                            TrackFilter.ALL -> Color.Transparent
+                                        }
+                                        DropdownMenuItem(
+                                            text = {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                ) {
+                                                    Text(
+                                                        text = filter.label,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = if (selected) SketchYellow else TextPrimary,
+                                                    )
+                                                    if (hasContent) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(5.dp)
+                                                                .clip(CircleShape)
+                                                                .background(dotColor),
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            onClick = {
+                                                trackFilter = filter
+                                                showFilterMenu = false
+                                            },
+                                            modifier = Modifier.testTag("timeline_filter_${filter.name.lowercase()}"),
+                                        )
+                                    }
+                                }
                             }
                         }
                         if (showInlineAspect) {
@@ -360,7 +516,6 @@ fun PlaybackTimelineBar(
                         }
                     }
 
-                    // Center: Compact borderless Stop + Play/Pause circle
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -400,7 +555,6 @@ fun PlaybackTimelineBar(
                         }
                     }
 
-                    // Right: Calm Keyframe ◆ + borderless Auto/Man toggle
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -448,682 +602,831 @@ fun PlaybackTimelineBar(
                 }
             }
 
-            // 2. Collapsible Multi-Track Timeline Surface (auto-hides empty tracks like CapCut)
+            // 2. Collapsible CapCut Multi-Track Timeline (Sticky Shot + Filter Bar + Vertical Scroll Lanes)
             AnimatedVisibility(
                 visible = !compactMode,
                 enter = expandVertically(tween(170)) + fadeIn(tween(140)),
                 exit = shrinkVertically(tween(140)) + fadeOut(tween(100)),
             ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TimelineBg)
-                    .padding(bottom = 3.dp),
-            ) {
-                // Slim Icon-Only Left Track Rail
                 Column(
                     modifier = Modifier
-                        .width(TRACK_RAIL_WIDTH)
-                        .background(StudioSurface.copy(alpha = 0.72f)),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .fillMaxWidth()
+                        .background(TimelineBg),
                 ) {
-                    Spacer(modifier = Modifier.height(RULER_HEIGHT))
-                    TrackRailHeader(
-                        icon = Icons.Rounded.Videocam,
-                        tint = TextSecondary,
-                        height = SHOT_TRACK_HEIGHT,
-                        contentDescription = "Edit shot aktif",
-                        onClick = { showEditShotSheet = true },
-                        tag = "timeline_edit_shot_button",
-                    )
-                    if (hasAnyCaptions) {
-                        Spacer(modifier = Modifier.height(TRACK_GAP))
-                        TrackRailHeader(
-                            icon = Icons.Rounded.Subtitles,
-                            tint = CaptionTrackIcon,
-                            height = TEXT_TRACK_HEIGHT,
-                            contentDescription = "Edit teks subtitle dialog",
-                            onClick = { onJumpToTab(StudioTab.DIALOG) },
-                            tag = "track_dialog_chip",
-                        )
-                    }
-                    if (hasAnyKeyframes) {
-                        Spacer(modifier = Modifier.height(TRACK_GAP))
-                        TrackRailHeader(
-                            icon = Icons.Rounded.Diamond,
-                            tint = ElectricCoral.copy(alpha = 0.85f),
-                            height = KF_TRACK_HEIGHT,
-                            contentDescription = "Buka tab Animasi & Keyframe",
-                            onClick = { onJumpToTab(StudioTab.ANIM) },
-                            tag = "track_kf_chip",
-                        )
-                    }
-                    if (hasAnyVoice) {
-                        Spacer(modifier = Modifier.height(TRACK_GAP))
-                        TrackRailHeader(
-                            icon = Icons.Rounded.Mic,
-                            tint = AudioTrackBorder,
-                            height = VOICE_TRACK_HEIGHT,
-                            contentDescription = "Buka tab Dialog untuk rekaman suara",
-                            onClick = { onJumpToTab(StudioTab.DIALOG) },
-                            tag = "track_voice_chip",
-                        )
-                    }
-                    if (hasAnySfx) {
-                        Spacer(modifier = Modifier.height(TRACK_GAP))
-                        TrackRailHeader(
-                            icon = Icons.Rounded.Bolt,
-                            tint = SketchYellow.copy(alpha = 0.85f),
-                            height = SFX_TRACK_HEIGHT,
-                            contentDescription = "Buka tab Audio untuk SFX",
-                            onClick = { onJumpToTab(StudioTab.AUDIO) },
-                            tag = "track_sfx_chip",
-                        )
-                    }
-                    if (hasBgm) {
-                        Spacer(modifier = Modifier.height(TRACK_GAP))
-                        TrackRailHeader(
-                            icon = Icons.Rounded.MusicNote,
-                            tint = MintPlay.copy(alpha = 0.85f),
-                            height = BGM_TRACK_HEIGHT,
-                            contentDescription = "Buka tab Audio untuk musik latar",
-                            onClick = { onJumpToTab(StudioTab.AUDIO) },
-                            tag = "track_bgm_chip",
-                        )
-                    }
-                    if (hasMissingQuickTracks) {
-                        Spacer(modifier = Modifier.height(TRACK_GAP))
-                        Box(
-                            modifier = Modifier
-                                .width(TRACK_RAIL_WIDTH)
-                                .height(QUICK_ADD_ROW_HEIGHT),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                tint = TextMuted,
-                                modifier = Modifier.size(12.dp),
-                            )
-                        }
-                    }
-                }
-
-                // Horizontally Scrollable Multi-Track Lane with 2-Finger Pinch Zoom & Left-Anchored Playhead
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .weight(1f)
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                                var pinchingThisGesture = false
-                                do {
-                                    val event = awaitPointerEvent(pass = PointerEventPass.Initial)
-                                    val pressedCount = event.changes.count { it.pressed }
-                                    if (pressedCount >= 2) {
-                                        val zoom = event.calculateZoom()
-                                        if (zoom.isFinite() && abs(zoom - 1f) > 0.002f) {
-                                            pinchingThisGesture = true
-                                            isPinching = true
-                                            val next = (latestDpPerSecond * zoom)
-                                                .coerceIn(MIN_DP_PER_SECOND, MAX_DP_PER_SECOND)
-                                            if (abs(next - latestDpPerSecond) > 0.1f) {
-                                                dpPerSecond = next
-                                            }
-                                        } else if (pinchingThisGesture) {
-                                            isPinching = true
-                                        }
-                                        event.changes.forEach { change ->
-                                            if (change.positionChanged()) change.consume()
-                                        }
-                                    } else if (pinchingThisGesture) {
-                                        // Swallow trailing lift after pinch so clips/scroll do not misfire
-                                        event.changes.forEach { change -> change.consume() }
-                                    }
-                                } while (event.changes.any { it.pressed })
-                                isPinching = false
-                            }
-                        }
-                        .testTag("timeline_scrubber"),
-                ) {
-                    val viewportWidthDp = maxWidth
-                    val timelineWidthDp = ((totalGroupMs / 1000f) * dpPerSecond).dp
-
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(scrollState, enabled = !isPinching),
-                    ) {
-                        Spacer(modifier = Modifier.width(PLAYHEAD_START_OFFSET))
+                            .height(0.5.dp)
+                            .background(StudioOutlineSubtle),
+                    )
 
-                        Column(modifier = Modifier.width(timelineWidthDp)) {
-                            // A. Adaptive Time Ruler
-                            TimelineRuler(
-                                totalDurationMs = totalGroupMs,
-                                widthDp = timelineWidthDp,
-                                dpPerSecond = dpPerSecond,
+                    // Shared Multi-Track Container with Pinch-to-Zoom & Playhead spanning Sticky Shot + Scrollable Lanes
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        // Fixed Left Rail column: Sticky Shot header + vertically synced scrolling lane icons
+                        Column(
+                            modifier = Modifier
+                                .width(TRACK_RAIL_WIDTH)
+                                .background(StudioSurface.copy(alpha = 0.78f)),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Spacer(modifier = Modifier.height(RULER_HEIGHT))
+                            TrackRailHeader(
+                                icon = Icons.Rounded.Videocam,
+                                label = null,
+                                tint = TextSecondary,
+                                height = SHOT_TRACK_HEIGHT,
+                                contentDescription = "Edit shot aktif",
+                                onClick = { showEditShotSheet = true },
+                                tag = "timeline_edit_shot_button",
                             )
-
-                            // B. Main Video / Shot Clip Strip (proportional width!)
-                            Row(
+                            Box(
                                 modifier = Modifier
-                                    .width(timelineWidthDp)
-                                    .height(SHOT_TRACK_HEIGHT),
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .fillMaxWidth()
+                                    .height(0.5.dp)
+                                    .background(StudioOutlineSubtle),
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = maxTracksHeight)
+                                    .verticalScroll(verticalScrollState)
+                                    .padding(top = TRACK_GAP, bottom = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                activeShots.forEachIndexed { localIdx, (globalIdx, shot) ->
-                                    val shotDurMs = shot.durationMs.coerceAtLeast(500L)
-                                    val clipWidthDp = ((shotDurMs / 1000f) * dpPerSecond).dp
-                                    val isSelected = globalIdx == uiState.activeSceneIndex
-                                    val bgResId = CharacterCanvasRenderer.getBackgroundResId(shot.background)
-                                    val bgFill = when (shot.background) {
-                                        BackgroundPreset.PINK -> StagePink
-                                        BackgroundPreset.WHITE -> LightTileBg
-                                        else -> StudioSurfaceHighest
+                                if (showTextLane) {
+                                    TrackRailHeader(
+                                        icon = Icons.Rounded.Subtitles,
+                                        label = null,
+                                        tint = CaptionTrackIcon,
+                                        height = TEXT_TRACK_HEIGHT,
+                                        contentDescription = "Edit teks subtitle dialog",
+                                        onClick = { onJumpToTab(StudioTab.DIALOG) },
+                                        tag = "track_dialog_chip",
+                                    )
+                                    Spacer(modifier = Modifier.height(TRACK_GAP))
+                                }
+                                if (showFxLane) {
+                                    TrackRailHeader(
+                                        icon = Icons.Rounded.AutoAwesome,
+                                        label = null,
+                                        tint = CaptionTrackBorder,
+                                        height = FX_TRACK_HEIGHT,
+                                        contentDescription = "Buka tab Efek layar",
+                                        onClick = { onJumpToTab(StudioTab.FX) },
+                                        tag = "track_fx_chip",
+                                    )
+                                    Spacer(modifier = Modifier.height(TRACK_GAP))
+                                }
+                                visibleKfLanes.forEachIndexed { idx, kind ->
+                                    val kfTint = when (kind) {
+                                        KeyframeLaneKind.POSE -> SketchYellow.copy(alpha = 0.9f)
+                                        KeyframeLaneKind.CAMERA -> HandleSky.copy(alpha = 0.9f)
+                                        KeyframeLaneKind.EXPR -> ElectricCoral.copy(alpha = 0.9f)
                                     }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .width(clipWidthDp)
-                                            .fillMaxHeight()
-                                            .padding(horizontal = 1.dp)
-                                            .clip(RoundedCornerShape(5.dp))
-                                            .border(
-                                                width = if (isSelected) 1.5.dp else 0.5.dp,
-                                                color = if (isSelected) PlayheadWhite else StudioOutline.copy(alpha = 0.7f),
-                                                shape = RoundedCornerShape(5.dp),
-                                            )
-                                            .clickable {
-                                                if (isSelected) showEditShotSheet = true
-                                                else onSelectShot(globalIdx)
-                                            }
-                                            .testTag("shot_node_$globalIdx"),
-                                    ) {
-                                        when {
-                                            bgResId != null -> {
-                                                val previewPainter = if (LocalInspectionMode.current) painterResource(bgResId) else null
-                                                AsyncImage(
-                                                    model = bgResId,
-                                                    contentDescription = shot.title,
-                                                    placeholder = previewPainter,
-                                                    error = previewPainter,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize(),
-                                                )
-                                            }
-                                            shot.background == BackgroundPreset.GALLERY && !shot.customBgUri.isNullOrBlank() -> {
-                                                AsyncImage(
-                                                    model = File(shot.customBgUri),
-                                                    contentDescription = shot.title,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize(),
-                                                )
-                                            }
-                                            else -> {
-                                                Box(modifier = Modifier.fillMaxSize().background(bgFill))
-                                            }
-                                        }
-
-                                        // Readability scrim
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(if (isSelected) ScrimMedium else ScrimDark),
+                                    val kfTag = if (idx == 0) "track_kf_chip" else "track_kf_${kind.name.lowercase()}_chip"
+                                    val targetTab = if (kind == KeyframeLaneKind.CAMERA) StudioTab.CAMERA else StudioTab.ANIM
+                                    TrackRailHeader(
+                                        icon = Icons.Rounded.Diamond,
+                                        label = kind.label.take(3),
+                                        tint = kfTint,
+                                        height = KF_TRACK_HEIGHT,
+                                        contentDescription = "Buka keyframe ${kind.label}",
+                                        onClick = { onJumpToTab(targetTab) },
+                                        tag = kfTag,
+                                    )
+                                    Spacer(modifier = Modifier.height(TRACK_GAP))
+                                }
+                                if (showVoiceLane) {
+                                    TrackRailHeader(
+                                        icon = Icons.Rounded.Mic,
+                                        label = null,
+                                        tint = AudioTrackBorder,
+                                        height = VOICE_TRACK_HEIGHT,
+                                        contentDescription = "Buka tab Dialog untuk rekaman suara",
+                                        onClick = { onJumpToTab(StudioTab.DIALOG) },
+                                        tag = "track_voice_chip",
+                                    )
+                                    Spacer(modifier = Modifier.height(TRACK_GAP))
+                                }
+                                if (showSfxLanes) {
+                                    packedSfxLanes.forEachIndexed { laneIdx, _ ->
+                                        TrackRailHeader(
+                                            icon = Icons.Rounded.Bolt,
+                                            label = if (packedSfxLanes.size > 1) "${laneIdx + 1}" else null,
+                                            tint = SketchYellow.copy(alpha = 0.85f),
+                                            height = SFX_TRACK_HEIGHT,
+                                            contentDescription = "Buka tab Audio untuk SFX baris ${laneIdx + 1}",
+                                            onClick = { onJumpToAudioSubTab(0) },
+                                            tag = if (laneIdx == 0) "track_sfx_chip" else "track_sfx_lane_${laneIdx + 1}",
                                         )
+                                        Spacer(modifier = Modifier.height(TRACK_GAP))
+                                    }
+                                }
+                                if (showBgmLane) {
+                                    TrackRailHeader(
+                                        icon = Icons.Rounded.MusicNote,
+                                        label = null,
+                                        tint = MintPlay.copy(alpha = 0.85f),
+                                        height = BGM_TRACK_HEIGHT,
+                                        contentDescription = "Buka tab Audio untuk musik latar",
+                                        onClick = { onJumpToAudioSubTab(1) },
+                                        tag = "track_bgm_chip",
+                                    )
+                                    Spacer(modifier = Modifier.height(TRACK_GAP))
+                                }
+                                if (hasQuickAddRow) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(TRACK_RAIL_WIDTH)
+                                            .height(QUICK_ADD_ROW_HEIGHT),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = null,
+                                            tint = TextMuted,
+                                            modifier = Modifier.size(12.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
-                                        // Slim CapCut-style white trim grip handles on active clip
-                                        if (isSelected) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.CenterStart)
-                                                    .width(3.5.dp)
-                                                    .fillMaxHeight()
-                                                    .background(PlayheadWhite),
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.CenterEnd)
-                                                    .width(3.5.dp)
-                                                    .fillMaxHeight()
-                                                    .background(PlayheadWhite),
-                                            )
-                                        }
+                        // Right Timeline Lane Area with shared pinch-zoom gesture & continuous playhead
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .weight(1f)
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                        var pinchingThisGesture = false
+                                        do {
+                                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                            val pressedCount = event.changes.count { it.pressed }
+                                            if (pressedCount >= 2) {
+                                                val zoom = event.calculateZoom()
+                                                if (zoom.isFinite() && abs(zoom - 1f) > 0.002f) {
+                                                    pinchingThisGesture = true
+                                                    isPinching = true
+                                                    val next = (latestDpPerSecond * zoom)
+                                                        .coerceIn(MIN_DP_PER_SECOND, MAX_DP_PER_SECOND)
+                                                    if (abs(next - latestDpPerSecond) > 0.1f) {
+                                                        dpPerSecond = next
+                                                    }
+                                                } else if (pinchingThisGesture) {
+                                                    isPinching = true
+                                                }
+                                                event.changes.forEach { change ->
+                                                    if (change.positionChanged()) change.consume()
+                                                }
+                                            } else if (pinchingThisGesture) {
+                                                event.changes.forEach { change -> change.consume() }
+                                            }
+                                        } while (event.changes.any { it.pressed })
+                                        isPinching = false
+                                    }
+                                }
+                                .testTag("timeline_scrubber"),
+                        ) {
+                            val viewportWidthDp = maxWidth
+                            val timelineWidthDp = ((totalGroupMs / 1000f) * dpPerSecond).dp
+                            val trailingSpacerDp = (viewportWidthDp - PLAYHEAD_START_OFFSET - 32.dp).coerceAtLeast(16.dp)
 
-                                        Column(
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                // A. STICKY Ruler + Shot Strip (never scrolls vertically!)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(scrollState, enabled = !isPinching),
+                                ) {
+                                    Spacer(modifier = Modifier.width(PLAYHEAD_START_OFFSET))
+
+                                    Column(modifier = Modifier.width(timelineWidthDp)) {
+                                        TimelineRuler(
+                                            totalDurationMs = totalGroupMs,
+                                            widthDp = timelineWidthDp,
+                                            dpPerSecond = dpPerSecond,
+                                        )
+                                        Row(
                                             modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(
-                                                    start = if (isSelected) 7.dp else 5.dp,
-                                                    end = if (isSelected) 7.dp else 5.dp,
-                                                    top = 2.dp,
-                                                    bottom = 2.dp,
-                                                ),
-                                            verticalArrangement = Arrangement.SpaceBetween,
+                                                .width(timelineWidthDp)
+                                                .height(SHOT_TRACK_HEIGHT),
+                                            verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Text(
-                                                text = "%.1fs".format(shotDurMs / 1000f),
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                                                color = if (isSelected) SketchYellow else Color.White.copy(alpha = 0.85f),
-                                                maxLines = 1,
-                                            )
-                                            Text(
-                                                text = "${localIdx + 1}. ${shot.title}",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                                color = Color.White,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            // C. Teks / Subtitle Track (auto-shown only when at least one shot has caption)
-                            if (hasAnyCaptions) {
-                            Spacer(modifier = Modifier.height(TRACK_GAP))
-                            Row(
-                                modifier = Modifier
-                                    .width(timelineWidthDp)
-                                    .height(TEXT_TRACK_HEIGHT),
-                            ) {
-                                activeShots.forEach { (globalIdx, shot) ->
-                                    val shotDurMs = shot.durationMs.coerceAtLeast(500L)
-                                    val clipWidthDp = ((shotDurMs / 1000f) * dpPerSecond).dp
-                                    val hasCaption = shot.caption.isNotBlank()
-                                    val isSelected = globalIdx == uiState.activeSceneIndex
-
-                                    Box(
-                                        modifier = Modifier
-                                            .width(clipWidthDp)
-                                            .fillMaxHeight()
-                                            .padding(horizontal = 1.dp)
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(if (hasCaption) CaptionTrackBg else TimelineTrackBg)
-                                            .border(
-                                                width = 0.5.dp,
-                                                color = if (hasCaption) CaptionTrackBorder.copy(alpha = 0.55f) else Color.Transparent,
-                                                shape = RoundedCornerShape(4.dp),
-                                            )
-                                            .clickable {
-                                                if (!isSelected) onSelectShot(globalIdx)
-                                                onJumpToTab(StudioTab.DIALOG)
-                                            },
-                                    ) {
-                                        if (hasCaption) {
-                                            Text(
-                                                text = shot.caption,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                                color = TextPrimary.copy(alpha = 0.92f),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier
-                                                    .align(Alignment.CenterStart)
-                                                    .padding(horizontal = 5.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            }
-
-                            // D. Keyframe ◆ Track (auto-shown when cues exist)
-                            if (hasAnyKeyframes) {
-                            Spacer(modifier = Modifier.height(TRACK_GAP))
-                            Row(
-                                modifier = Modifier
-                                    .width(timelineWidthDp)
-                                    .height(KF_TRACK_HEIGHT),
-                            ) {
-                                activeShots.forEach { (globalIdx, shot) ->
-                                    val shotDurMs = shot.durationMs.coerceAtLeast(500L)
-                                    val clipWidthDp = ((shotDurMs / 1000f) * dpPerSecond).dp
-                                    val isSelected = globalIdx == uiState.activeSceneIndex
-
-                                    Box(
-                                        modifier = Modifier
-                                            .width(clipWidthDp)
-                                            .fillMaxHeight()
-                                            .padding(horizontal = 1.dp)
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(TimelineTrackBg)
-                                            .clickable {
-                                                if (!isSelected) onSelectShot(globalIdx)
-                                                onJumpToTab(StudioTab.ANIM)
-                                            },
-                                    ) {
-                                        if (shot.cues.isNotEmpty()) {
-                                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                                val r = 3.5.dp.toPx()
-                                                val cy = size.height / 2f
-                                                shot.cues.forEach { cue ->
-                                                    val cx = (cue.timeMs.toFloat() / shotDurMs.toFloat()).coerceIn(0f, 1f) * size.width
-                                                    val isAtHead = isSelected && abs(cue.timeMs - uiState.playheadMs) <= 160L
-                                                    val color = when {
-                                                        isAtHead -> PlayheadWhite
-                                                        cue.pose != null -> SketchYellow.copy(alpha = 0.9f)
-                                                        cue.camZoom != null || cue.camera != null -> HandleSky.copy(alpha = 0.9f)
-                                                        else -> ElectricCoral.copy(alpha = 0.9f)
-                                                    }
-                                                    val diamond = Path().apply {
-                                                        moveTo(cx, cy - r)
-                                                        lineTo(cx + r, cy)
-                                                        lineTo(cx, cy + r)
-                                                        lineTo(cx - r, cy)
-                                                        close()
-                                                    }
-                                                    drawPath(diamond, color = color)
-                                                    drawPath(diamond, color = TimelineBg, style = Stroke(width = 0.8.dp.toPx()))
+                                            activeShots.forEachIndexed { localIdx, (globalIdx, shot) ->
+                                                val shotDurMs = shot.durationMs.coerceAtLeast(500L)
+                                                val clipWidthDp = ((shotDurMs / 1000f) * dpPerSecond).dp
+                                                val isSelected = globalIdx == uiState.activeSceneIndex
+                                                val bgResId = CharacterCanvasRenderer.getBackgroundResId(shot.background)
+                                                val bgFill = when (shot.background) {
+                                                    BackgroundPreset.PINK -> StagePink
+                                                    BackgroundPreset.WHITE -> LightTileBg
+                                                    else -> StudioSurfaceElevated
                                                 }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            }
+                                                val shotHasFx = shot.activeVfx.any { !it.isHeadVfx }
+                                                val shotHasSticker = shot.stickers.isNotEmpty()
 
-                            // E. Suara Dialog / Voiceover Waveform Track (auto-shown when audio exists)
-                            if (hasAnyVoice) {
-                            Spacer(modifier = Modifier.height(TRACK_GAP))
-                            Row(
-                                modifier = Modifier
-                                    .width(timelineWidthDp)
-                                    .height(VOICE_TRACK_HEIGHT),
-                            ) {
-                                activeShots.forEach { (globalIdx, shot) ->
-                                    val shotDurMs = shot.durationMs.coerceAtLeast(500L)
-                                    val clipWidthDp = ((shotDurMs / 1000f) * dpPerSecond).dp
-                                    val isSelected = globalIdx == uiState.activeSceneIndex
-                                    val hasAudio = !shot.audioPath.isNullOrBlank()
-                                    val bars = uiState.waveformMap[shot.id]
-                                        ?: if (isSelected) uiState.waveformBars else emptyList()
-
-                                    Box(
-                                        modifier = Modifier
-                                            .width(clipWidthDp)
-                                            .fillMaxHeight()
-                                            .padding(horizontal = 1.dp)
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(if (hasAudio) AudioTrackBg else TimelineTrackBg)
-                                            .border(
-                                                width = 0.5.dp,
-                                                color = if (hasAudio) AudioTrackBorder.copy(alpha = 0.5f) else Color.Transparent,
-                                                shape = RoundedCornerShape(4.dp),
-                                            )
-                                            .clickable {
-                                                if (!isSelected) onSelectShot(globalIdx)
-                                                onJumpToTab(StudioTab.DIALOG)
-                                            },
-                                    ) {
-                                        if (hasAudio) {
-                                            Canvas(
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                                            ) {
-                                                val drawBars = bars.ifEmpty {
-                                                    List(20) { i -> 0.25f + ((i * 17) % 6) * 0.11f }
-                                                }
-                                                val step = size.width / drawBars.size.toFloat()
-                                                val barW = (step * 0.5f).coerceAtLeast(1.8f)
-                                                drawBars.forEachIndexed { idx, amp ->
-                                                    val h = (size.height * amp.coerceIn(0.18f, 1f)).coerceAtLeast(2f)
-                                                    drawRoundRect(
-                                                        color = AudioTrackBorder.copy(alpha = 0.72f),
-                                                        topLeft = Offset(idx * step + (step - barW) / 2f, size.height - h),
-                                                        size = Size(barW, h),
-                                                        cornerRadius = CornerRadius(1.5f, 1.5f),
-                                                    )
-                                                }
-                                            }
-                                            val audioLabel = shot.audioName?.substringBeforeLast('.') ?: "Dialog"
-                                            Text(
-                                                text = audioLabel,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Medium),
-                                                color = Color.White.copy(alpha = 0.9f),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier
-                                                    .align(Alignment.TopStart)
-                                                    .padding(horizontal = 4.dp, vertical = 1.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            }
-
-                            // F. SFX Track (auto-shown when SFX events exist; calm dark pills with subtle accent)
-                            if (hasAnySfx) {
-                            Spacer(modifier = Modifier.height(TRACK_GAP))
-                            Row(
-                                modifier = Modifier
-                                    .width(timelineWidthDp)
-                                    .height(SFX_TRACK_HEIGHT),
-                            ) {
-                                activeShots.forEach { (globalIdx, shot) ->
-                                    val shotDurMs = shot.durationMs.coerceAtLeast(500L)
-                                    val clipWidthDp = ((shotDurMs / 1000f) * dpPerSecond).dp
-                                    val isSelected = globalIdx == uiState.activeSceneIndex
-                                    val hasSfx = shot.sfxEvents.isNotEmpty()
-
-                                    Box(
-                                        modifier = Modifier
-                                            .width(clipWidthDp)
-                                            .fillMaxHeight()
-                                            .padding(horizontal = 1.dp)
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(if (hasSfx) YellowTintBg.copy(alpha = 0.32f) else TimelineTrackBg)
-                                            .border(
-                                                width = 0.5.dp,
-                                                color = if (hasSfx) SketchYellow.copy(alpha = 0.35f) else Color.Transparent,
-                                                shape = RoundedCornerShape(4.dp),
-                                            )
-                                            .clickable {
-                                                if (!isSelected) onSelectShot(globalIdx)
-                                                onJumpToTab(StudioTab.AUDIO)
-                                            },
-                                    ) {
-                                        if (hasSfx) {
-                                            shot.sfxEvents.forEach { ev ->
-                                                val frac = (ev.timeMs.toFloat() / shotDurMs.toFloat()).coerceIn(0f, 1f)
-                                                val maxOffsetDp = (clipWidthDp - 42.dp).coerceAtLeast(0.dp)
-                                                val offsetX = (clipWidthDp * frac - 4.dp).coerceIn(2.dp, maxOffsetDp)
-                                                Row(
+                                                Box(
                                                     modifier = Modifier
-                                                        .align(Alignment.CenterStart)
-                                                        .offset(x = offsetX)
-                                                        .clip(RoundedCornerShape(999.dp))
-                                                        .background(StudioSurfaceElevated)
-                                                        .border(0.6.dp, SketchYellow.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
-                                                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                                        .width(clipWidthDp)
+                                                        .fillMaxHeight()
+                                                        .padding(horizontal = 1.dp)
+                                                        .clip(RoundedCornerShape(5.dp))
+                                                        .border(
+                                                            width = if (isSelected) 1.5.dp else 0.5.dp,
+                                                            color = if (isSelected) PlayheadWhite else StudioOutline.copy(alpha = 0.7f),
+                                                            shape = RoundedCornerShape(5.dp),
+                                                        )
+                                                        .clickable {
+                                                            if (isSelected) showEditShotSheet = true
+                                                            else onSelectShot(globalIdx)
+                                                        }
+                                                        .testTag("shot_node_$globalIdx"),
                                                 ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Bolt,
-                                                        contentDescription = null,
-                                                        tint = SketchYellow,
-                                                        modifier = Modifier.size(8.5.dp),
+                                                    when {
+                                                        bgResId != null -> {
+                                                            val previewPainter = if (LocalInspectionMode.current) painterResource(bgResId) else null
+                                                            AsyncImage(
+                                                                model = bgResId,
+                                                                contentDescription = shot.title,
+                                                                placeholder = previewPainter,
+                                                                error = previewPainter,
+                                                                contentScale = ContentScale.Crop,
+                                                                modifier = Modifier.fillMaxSize(),
+                                                            )
+                                                        }
+                                                        shot.background == BackgroundPreset.GALLERY && !shot.customBgUri.isNullOrBlank() -> {
+                                                            AsyncImage(
+                                                                model = File(shot.customBgUri),
+                                                                contentDescription = shot.title,
+                                                                contentScale = ContentScale.Crop,
+                                                                modifier = Modifier.fillMaxSize(),
+                                                            )
+                                                        }
+                                                        else -> {
+                                                            Box(modifier = Modifier.fillMaxSize().background(bgFill))
+                                                        }
+                                                    }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .background(if (isSelected) ScrimMedium else ScrimDark),
                                                     )
-                                                    Text(
-                                                        text = ev.label,
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontSize = 8.sp,
-                                                            fontWeight = FontWeight.Medium,
-                                                        ),
-                                                        color = TextPrimary,
-                                                        maxLines = 1,
-                                                    )
+                                                    if (isSelected) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.CenterStart)
+                                                                .width(3.5.dp)
+                                                                .fillMaxHeight()
+                                                                .background(PlayheadWhite),
+                                                        )
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.CenterEnd)
+                                                                .width(3.5.dp)
+                                                                .fillMaxHeight()
+                                                                .background(PlayheadWhite),
+                                                        )
+                                                    }
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .padding(
+                                                                start = if (isSelected) 7.dp else 5.dp,
+                                                                end = if (isSelected) 7.dp else 5.dp,
+                                                                top = 2.dp,
+                                                                bottom = 2.dp,
+                                                            ),
+                                                        verticalArrangement = Arrangement.SpaceBetween,
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                        ) {
+                                                            Text(
+                                                                text = "%.1fs".format(shotDurMs / 1000f),
+                                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                                                                color = if (isSelected) SketchYellow else Color.White.copy(alpha = 0.85f),
+                                                                maxLines = 1,
+                                                            )
+                                                            if (shotHasFx || shotHasSticker) {
+                                                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                                    if (shotHasFx) {
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .size(4.5.dp)
+                                                                                .clip(CircleShape)
+                                                                                .background(CaptionTrackBorder),
+                                                                        )
+                                                                    }
+                                                                    if (shotHasSticker) {
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .size(4.5.dp)
+                                                                                .clip(CircleShape)
+                                                                                .background(HandleSky),
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                        Text(
+                                                            text = "${localIdx + 1}. ${shot.title}",
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                            color = Color.White,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
                                     }
-                                }
-                            }
-                            }
 
-                            // G. Optional BGM Track (calm green strip when music is active)
-                            if (hasBgm) {
-                                Spacer(modifier = Modifier.height(TRACK_GAP))
-                                val bgmLabel = buildString {
-                                    append(uiState.project.bgmName?.takeIf { it.isNotBlank() } ?: uiState.project.bgmPreset.label)
-                                    if (uiState.project.bgmAutoDuck) append(" · Duck")
+                                    // Slim docked `+` Add Shot square right after the last clip
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(start = 5.dp, top = RULER_HEIGHT + 5.dp)
+                                            .minimumInteractiveComponentSize()
+                                            .size(26.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(AddClipSurface)
+                                            .clickable(onClick = onAddShot)
+                                            .testTag("timeline_add_shot_button"),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = "Tambah shot baru",
+                                            tint = AddClipIcon,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width(trailingSpacerDp))
                                 }
+
                                 Box(
                                     modifier = Modifier
-                                        .width(timelineWidthDp)
-                                        .height(BGM_TRACK_HEIGHT)
-                                        .padding(horizontal = 1.dp)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(MintPlay.copy(alpha = 0.12f))
-                                        .border(0.5.dp, MintPlay.copy(alpha = 0.42f), RoundedCornerShape(4.dp))
-                                        .clickable { onJumpToTab(StudioTab.AUDIO) },
+                                        .fillMaxWidth()
+                                        .height(0.5.dp)
+                                        .background(StudioOutlineSubtle),
+                                )
+
+                                // B. VERTICALLY SCROLLABLE Separated Multi-Track Lanes (synced horizontally!)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = maxTracksHeight)
+                                        .verticalScroll(verticalScrollState)
+                                        .padding(top = TRACK_GAP, bottom = 4.dp),
                                 ) {
                                     Row(
                                         modifier = Modifier
-                                            .align(Alignment.CenterStart)
-                                            .padding(horizontal = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                            .fillMaxWidth()
+                                            .horizontalScroll(scrollState, enabled = !isPinching),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.MusicNote,
-                                            contentDescription = null,
-                                            tint = MintPlay.copy(alpha = 0.9f),
-                                            modifier = Modifier.size(9.5.dp),
-                                        )
-                                        Text(
-                                            text = bgmLabel,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = 8.5.sp,
-                                                fontWeight = FontWeight.Medium,
-                                            ),
-                                            color = MintPlay.copy(alpha = 0.92f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                        Spacer(modifier = Modifier.width(PLAYHEAD_START_OFFSET))
+
+                                        Column(modifier = Modifier.width(timelineWidthDp)) {
+                                            // 1. Teks / Subtitle Lane
+                                            if (showTextLane) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .width(timelineWidthDp)
+                                                        .height(TEXT_TRACK_HEIGHT),
+                                                ) {
+                                                    activeShots.forEach { (globalIdx, shot) ->
+                                                        val shotDurMs = shot.durationMs.coerceAtLeast(500L)
+                                                        val clipWidthDp = ((shotDurMs / 1000f) * dpPerSecond).dp
+                                                        val hasCaption = shot.caption.isNotBlank()
+                                                        val isSelected = globalIdx == uiState.activeSceneIndex
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .width(clipWidthDp)
+                                                                .fillMaxHeight()
+                                                                .padding(horizontal = 1.dp)
+                                                                .clip(RoundedCornerShape(4.dp))
+                                                                .background(if (hasCaption) CaptionTrackBg else TimelineTrackBg)
+                                                                .border(
+                                                                    width = 0.5.dp,
+                                                                    color = if (hasCaption) CaptionTrackBorder.copy(alpha = 0.55f) else Color.Transparent,
+                                                                    shape = RoundedCornerShape(4.dp),
+                                                                )
+                                                                .clickable {
+                                                                    if (!isSelected) onSelectShot(globalIdx)
+                                                                    onJumpToTab(StudioTab.DIALOG)
+                                                                },
+                                                        ) {
+                                                            if (hasCaption) {
+                                                                Text(
+                                                                    text = shot.caption,
+                                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                                    color = TextPrimary.copy(alpha = 0.92f),
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                    modifier = Modifier
+                                                                        .align(Alignment.CenterStart)
+                                                                        .padding(horizontal = 5.dp),
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(TRACK_GAP))
+                                            }
+
+                                            // 2. FX / Screen Effects Lane
+                                            if (showFxLane) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .width(timelineWidthDp)
+                                                        .height(FX_TRACK_HEIGHT),
+                                                ) {
+                                                    activeShots.forEach { (globalIdx, shot) ->
+                                                        val shotDurMs = shot.durationMs.coerceAtLeast(500L)
+                                                        val clipWidthDp = ((shotDurMs / 1000f) * dpPerSecond).dp
+                                                        val screenFx = shot.activeVfx.filterNot { it.isHeadVfx }
+                                                        val isSelected = globalIdx == uiState.activeSceneIndex
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .width(clipWidthDp)
+                                                                .fillMaxHeight()
+                                                                .padding(horizontal = 1.dp)
+                                                                .clip(RoundedCornerShape(4.dp))
+                                                                .background(
+                                                                    if (screenFx.isNotEmpty()) CaptionTrackBorder.copy(alpha = 0.16f) else TimelineTrackBg,
+                                                                )
+                                                                .border(
+                                                                    width = 0.5.dp,
+                                                                    color = if (screenFx.isNotEmpty()) CaptionTrackBorder.copy(alpha = 0.5f) else Color.Transparent,
+                                                                    shape = RoundedCornerShape(4.dp),
+                                                                )
+                                                                .clickable {
+                                                                    if (!isSelected) onSelectShot(globalIdx)
+                                                                    onJumpToTab(StudioTab.FX)
+                                                                },
+                                                        ) {
+                                                            if (screenFx.isNotEmpty()) {
+                                                                Text(
+                                                                    text = screenFx.joinToString(" · ") { it.label },
+                                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                                                                    color = CaptionTrackIcon,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                    modifier = Modifier
+                                                                        .align(Alignment.CenterStart)
+                                                                        .padding(horizontal = 5.dp),
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(TRACK_GAP))
+                                            }
+
+                                            // 3. Dedicated Keyframe Lanes (Pose | Kamera | Ekspresi — zero diamond stacking!)
+                                            visibleKfLanes.forEach { laneKind ->
+                                                val laneColor = when (laneKind) {
+                                                    KeyframeLaneKind.POSE -> SketchYellow.copy(alpha = 0.9f)
+                                                    KeyframeLaneKind.CAMERA -> HandleSky.copy(alpha = 0.9f)
+                                                    KeyframeLaneKind.EXPR -> ElectricCoral.copy(alpha = 0.9f)
+                                                }
+                                                val targetTab = if (laneKind == KeyframeLaneKind.CAMERA) StudioTab.CAMERA else StudioTab.ANIM
+                                                Row(
+                                                    modifier = Modifier
+                                                        .width(timelineWidthDp)
+                                                        .height(KF_TRACK_HEIGHT),
+                                                ) {
+                                                    activeShots.forEach { (globalIdx, shot) ->
+                                                        val shotDurMs = shot.durationMs.coerceAtLeast(500L)
+                                                        val clipWidthDp = ((shotDurMs / 1000f) * dpPerSecond).dp
+                                                        val isSelected = globalIdx == uiState.activeSceneIndex
+                                                        val laneCues = shot.cues.filter { laneKind in classifyCueLanes(it) }
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .width(clipWidthDp)
+                                                                .fillMaxHeight()
+                                                                .padding(horizontal = 1.dp)
+                                                                .clip(RoundedCornerShape(4.dp))
+                                                                .background(TimelineTrackBg)
+                                                                .clickable {
+                                                                    if (!isSelected) onSelectShot(globalIdx)
+                                                                    onJumpToTab(targetTab)
+                                                                },
+                                                        ) {
+                                                            if (laneCues.isNotEmpty()) {
+                                                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                                                    val r = 3.5.dp.toPx()
+                                                                    val cy = size.height / 2f
+                                                                    laneCues.forEach { cue ->
+                                                                        val cx = (cue.timeMs.toFloat() / shotDurMs.toFloat()).coerceIn(0f, 1f) * size.width
+                                                                        val isAtHead = isSelected && abs(cue.timeMs - uiState.playheadMs) <= 160L
+                                                                        val diamond = Path().apply {
+                                                                            moveTo(cx, cy - r)
+                                                                            lineTo(cx + r, cy)
+                                                                            lineTo(cx, cy + r)
+                                                                            lineTo(cx - r, cy)
+                                                                            close()
+                                                                        }
+                                                                        drawPath(diamond, color = if (isAtHead) PlayheadWhite else laneColor)
+                                                                        drawPath(diamond, color = TimelineBg, style = Stroke(width = 0.8.dp.toPx()))
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(TRACK_GAP))
+                                            }
+
+                                            // 4. Suara Dialog / Voiceover Waveform Lane
+                                            if (showVoiceLane) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .width(timelineWidthDp)
+                                                        .height(VOICE_TRACK_HEIGHT),
+                                                ) {
+                                                    activeShots.forEach { (globalIdx, shot) ->
+                                                        val shotDurMs = shot.durationMs.coerceAtLeast(500L)
+                                                        val clipWidthDp = ((shotDurMs / 1000f) * dpPerSecond).dp
+                                                        val isSelected = globalIdx == uiState.activeSceneIndex
+                                                        val hasAudio = !shot.audioPath.isNullOrBlank()
+                                                        val bars = uiState.waveformMap[shot.id]
+                                                            ?: if (isSelected) uiState.waveformBars else emptyList()
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .width(clipWidthDp)
+                                                                .fillMaxHeight()
+                                                                .padding(horizontal = 1.dp)
+                                                                .clip(RoundedCornerShape(4.dp))
+                                                                .background(if (hasAudio) AudioTrackBg else TimelineTrackBg)
+                                                                .border(
+                                                                    width = 0.5.dp,
+                                                                    color = if (hasAudio) AudioTrackBorder.copy(alpha = 0.55f) else Color.Transparent,
+                                                                    shape = RoundedCornerShape(4.dp),
+                                                                )
+                                                                .clickable {
+                                                                    if (!isSelected) onSelectShot(globalIdx)
+                                                                    onJumpToTab(StudioTab.DIALOG)
+                                                                },
+                                                        ) {
+                                                            if (hasAudio) {
+                                                                Canvas(
+                                                                    modifier = Modifier
+                                                                        .fillMaxSize()
+                                                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                                                ) {
+                                                                    val drawBars = bars.ifEmpty {
+                                                                        List(20) { i -> 0.25f + ((i * 17) % 6) * 0.11f }
+                                                                    }
+                                                                    val step = size.width / drawBars.size.toFloat()
+                                                                    val barW = (step * 0.5f).coerceAtLeast(1.8f)
+                                                                    drawBars.forEachIndexed { idx, amp ->
+                                                                        val h = (size.height * amp.coerceIn(0.18f, 1f)).coerceAtLeast(2f)
+                                                                        drawRoundRect(
+                                                                            color = AudioTrackBorder.copy(alpha = 0.72f),
+                                                                            topLeft = Offset(idx * step + (step - barW) / 2f, size.height - h),
+                                                                            size = Size(barW, h),
+                                                                            cornerRadius = CornerRadius(1.5f, 1.5f),
+                                                                        )
+                                                                    }
+                                                                }
+                                                                val audioLabel = shot.audioName?.substringBeforeLast('.') ?: "Dialog"
+                                                                Text(
+                                                                    text = audioLabel,
+                                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                                        fontSize = 8.sp,
+                                                                        fontWeight = FontWeight.Medium,
+                                                                    ),
+                                                                    color = Color.White.copy(alpha = 0.9f),
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                    modifier = Modifier
+                                                                        .align(Alignment.TopStart)
+                                                                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(TRACK_GAP))
+                                            }
+
+                                            // 5. Auto-Stacked Anti-Overlap SFX Lanes!
+                                            if (showSfxLanes) {
+                                                packedSfxLanes.forEach { laneItems ->
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .width(timelineWidthDp)
+                                                            .height(SFX_TRACK_HEIGHT)
+                                                            .padding(horizontal = 1.dp)
+                                                            .clip(RoundedCornerShape(4.dp))
+                                                            .background(TimelineTrackBg)
+                                                            .clickable { onJumpToAudioSubTab(0) },
+                                                    ) {
+                                                        laneItems.forEach { item ->
+                                                            val pillWidthDp = (item.endDp - item.startDp).dp
+                                                            val clampedOffset = item.startDp
+                                                                .coerceIn(1f, (timelineWidthDp.value - (item.endDp - item.startDp)).coerceAtLeast(1f))
+                                                                .dp
+                                                            Row(
+                                                                modifier = Modifier
+                                                                    .align(Alignment.CenterStart)
+                                                                    .offset(x = clampedOffset)
+                                                                    .width(pillWidthDp)
+                                                                    .height(17.dp)
+                                                                    .clip(RoundedCornerShape(4.dp))
+                                                                    .background(StudioSurfaceElevated)
+                                                                    .border(
+                                                                        width = 0.6.dp,
+                                                                        color = SketchYellow.copy(alpha = 0.6f),
+                                                                        shape = RoundedCornerShape(4.dp),
+                                                                    )
+                                                                    .clickable {
+                                                                        onSelectShot(item.globalShotIndex)
+                                                                        onSeek(item.timeMs)
+                                                                        onJumpToAudioSubTab(0)
+                                                                    }
+                                                                    .padding(horizontal = 4.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Rounded.Bolt,
+                                                                    contentDescription = null,
+                                                                    tint = SketchYellow,
+                                                                    modifier = Modifier.size(9.dp),
+                                                                )
+                                                                Text(
+                                                                    text = item.label,
+                                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                                        fontSize = 8.sp,
+                                                                        fontWeight = FontWeight.Medium,
+                                                                    ),
+                                                                    color = TextPrimary,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                    Spacer(modifier = Modifier.height(TRACK_GAP))
+                                                }
+                                            }
+
+                                            // 6. BGM Continuous Track
+                                            if (showBgmLane) {
+                                                val bgmLabel = buildString {
+                                                    append(uiState.project.bgmName?.takeIf { it.isNotBlank() } ?: uiState.project.bgmPreset.label)
+                                                    if (uiState.project.bgmAutoDuck) append(" · Duck")
+                                                }
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(timelineWidthDp)
+                                                        .height(BGM_TRACK_HEIGHT)
+                                                        .padding(horizontal = 1.dp)
+                                                        .clip(RoundedCornerShape(4.dp))
+                                                        .background(MintPlay.copy(alpha = 0.14f))
+                                                        .border(0.5.dp, MintPlay.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                                                        .clickable { onJumpToAudioSubTab(1) },
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .align(Alignment.CenterStart)
+                                                            .padding(horizontal = 6.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.MusicNote,
+                                                            contentDescription = null,
+                                                            tint = MintPlay.copy(alpha = 0.9f),
+                                                            modifier = Modifier.size(10.dp),
+                                                        )
+                                                        Text(
+                                                            text = bgmLabel,
+                                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                                fontSize = 8.5.sp,
+                                                                fontWeight = FontWeight.Medium,
+                                                            ),
+                                                            color = MintPlay.copy(alpha = 0.92f),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(TRACK_GAP))
+                                            }
+
+                                            // 7. Quick-add row for any missing tracks in current filter
+                                            if (hasQuickAddRow) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .height(QUICK_ADD_ROW_HEIGHT)
+                                                        .padding(start = 2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                ) {
+                                                    if (showQuickText) {
+                                                        QuickTrackAddPill(
+                                                            label = "+ Teks",
+                                                            tint = CaptionTrackIcon,
+                                                            tag = "track_dialog_chip",
+                                                            onClick = { onJumpToTab(StudioTab.DIALOG) },
+                                                        )
+                                                    }
+                                                    if (showQuickFx) {
+                                                        QuickTrackAddPill(
+                                                            label = "+ FX",
+                                                            tint = CaptionTrackBorder,
+                                                            tag = "track_fx_chip",
+                                                            onClick = { onJumpToTab(StudioTab.FX) },
+                                                        )
+                                                    }
+                                                    if (showQuickVoice) {
+                                                        QuickTrackAddPill(
+                                                            label = "+ Suara",
+                                                            tint = AudioTrackBorder,
+                                                            tag = "track_voice_chip",
+                                                            onClick = { onJumpToTab(StudioTab.DIALOG) },
+                                                        )
+                                                    }
+                                                    if (showQuickSfx) {
+                                                        QuickTrackAddPill(
+                                                            label = "+ SFX",
+                                                            tint = SketchYellow.copy(alpha = 0.85f),
+                                                            tag = "track_sfx_chip",
+                                                            onClick = { onJumpToAudioSubTab(0) },
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Spacer(modifier = Modifier.width(trailingSpacerDp + 31.dp))
                                     }
                                 }
                             }
 
-                            // H. Single slim CapCut-style quick-add row for any empty tracks
-                            if (hasMissingQuickTracks) {
-                                Spacer(modifier = Modifier.height(TRACK_GAP))
-                                Row(
+                            // Continuous Fixed Left-Anchored Playhead spanning sticky Shot + scrollable lanes
+                            Canvas(modifier = Modifier.matchParentSize()) {
+                                val cx = PLAYHEAD_START_OFFSET.toPx()
+                                val capR = 3.2.dp.toPx()
+                                val lineTop = 3.5.dp.toPx()
+                                val cap = Path().apply {
+                                    moveTo(cx - capR, lineTop - capR)
+                                    lineTo(cx + capR, lineTop - capR)
+                                    lineTo(cx, lineTop + capR)
+                                    close()
+                                }
+                                drawPath(cap, color = PlayheadWhite)
+                                drawLine(
+                                    color = PlayheadWhite,
+                                    start = Offset(cx, lineTop),
+                                    end = Offset(cx, size.height),
+                                    strokeWidth = 1.5.dp.toPx(),
+                                )
+                            }
+
+                            // Compact zoom badge (tap to reset to 1.0x)
+                            val zoomRatio = dpPerSecond / DEFAULT_DP_PER_SECOND
+                            if (isPinching || abs(zoomRatio - 1f) > 0.05f) {
+                                Box(
                                     modifier = Modifier
-                                        .height(QUICK_ADD_ROW_HEIGHT)
-                                        .padding(start = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        .align(Alignment.TopEnd)
+                                        .padding(end = 6.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 20.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(
+                                            if (isPinching) SketchYellow else StudioSurfaceElevated.copy(alpha = 0.92f),
+                                        )
+                                        .border(
+                                            width = 0.75.dp,
+                                            color = if (isPinching) SketchYellow else StudioOutline,
+                                            shape = RoundedCornerShape(999.dp),
+                                        )
+                                        .clickable(enabled = !isPinching) { dpPerSecond = DEFAULT_DP_PER_SECOND }
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                        .testTag("timeline_zoom_badge"),
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    if (!hasAnyCaptions) {
-                                        QuickTrackAddPill(
-                                            label = "+ Teks",
-                                            tint = CaptionTrackIcon,
-                                            tag = "track_dialog_chip",
-                                            onClick = { onJumpToTab(StudioTab.DIALOG) },
-                                        )
-                                    }
-                                    if (!hasAnyVoice) {
-                                        QuickTrackAddPill(
-                                            label = "+ Suara",
-                                            tint = AudioTrackBorder,
-                                            tag = "track_voice_chip",
-                                            onClick = { onJumpToTab(StudioTab.DIALOG) },
-                                        )
-                                    }
-                                    if (!hasAnySfx) {
-                                        QuickTrackAddPill(
-                                            label = "+ SFX",
-                                            tint = SketchYellow.copy(alpha = 0.85f),
-                                            tag = "track_sfx_chip",
-                                            onClick = { onJumpToTab(StudioTab.AUDIO) },
-                                        )
-                                    }
+                                    Text(
+                                        text = "%.1f×".format(zoomRatio),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = if (isPinching) OnSketchYellow else TextPrimary,
+                                        maxLines = 1,
+                                    )
                                 }
                             }
-                        }
-
-                        // Docked slim CapCut-style `+` Add Shot square right after the last clip
-                        Box(
-                            modifier = Modifier
-                                .padding(start = 5.dp, top = RULER_HEIGHT + 5.dp)
-                                .minimumInteractiveComponentSize()
-                                .size(26.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(AddClipSurface)
-                                .clickable(onClick = onAddShot)
-                                .testTag("timeline_add_shot_button"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "Tambah shot baru",
-                                tint = AddClipIcon,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-
-                        // Trailing spacer so the very end of the last clip can scroll under the left playhead
-                        Spacer(modifier = Modifier.width((viewportWidthDp - PLAYHEAD_START_OFFSET - 32.dp).coerceAtLeast(16.dp)))
-                    }
-
-                    // Slim Fixed Left-Anchored Playhead Line + Cap
-                    Canvas(modifier = Modifier.matchParentSize()) {
-                        val cx = PLAYHEAD_START_OFFSET.toPx()
-                        val capR = 3.2.dp.toPx()
-                        val lineTop = 3.5.dp.toPx()
-                        val cap = Path().apply {
-                            moveTo(cx - capR, lineTop - capR)
-                            lineTo(cx + capR, lineTop - capR)
-                            lineTo(cx, lineTop + capR)
-                            close()
-                        }
-                        drawPath(cap, color = PlayheadWhite)
-                        drawLine(
-                            color = PlayheadWhite,
-                            start = Offset(cx, lineTop),
-                            end = Offset(cx, size.height),
-                            strokeWidth = 1.5.dp.toPx(),
-                        )
-                    }
-
-                    // Compact zoom badge (shown while pinching or zoomed away from 1.0x; tap to reset)
-                    val zoomRatio = dpPerSecond / DEFAULT_DP_PER_SECOND
-                    if (isPinching || abs(zoomRatio - 1f) > 0.05f) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(end = 6.dp)
-                                .minimumInteractiveComponentSize()
-                                .heightIn(min = 20.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(
-                                    if (isPinching) SketchYellow else StudioSurfaceElevated.copy(alpha = 0.92f),
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isPinching) SketchYellow else StudioOutline,
-                                    shape = RoundedCornerShape(999.dp),
-                                )
-                                .clickable(enabled = !isPinching) { dpPerSecond = DEFAULT_DP_PER_SECOND }
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                                .testTag("timeline_zoom_badge"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "%.1f×".format(zoomRatio),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = if (isPinching) OnSketchYellow else TextPrimary,
-                                maxLines = 1,
-                            )
                         }
                     }
                 }
-            }
             }
         }
     }
@@ -1174,9 +1477,10 @@ fun PlaybackTimelineBar(
 
 @Composable
 private fun TrackRailHeader(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
+    label: String?,
     tint: Color,
-    height: androidx.compose.ui.unit.Dp,
+    height: Dp,
     contentDescription: String,
     onClick: () -> Unit,
     tag: String,
@@ -1189,12 +1493,35 @@ private fun TrackRailHeader(
             .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(13.dp),
-        )
+        if (label != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = tint,
+                    modifier = Modifier.size(9.5.dp),
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 7.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = tint,
+                    maxLines = 1,
+                )
+            }
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(13.dp),
+            )
+        }
     }
 }
 
@@ -1230,7 +1557,7 @@ private fun QuickTrackAddPill(
 @Composable
 private fun TimelineRuler(
     totalDurationMs: Long,
-    widthDp: androidx.compose.ui.unit.Dp,
+    widthDp: Dp,
     dpPerSecond: Float,
 ) {
     val totalSec = (totalDurationMs / 1000f).coerceAtLeast(0.5f)
@@ -1257,7 +1584,6 @@ private fun TimelineRuler(
             .height(RULER_HEIGHT),
     ) {
         val pxPerSec = with(density) { dpPerSecond.dp.toPx() }
-        // Choose readable tick/label intervals based on current zoom density
         val minorMs: Int
         val majorEvery: Int
         when {

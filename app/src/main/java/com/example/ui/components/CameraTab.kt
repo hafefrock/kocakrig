@@ -90,19 +90,21 @@ fun CameraTabContent(
         // Single sleek top action row: Mode Kamera + Reset + KF ◆
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (uiState.isCameraMode) HandleSky else StudioSurfaceElevated)
-                    .border(
-                        width = if (uiState.isCameraMode) 1.5.dp else 1.dp,
-                        color = if (uiState.isCameraMode) HandleSky else StudioOutline,
-                        shape = RoundedCornerShape(9.dp),
+                    .heightIn(min = 38.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (uiState.isCameraMode) HandleSky.copy(alpha = 0.2f) else StudioSurfaceElevated.copy(alpha = 0.65f))
+                    .then(
+                        if (uiState.isCameraMode) {
+                            Modifier.border(0.75.dp, HandleSky.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
+                        } else {
+                            Modifier
+                        },
                     )
                     .clickable(onClick = viewModel::toggleCameraMode)
                     .testTag("toggle_camera_mode_button"),
@@ -111,18 +113,18 @@ fun CameraTabContent(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.OpenWith,
                         contentDescription = null,
-                        tint = if (uiState.isCameraMode) StudioBg else HandleSky,
-                        modifier = Modifier.size(16.dp),
+                        tint = HandleSky,
+                        modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = if (uiState.isCameraMode) "Kamera: AKTIF" else "Mode Kamera",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (uiState.isCameraMode) StudioBg else TextPrimary,
+                        text = if (uiState.isCameraMode) "Kamera Aktif" else "Mode Kamera",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (uiState.isCameraMode) HandleSky else TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -131,27 +133,23 @@ fun CameraTabContent(
 
             IconButton(
                 onClick = viewModel::resetCamera,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(StudioSurfaceElevated)
-                    .border(1.dp, StudioOutline, RoundedCornerShape(9.dp))
-                    .testTag("reset_cam_button"),
+                modifier = Modifier.testTag("reset_cam_button"),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = if (camCues.isNotEmpty()) "Reset kamera dan keyframe" else "Reset kamera",
-                    tint = TextPrimary,
-                    modifier = Modifier.size(18.dp),
+                    tint = TextSecondary,
+                    modifier = Modifier.size(17.dp),
                 )
             }
 
             CompactActionButton(
                 label = "KF ◆",
                 icon = Icons.Rounded.Add,
-                bgColor = HandleSky,
-                fgColor = StudioBg,
+                bgColor = HandleSky.copy(alpha = 0.18f),
+                fgColor = HandleSky,
                 onClick = viewModel::addCameraKeyframeAtPlayhead,
-                modifier = Modifier.widthIn(min = 78.dp),
+                modifier = Modifier.widthIn(min = 72.dp),
                 tag = "save_cam_kf_button",
             )
         }

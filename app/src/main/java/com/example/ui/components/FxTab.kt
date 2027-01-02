@@ -91,77 +91,65 @@ fun FxTabContent(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // Summary + reset row
+        // Slim single-line summary + reset row
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Surface(
-                color = StudioSurfaceElevated,
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, StudioOutline),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = SketchYellow,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = if (activeScreenVfx.isEmpty()) {
-                            "${screenVfx.size} efek · ketuk untuk aktifkan"
-                        } else {
-                            "${activeScreenVfx.size} efek aktif di shot ini"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = SketchYellow,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = if (activeScreenVfx.isEmpty()) {
+                        "${screenVfx.size} efek · ketuk untuk aktifkan"
+                    } else {
+                        "${activeScreenVfx.size} efek aktif"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (activeScreenVfx.isEmpty()) TextSecondary else SketchYellow,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
             if (activeScreenVfx.isNotEmpty()) {
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .height(48.dp)
                         .clickable {
                             activeScreenVfx.forEach { viewModel.toggleVfx(it) }
                         }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                         .testTag("reset_all_vfx"),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Surface(
-                        color = StudioSurfaceElevated,
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, StudioOutline),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Lepas semua efek",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = "Lepas",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextSecondary,
-                                maxLines = 1,
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Lepas semua efek",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            text = "Lepas",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            maxLines = 1,
+                        )
                     }
                 }
             }

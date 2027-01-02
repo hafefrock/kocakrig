@@ -129,15 +129,38 @@ fun StudioDock(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(StudioSurfaceElevated.copy(alpha = 0.42f))
-                        .border(width = 1.dp, color = StudioOutline.copy(alpha = 0.4f)),
+                        .background(StudioSurfaceElevated.copy(alpha = 0.34f)),
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(0.5.dp)
+                            .background(StudioOutline.copy(alpha = 0.45f)),
+                    )
+                    if (!alwaysExpanded) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.closeToolDrawer() }
+                                .padding(top = 5.dp, bottom = 2.dp)
+                                .testTag("drawer_collapse_handle"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(28.dp)
+                                    .height(3.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(StudioOutline.copy(alpha = 0.85f)),
+                            )
+                        }
+                    }
                     if (parentTab != null) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(StudioSurface)
-                                .padding(horizontal = 6.dp),
+                                .background(StudioSurface.copy(alpha = 0.7f))
+                                .padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(
@@ -145,7 +168,7 @@ fun StudioDock(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clip(RoundedCornerShape(7.dp))
                                     .clickable { viewModel.setTab(parentTab) }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
                                     .testTag("drawer_back_parent_tab"),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -154,7 +177,7 @@ fun StudioDock(
                                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                     contentDescription = "Kembali ke ${parentTab.label}",
                                     tint = SketchYellow,
-                                    modifier = Modifier.size(15.dp),
+                                    modifier = Modifier.size(14.dp),
                                 )
                                 Text(
                                     text = parentTab.label,
@@ -171,7 +194,7 @@ fun StudioDock(
                             .fillMaxWidth()
                             .then(if (!alwaysExpanded) Modifier.heightIn(max = maxDrawerHeight) else Modifier)
                             .verticalScroll(scrollState)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
                     ) {
                         AnimatedContent(
                             targetState = uiState.activeTab,
@@ -333,7 +356,7 @@ internal fun SubToggleBar(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 3.dp, vertical = 7.dp),
+                                .padding(horizontal = 2.dp, vertical = 5.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
