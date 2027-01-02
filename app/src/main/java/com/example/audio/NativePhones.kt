@@ -2,6 +2,7 @@ package com.example.audio
 
 import android.content.Context
 import android.util.LruCache
+import com.example.ai.ModelStore
 import com.example.model.MouthShape
 import java.io.File
 
@@ -9,11 +10,6 @@ import java.io.File
 object NativePhones {
     private val loaded = runCatching { System.loadLibrary("phones") }.isSuccess
     private val cache = LruCache<Int, IntArray>(16)
-    private val files = listOf(
-        "feat.params", "mdef", "means", "noisedict", "sendump",
-        "transition_matrices", "variances", "en-us-phone.lm.bin",
-    )
-
     private external fun find(modelDir: String, pcm: ShortArray): IntArray
 
     /** [frames] = potongan 50 ms berurutan pada laju [rate]; [shapes] = bentuk mulut per potongan. */
@@ -49,18 +45,8 @@ object NativePhones {
         }
     }
 
-    /** PocketSphinx butuh berkas biasa, jadi model disalin dari assets sekali saja. */
     private fun modelDir(context: Context): String {
-        val dir = File(context.filesDir, "phones-5.0.3")
-        dir.mkdirs()
-        files.forEach { name ->
-            val target = File(dir, name)
-            if (!target.exists()) {
-                val temp = File(dir, "$name.tmp")
-                context.assets.open("phones/$name").use { input -> temp.outputStream().use { input.copyTo(it) } }
-                check(temp.renameTo(target))
-            }
-        }
-        return dir.absolutePath
+        check(ModelStore.ensure(context, ModelStore.phones, askOnce = true)) { "Model lip-sync belum diunduh" }
+        return File(context.filesDir, "phones-5.0.3").absolutePath
     }
 }

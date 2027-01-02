@@ -42,7 +42,8 @@ Tanda `[x]` berarti sudah masuk kode dan lolos build. **Belum semuanya diuji di 
   - [x] **Jiplak gambar** (*auto-trace* foto/sketsa) dan perapian tepi potong latar (OpenCV)
 - [ ] **Auto-Color & Cel-Shading AI (`.onnx`):** Mewarnai dan menambahkan bayangan kartun otomatis pada gambar garis hitam-putih dari beberapa titik warna petunjuk.
   - [x] Versi tanpa AI di layar Gambar: titik warna, isi otomatis, dan bayangan kartun
-  - [ ] Model `.onnx` (hanya kalau versi tanpa AI kurang)
+  - [x] Model `.onnx` (SketchColorization): tombol Warnai AI di layar Gambar
+- [x] Semua model AI diunduh dari dalam aplikasi, tidak ikut di APK
 
 ## Catatan
 

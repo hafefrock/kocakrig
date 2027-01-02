@@ -250,6 +250,7 @@ fun KocakRigStudioApp(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { innerPadding ->
+        com.example.ai.ModelDownloadDialog()
         AnimatedContent(
             targetState = uiState.currentScreen,
             transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },

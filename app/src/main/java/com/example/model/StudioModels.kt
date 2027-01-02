@@ -570,6 +570,8 @@ data class DrawStroke(
     val layer: Int = 0,
     /** Alpha lock: hanya mewarnai piksel yang sudah terisi di lapisannya. */
     val lock: Boolean = false,
+    /** Khusus brush "image": berkas gambar selebar kertas. */
+    val image: String = "",
     /** Khusus brush "fill": jumlah titik tiap cincin kontur di dalam points. */
     val rings: List<Int> = emptyList(),
 )

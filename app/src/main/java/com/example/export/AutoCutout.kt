@@ -2,6 +2,7 @@ package com.example.export
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
+import com.example.ai.ModelStore
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -102,7 +103,8 @@ internal object AutoCutout {
         }
 
         val env = OrtEnvironment.getEnvironment()
-        val model = context.assets.open("u2netp.onnx").use { it.readBytes() }
+        check(ModelStore.ensure(context, ModelStore.cutout)) { "Model cutout belum diunduh" }
+        val model = ModelStore.file(context, ModelStore.cutout).absolutePath
         val shape = longArrayOf(1, 3, SIZE.toLong(), SIZE.toLong())
         env.createSession(model).use { session ->
             OnnxTensor.createTensor(env, FloatBuffer.wrap(data), shape).use { tensor ->

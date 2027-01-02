@@ -99,6 +99,8 @@ object DrawingRenderer {
     }
 
     /** Coretan satu lapisan. Kanvasnya harus lapisan tersendiri kalau ada coretan alpha lock. */
+    private val images = android.util.LruCache<String, android.graphics.Bitmap>(6)
+
     internal fun drawStrokes(canvas: Canvas, strokes: List<DrawStroke>, stageW: Float, stageH: Float) {
         if (strokes.isEmpty()) return
         if (NativePencil.needsLayer(strokes)) {
@@ -115,7 +117,13 @@ object DrawingRenderer {
             val pts = stroke.points
             if (pts.isEmpty()) continue
             val locked = if (stroke.lock) canvas.saveLayer(null, atop) else -1
-            if (stroke.brush == "fill") {
+            if (stroke.brush == "image") {
+                val picture = images.get(stroke.image)
+                    ?: android.graphics.BitmapFactory.decodeFile(stroke.image)?.also { images.put(stroke.image, it) }
+                picture?.let {
+                    canvas.drawBitmap(it, null, android.graphics.RectF(0f, 0f, stageW, stageH), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+                }
+            } else if (stroke.brush == "fill") {
                 paint.color = stroke.colorHex.toInt()
                 paint.style = Paint.Style.FILL
                 canvas.drawPath(fillPath(stroke, stageW, stageH), paint)

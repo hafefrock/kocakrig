@@ -81,7 +81,7 @@ internal fun fillArea(scene: SceneState, tap: DrawStroke, ratio: Float): DrawStr
     val h = if (ratio >= 1f) (FILL_RASTER / ratio).toInt() else FILL_RASTER
     val hidden = scene.drawLayers.filter { it.hidden }.map { it.id }.toSet()
     val lines = scene.strokes.filter {
-        it.brush != "fill" && it.brush != "smudge" && !it.lock && it.layer !in hidden
+        it.brush != "fill" && it.brush != "smudge" && it.brush != "image" && !it.lock && it.layer !in hidden
     }
     val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     DrawingRenderer.drawStrokes(Canvas(bitmap), lines, w.toFloat(), h.toFloat())
@@ -107,7 +107,7 @@ internal fun fillArea(scene: SceneState, tap: DrawStroke, ratio: Float): DrawStr
 /** Isian ditaruh di bawah garis lapisannya, di atas isian yang lebih lama. */
 internal fun insertFill(strokes: List<DrawStroke>, fill: DrawStroke): List<DrawStroke> {
     val lastFill = strokes.indexOfLast { it.layer == fill.layer && it.brush == "fill" }
-    val firstLine = strokes.indexOfFirst { it.layer == fill.layer }
+    val firstLine = strokes.indexOfFirst { it.layer == fill.layer && it.brush != "image" }
     val at = when {
         lastFill >= 0 -> lastFill + 1
         firstLine >= 0 -> firstLine

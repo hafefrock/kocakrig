@@ -62,6 +62,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.ai.AiColor
+import com.example.ai.ModelStore
 import com.example.model.DrawLayer
 import com.example.model.DrawStroke
 import com.example.model.SceneState
@@ -155,7 +157,8 @@ private object GambarStore {
                             .put("points", JSONArray(s.points.flatMap { listOf(it.x.toDouble(), it.y.toDouble()) }))
                             .put("rings", JSONArray(s.rings))
                             .put("layer", s.layer)
-                            .put("lock", s.lock),
+                            .put("lock", s.lock)
+                            .put("image", s.image),
                     )
                 }
                 val temp = File(dir(app), "$id.tmp")
@@ -191,6 +194,7 @@ private object GambarStore {
                 rings = List(r.length()) { r.getInt(it) },
                 layer = o.optInt("layer"),
                 lock = o.optBoolean("lock"),
+                image = o.optString("image"),
             )
         }
         Doc(strokes, layers.ifEmpty { listOf(DrawLayer()) })
@@ -355,9 +359,9 @@ fun GambarScreen(
         when (tool) {
             1 -> {
                 // Penghapus hanya mengenai lapisan aktif
-                val mine = doc.strokes.filter { it.layer == layer.id }
+                val mine = doc.strokes.filter { it.layer == layer.id && it.brush != "image" }
                 val kept = eraseStrokes(mine, stroke, ratio).toSet()
-                setStrokes(doc.strokes.filter { it.layer != layer.id || it in kept })
+                setStrokes(doc.strokes.filter { it.layer != layer.id || it.brush == "image" || it in kept })
             }
             2 -> {
                 val hidden = doc.layers.filter { it.hidden }.map { it.id }.toSet()
@@ -380,7 +384,7 @@ fun GambarScreen(
             return
         }
         val hidden = source.layers.filter { it.hidden }.map { it.id }.toSet()
-        val lines = source.strokes.filter { it.brush != "fill" && it.brush != "smudge" && !it.lock && it.layer !in hidden }
+        val lines = source.strokes.filter { it.brush != "fill" && it.brush != "smudge" && it.brush != "image" && !it.lock && it.layer !in hidden }
         val direction = light
         busy = true
         scope.launch {
@@ -394,6 +398,49 @@ fun GambarScreen(
                 setStrokes(fills.fold(source.strokes) { all, fill -> insertFill(all, fill) })
                 hints = emptyList()
             }
+        }
+    }
+
+    fun colorizeAi() {
+        val source = doc
+        val layer = activeLayer().id
+        val targets = hints.filter { it.layer == layer }
+        if (targets.isEmpty()) {
+            onMessage("Ketuk dulu beberapa titik warna.")
+            return
+        }
+        val hidden = source.layers.filter { it.hidden }.map { it.id }.toSet()
+        val lines = source.strokes.filter {
+            it.brush != "fill" && it.brush != "smudge" && it.brush != "image" && !it.lock && it.layer !in hidden
+        }
+        busy = true
+        scope.launch {
+            val path = withContext(Dispatchers.IO) {
+                runCatching {
+                    val app = context.applicationContext
+                    if (!ModelStore.ensure(app, ModelStore.color)) return@runCatching null
+                    val paper = renderPaper(Doc(lines), AndroidColor.WHITE)
+                    val result = AiColor.colorize(
+                        app, paper,
+                        targets.map { AiColor.Hint(it.points.first().x, it.points.first().y, it.colorHex.toInt()) },
+                    )
+                    paper.recycle()
+                    val file = File(File(app.filesDir, "gambar/ai").apply { mkdirs() }, "${System.currentTimeMillis()}.png")
+                    FileOutputStream(file).use { result.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    result.recycle()
+                    file.absolutePath
+                }.onFailure { error ->
+                    withContext(Dispatchers.Main) { onMessage("AI gagal: ${error.message ?: "memori tidak cukup"}") }
+                }.getOrNull()
+            }
+            busy = false
+            if (path == null || doc != source) return@launch
+            val picture = DrawStroke(
+                points = listOf(Vec2(0f, 0f), Vec2(1f, 1f)), width = 0f, brush = "image", layer = layer, image = path,
+            )
+            val at = source.strokes.indexOfFirst { it.layer == layer }.let { if (it < 0) source.strokes.size else it }
+            setStrokes(source.strokes.subList(0, at) + picture + source.strokes.subList(at, source.strokes.size))
+            hints = emptyList()
         }
     }
 
@@ -673,6 +720,7 @@ fun GambarScreen(
                 StudioChip(lightName, light != 0, { light = when (light) { -1 -> 1; 1 -> 0; else -> -1 } }, Modifier.weight(1f))
                 StudioChip("Hapus titik", false, { hints = emptyList() }, Modifier.weight(1f))
             }
+            StudioChip("Warnai AI", false, { if (!busy) colorizeAi() }, Modifier.fillMaxWidth())
         }
         Row(Modifier.fillMaxWidth()) {
             Colors.forEach { hex ->

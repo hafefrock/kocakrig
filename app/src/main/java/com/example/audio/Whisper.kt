@@ -1,6 +1,7 @@
 package com.example.audio
 
 import android.content.Context
+import com.example.ai.ModelStore
 import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -58,18 +59,10 @@ object Whisper {
         }
     }
 
-    /** whisper.cpp butuh berkas biasa, jadi model disalin sekali dari APK. */
     private fun model(context: Context): File {
-        val file = File(context.filesDir, "ggml-base.bin")
         File(context.filesDir, "ggml-tiny.bin").delete()
-        if (!file.exists()) {
-            val temp = File(context.filesDir, "ggml-base.tmp")
-            context.assets.open("ggml-base.bin").use { input ->
-                temp.outputStream().use { input.copyTo(it) }
-            }
-            check(temp.renameTo(file))
-        }
-        return file
+        check(ModelStore.ensure(context, ModelStore.whisper)) { "Model subtitle belum diunduh" }
+        return ModelStore.file(context, ModelStore.whisper)
     }
 
     /** Berkas audio apa pun menjadi PCM mono 16 kHz. */
