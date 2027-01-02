@@ -545,6 +545,8 @@ fun StageViewport(
                         captionTimeSec = uiState.captionPreviewTimeSec ?: uiState.animTimeSec,
                         isPreviewingCaption = uiState.isPlaying || uiState.captionPreviewTimeSec != null,
                         selectedPropId = if (uiState.isPlaying) null else uiState.selectedPropId,
+                        characterMouths = uiState.liveCharMouths,
+                        characterNodYs = uiState.liveCharNodYs,
                     )
                 }
             }

@@ -14,6 +14,7 @@ import com.example.model.SceneGroupSummary
 import com.example.model.SceneState
 import com.example.model.SceneTransition
 import com.example.model.StudioTab
+import com.example.model.VoiceClip
 import com.example.model.createBlankProject
 import com.example.rig.KeyframeEvaluator
 import kotlin.math.abs
@@ -39,6 +40,8 @@ data class StudioUiState(
     val selectedCharId: String? = null,
     val selectedPropId: String? = null,
     val selectedStickerId: String? = null,
+    val selectedVoiceClipId: String? = null,
+    val dialogTargetAll: Boolean = false,
     val selectedCaption: Boolean = false,
     val captionPreviewTimeSec: Float? = null,
     val activeTab: StudioTab = StudioTab.ANIM,
@@ -56,6 +59,7 @@ data class StudioUiState(
     val boilSeed: Int = 1,
     val isRecording: Boolean = false,
     val isPreviewingAudio: Boolean = false,
+    val previewingVoiceClipId: String? = null,
     val isPreviewingBgm: Boolean = false,
     val savedSfxLibrary: List<SavedAudioItem> = emptyList(),
     val savedBgmLibrary: List<SavedAudioItem> = emptyList(),
@@ -63,8 +67,11 @@ data class StudioUiState(
     val liveMicLevel: Float = 0f,
     val liveMouth: MouthShape? = null,
     val liveNodY: Float = 0f,
+    val liveCharMouths: Map<String, MouthShape> = emptyMap(),
+    val liveCharNodYs: Map<String, Float> = emptyMap(),
     val waveformBars: List<Float> = emptyList(),
     val waveformMap: Map<String, List<Float>> = emptyMap(),
+    val voiceWaveformMap: Map<String, List<Float>> = emptyMap(),
     val customCharacters: List<com.example.model.CustomCharacterTemplate> = emptyList(),
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
@@ -88,6 +95,12 @@ data class StudioUiState(
     val selectedCharacter: CharacterState?
         get() = activeScene.characters.firstOrNull { it.id == selectedCharId }
             ?: activeScene.characters.firstOrNull()
+
+    val selectedVoiceClip: VoiceClip?
+        get() {
+            val clips = activeScene.effectiveVoiceClips()
+            return clips.firstOrNull { it.id == selectedVoiceClipId } ?: clips.firstOrNull()
+        }
 
     val effectiveSceneForStage: SceneState
         get() = KeyframeEvaluator.evaluateSceneAtTime(activeScene, playheadMs)

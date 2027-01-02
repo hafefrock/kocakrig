@@ -600,6 +600,20 @@ data class BrushSettings(
     val push: Boolean = false,
 )
 
+/** One voice dialog clip assigned to a specific character (or all lip-sync characters when characterId is null). */
+@JsonClass(generateAdapter = true)
+data class VoiceClip(
+    val id: String = UUID.randomUUID().toString(),
+    val characterId: String? = null,
+    val path: String = "",
+    val name: String = "Dialog",
+    val startMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val volume: Float = 1.0f,
+)
+
+const val LEGACY_VOICE_CLIP_PREFIX = "legacy_"
+
 @JsonClass(generateAdapter = true)
 data class SceneState(
     val id: String = UUID.randomUUID().toString(),
@@ -632,6 +646,7 @@ data class SceneState(
     val audioPath: String? = null,
     val audioName: String? = null,
     val audioDurationMs: Long = 0L,
+    val voiceClips: List<VoiceClip> = emptyList(),
     val animSpeed: Float = 1.0f,
     val lipSensitivity: Float = 1.2f,
     val headNodOnTalk: Boolean = true,
@@ -647,6 +662,46 @@ data class SceneState(
     /** Lapisan yang dipakai kuas; jatuh ke lapisan teratas kalau pilihan tidak ada di shot ini. */
     fun activeLayer(selected: Int): DrawLayer =
         drawLayers.firstOrNull { it.id == selected } ?: drawLayers.last()
+
+    /** True if this shot has at least one per-character voice clip or a legacy single-shot audio file. */
+    val hasAnyVoiceAudio: Boolean
+        get() = voiceClips.any { it.path.isNotBlank() } || !audioPath.isNullOrBlank()
+
+    /**
+     * Unified voice clips for playback, timeline rendering, lip-sync, and export.
+     * Falls back seamlessly to a single synthetic clip when opening older projects that only set [audioPath].
+     */
+    fun effectiveVoiceClips(): List<VoiceClip> {
+        val valid = voiceClips.filter { it.path.isNotBlank() }
+        if (valid.isNotEmpty()) return valid
+        val legacyPath = audioPath?.takeIf { it.isNotBlank() } ?: return emptyList()
+        val singleSpeakerId = characters.singleOrNull { it.lipSyncEnabled }?.id
+        return listOf(
+            VoiceClip(
+                id = "$LEGACY_VOICE_CLIP_PREFIX$id",
+                characterId = singleSpeakerId,
+                path = legacyPath,
+                name = audioName?.takeIf { it.isNotBlank() } ?: "Dialog",
+                startMs = 0L,
+                durationMs = audioDurationMs.coerceAtLeast(1000L),
+                volume = 1.0f,
+            ),
+        )
+    }
+
+    /** Promotes any legacy [audioPath] into [voiceClips] before mutating per-character clips. */
+    fun materializeVoiceClips(): SceneState {
+        if (voiceClips.isNotEmpty() || audioPath.isNullOrBlank()) return this
+        val legacy = effectiveVoiceClips().map {
+            it.copy(id = UUID.randomUUID().toString())
+        }
+        return copy(
+            voiceClips = legacy,
+            audioPath = null,
+            audioName = null,
+            audioDurationMs = 0L,
+        )
+    }
 
     val isCameraDefault: Boolean
         get() = kotlin.math.abs(camZoom - 1.0f) < 0.02f &&

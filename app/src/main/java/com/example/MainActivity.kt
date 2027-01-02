@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.model.StudioTab
 import com.example.ui.AppScreen
 import com.example.ui.StudioViewModel
 import com.example.ui.components.DashboardScreen
@@ -409,6 +410,11 @@ fun KocakRigStudioApp(
                                             onDeleteShot = viewModel::deleteScene,
                                             onJumpToTab = viewModel::setTab,
                                             onJumpToAudioSubTab = viewModel::openAudioSubTab,
+                                            onSelectVoiceClip = { gIdx, clipId, startMs, _ ->
+                                                viewModel.seekToShotAndTime(gIdx, startMs)
+                                                viewModel.selectVoiceClip(clipId, seekToClip = false)
+                                                viewModel.setTab(StudioTab.DIALOG)
+                                            },
                                             onToggleKeyframe = viewModel::toggleKeyframeAtPlayhead,
                                             onToggleAutoKeyframe = viewModel::toggleAutoKeyframe,
                                         )
@@ -475,6 +481,11 @@ fun KocakRigStudioApp(
                                         onDeleteShot = viewModel::deleteScene,
                                         onJumpToTab = viewModel::setTab,
                                         onJumpToAudioSubTab = viewModel::openAudioSubTab,
+                                        onSelectVoiceClip = { gIdx, clipId, startMs, _ ->
+                                            viewModel.seekToShotAndTime(gIdx, startMs)
+                                            viewModel.selectVoiceClip(clipId, seekToClip = false)
+                                            viewModel.setTab(StudioTab.DIALOG)
+                                        },
                                         onToggleKeyframe = viewModel::toggleKeyframeAtPlayhead,
                                         onToggleAutoKeyframe = viewModel::toggleAutoKeyframe,
                                     )

@@ -37,22 +37,33 @@ private fun withSubtitles(scene: SceneState, lines: List<Whisper.Line>): SceneSt
     )
 }
 
-/** Isi teks dialog shot aktif dari rekaman suaranya. */
-fun StudioViewModel.autoSubtitle() {
+/** Isi teks dialog shot aktif dari rekaman suara terpilih (atau klip pertama). */
+fun StudioViewModel.autoSubtitle(clipId: String? = null) {
     if (transcribing) return
-    val scene = _uiState.value.activeScene
-    val path = scene.audioPath ?: return
+    val st = _uiState.value
+    val scene = st.activeScene
+    val targetClip = scene.effectiveVoiceClips().firstOrNull { it.id == (clipId ?: st.selectedVoiceClipId) }
+        ?: scene.effectiveVoiceClips().firstOrNull()
+        ?: return
+    val path = targetClip.path
     transcribing = true
     _uiState.update { it.copy(statusToast = "Mengenali suara, tunggu...") }
     viewModelScope.launch {
         try {
-            val lines = withContext(Dispatchers.IO) {
+            val rawLines = withContext(Dispatchers.IO) {
                 Whisper.linesOf(getApplication<Application>(), File(path))
             }
+            val lines = rawLines.map { line ->
+                line.copy(
+                    startMs = line.startMs + targetClip.startMs,
+                    endMs = line.endMs + targetClip.startMs,
+                )
+            }
             val now = _uiState.value.activeScene
+            val stillHasPath = now.effectiveVoiceClips().any { it.path == path }
             val message = when {
                 lines.isEmpty() -> "Suara tidak bisa dikenali."
-                now.id != scene.id || now.audioPath != path -> "Dibatalkan: shot atau suara berganti."
+                now.id != scene.id || !stillHasPath -> "Dibatalkan: shot atau suara berganti."
                 else -> {
                     updateActiveScene { withSubtitles(it, lines) }
                     "Teks dialog terisi"

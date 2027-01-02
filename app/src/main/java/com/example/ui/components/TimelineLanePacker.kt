@@ -73,3 +73,76 @@ fun classifyCueLanes(cue: TimelineCue): Set<KeyframeLaneKind> {
     if (out.isEmpty()) out.add(KeyframeLaneKind.POSE)
     return out
 }
+
+/** Pre-positioned Voice dialog clip on a character's voice lane (coordinates in dp). */
+data class PackedVoiceClipItem(
+    val globalShotIndex: Int,
+    val clipId: String,
+    val characterId: String?,
+    val characterName: String,
+    val characterColorHex: Long,
+    val label: String,
+    val startDp: Float,
+    val endDp: Float,
+    val startMs: Long,
+    val durationMs: Long,
+    val waveformBars: List<Float> = emptyList(),
+)
+
+/** One horizontal voice track lane belonging to a specific character (or "Semua" when [characterId] is null). */
+data class VoiceCharacterLane(
+    val characterId: String?,
+    val characterName: String,
+    val characterColorHex: Long,
+    val subLaneIndex: Int,
+    val items: List<PackedVoiceClipItem>,
+)
+
+/**
+ * Groups voice dialog clips by owning character (placing "Semua" / null-owner clips last) and
+ * greedily packs overlapping clips from the same character into separate non-overlapping sub-lanes.
+ */
+fun packVoiceClipsByCharacter(
+    items: List<PackedVoiceClipItem>,
+    gapDp: Float = 2f,
+): List<VoiceCharacterLane> {
+    if (items.isEmpty()) return emptyList()
+    val grouped = LinkedHashMap<String?, MutableList<PackedVoiceClipItem>>()
+    // Named characters first in order of appearance, then null ("Semua") last
+    val sortedGroups = items.sortedWith(
+        compareBy<PackedVoiceClipItem> { if (it.characterId == null) 1 else 0 }
+            .thenBy { it.startDp },
+    )
+    for (item in sortedGroups) {
+        grouped.getOrPut(item.characterId) { mutableListOf() }.add(item)
+    }
+
+    val out = mutableListOf<VoiceCharacterLane>()
+    for ((charId, groupItems) in grouped) {
+        val sorted = groupItems.sortedWith(compareBy<PackedVoiceClipItem> { it.startDp }.thenBy { it.clipId })
+        val subLanes = mutableListOf<MutableList<PackedVoiceClipItem>>()
+        for (item in sorted) {
+            val targetLane = subLanes.firstOrNull { lane ->
+                item.startDp >= lane.last().endDp + gapDp
+            }
+            if (targetLane != null) {
+                targetLane.add(item)
+            } else {
+                subLanes.add(mutableListOf(item))
+            }
+        }
+        val first = sorted.first()
+        subLanes.forEachIndexed { idx, laneItems ->
+            out.add(
+                VoiceCharacterLane(
+                    characterId = charId,
+                    characterName = first.characterName,
+                    characterColorHex = first.characterColorHex,
+                    subLaneIndex = idx,
+                    items = laneItems,
+                ),
+            )
+        }
+    }
+    return out
+}

@@ -55,10 +55,11 @@ object RigAnimator {
         audioMouth: MouthShape? = null,
         audioNodY: Float = 0f,
         isBlinking: Boolean = false,
+        forceLipSync: Boolean = false,
     ): EvaluatedFrame {
-        val from = evaluateOne(character, timeSec, audioMouth, audioNodY, isBlinking)
+        val from = evaluateOne(character, timeSec, audioMouth, audioNodY, isBlinking, forceLipSync)
         val target = character.blendTo ?: return from
-        val to = evaluateOne(character.copy(anim = target), timeSec, audioMouth, audioNodY, isBlinking)
+        val to = evaluateOne(character.copy(anim = target), timeSec, audioMouth, audioNodY, isBlinking, forceLipSync)
         return from.copy(pose = KeyframeEvaluator.lerpPose(from.pose, to.pose, character.blendT))
     }
 
@@ -79,11 +80,13 @@ object RigAnimator {
         audioMouth: MouthShape? = null,
         audioNodY: Float = 0f,
         isBlinking: Boolean = false,
+        forceLipSync: Boolean = false,
     ): EvaluatedFrame {
         val t = timeSec
         val m34 = character.view.is34
         val r = restPose(character.view, character.bodyStyle)
-        val lipMouth = if (character.lipSyncEnabled) audioMouth else null
+        val lipActive = forceLipSync || character.lipSyncEnabled
+        val lipMouth = if (lipActive) audioMouth else null
 
         var pose = character.pose
         var eyeSY = character.eyeScaleY
@@ -417,7 +420,7 @@ object RigAnimator {
             pupilX = pX,
             pupilY = pY,
             pupilScale = pScale,
-            headNodY = if (character.lipSyncEnabled) audioNodY else 0f,
+            headNodY = if (forceLipSync || character.lipSyncEnabled) audioNodY else 0f,
         )
     }
 

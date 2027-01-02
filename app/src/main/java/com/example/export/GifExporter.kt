@@ -65,7 +65,13 @@ object GifExporter {
                 val gif = GifEncoder(out, width, height)
                 for ((sceneIdx, scene) in project.scenes.withIndex()) {
                     val sceneDurMs = scene.durationMs.coerceAtLeast(1000L)
-                    val envelope = scene.audioPath?.let { audioEngine.analyzeAudioFile(it) }
+                    val sceneEnvelopes = buildMap {
+                        for (clip in scene.effectiveVoiceClips()) {
+                            if (File(clip.path).exists()) {
+                                put(clip.id, audioEngine.analyzeAudioFile(clip.path))
+                            }
+                        }
+                    }
 
                     val prevRaw = project.scenes.getOrNull(sceneIdx - 1)
                     val newGroup = prevRaw != null && prevRaw.sceneGroupId != scene.sceneGroupId
@@ -84,19 +90,12 @@ object GifExporter {
                         val timeSec = localMs / 1000f
                         val effective = KeyframeEvaluator.evaluateSceneAtTime(scene, localMs)
 
-                        var mouth: MouthShape? = null
-                        var nodY = 0f
-                        if (envelope != null && envelope.rms.isNotEmpty()) {
-                            val idx = ((localMs * 20L) / 1000L).toInt().coerceIn(0, envelope.rms.lastIndex)
-                            val vol = (envelope.rms[idx] * scene.lipSensitivity).coerceIn(0f, 1f)
-                            val anim = effective.characters.firstOrNull { it.lipSyncEnabled }?.anim
-                                ?: effective.characters.firstOrNull()?.anim ?: AnimPreset.IDLE
-                            mouth = com.example.rig.TextLipSync.refine(
-                                RigAnimator.solveLipSyncMouth(vol, envelope.zcr[idx], anim),
-                                scene.caption, envelope.rms, idx, scene.lipSensitivity, envelope.vowels,
-                            )
-                            nodY = if (scene.headNodOnTalk) vol * 6f * sin(timeSec * 9f) else 0f
-                        }
+                        val lipFrame = com.example.rig.VoiceClipLipSync.evaluateAtTime(
+                            scene = scene,
+                            effectiveScene = effective,
+                            localMs = localMs,
+                            envelopes = sceneEnvelopes,
+                        )
 
                         val progress = if (transition != SceneTransition.NONE && localMs < transMs) {
                             (localMs.toFloat() / transMs.toFloat()).coerceIn(0f, 1f)
@@ -112,8 +111,8 @@ object GifExporter {
                             scene = effective,
                             timeSec = timeSec,
                             bgBitmap = bgBitmaps[scene.id],
-                            audioMouth = mouth,
-                            audioNodY = nodY,
+                            audioMouth = null,
+                            audioNodY = 0f,
                             selectedCharId = null,
                             showHandles = false,
                             boilSeed = ((localMs / 160L).toInt() % 5) + 1,
@@ -128,6 +127,8 @@ object GifExporter {
                             selectedCaption = false,
                             captionTimeSec = timeSec,
                             isPreviewingCaption = true,
+                            characterMouths = lipFrame.mouths,
+                            characterNodYs = lipFrame.nodYs,
                         )
                         frame.getPixels(pixels, 0, width, 0, 0, width, height)
                         gif.addFrame(pixels, (FRAME_MS / 10L).toInt())

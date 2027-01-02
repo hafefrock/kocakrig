@@ -56,6 +56,9 @@ object ProjectBackupManager {
                     sc.copy(
                         customBgUri = registerAsset(sc.customBgUri),
                         audioPath = registerAsset(sc.audioPath),
+                        voiceClips = sc.voiceClips.map { vc ->
+                            vc.copy(path = registerAsset(vc.path) ?: vc.path)
+                        },
                         sfxEvents = sc.sfxEvents.map { ev ->
                             ev.copy(customPath = registerAsset(ev.customPath))
                         },
@@ -159,6 +162,9 @@ object ProjectBackupManager {
                     sc.copy(
                         customBgUri = resolveAsset(sc.customBgUri),
                         audioPath = resolveAsset(sc.audioPath),
+                        voiceClips = sc.voiceClips.mapNotNull { vc ->
+                            resolveAsset(vc.path)?.let { vc.copy(path = it) }
+                        },
                         sfxEvents = sc.sfxEvents.map { ev ->
                             ev.copy(customPath = resolveAsset(ev.customPath))
                         },

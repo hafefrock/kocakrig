@@ -181,6 +181,10 @@ fun PlaybackTimelineBar(
     onDeleteShot: (Int) -> Unit,
     onJumpToTab: (StudioTab) -> Unit,
     onJumpToAudioSubTab: (Int) -> Unit = { onJumpToTab(StudioTab.AUDIO) },
+    onSelectVoiceClip: (globalShotIndex: Int, clipId: String, startMs: Long, characterId: String?) -> Unit = { gIdx, _, ms, _ ->
+        onScrubInGroup(gIdx, ms)
+        onJumpToTab(StudioTab.DIALOG)
+    },
     onToggleKeyframe: () -> Unit,
     onToggleAutoKeyframe: () -> Unit,
     modifier: Modifier = Modifier,
@@ -194,7 +198,7 @@ fun PlaybackTimelineBar(
 
     val hasAnyCaptions = remember(activeShots) { activeShots.any { it.second.caption.isNotBlank() } }
     val hasAnyFx = remember(activeShots) { activeShots.any { shot -> shot.second.activeVfx.any { !it.isHeadVfx } } }
-    val hasAnyVoice = remember(activeShots) { activeShots.any { !it.second.audioPath.isNullOrBlank() } }
+    val hasAnyVoice = remember(activeShots) { activeShots.any { it.second.hasAnyVoiceAudio } }
     val hasAnySfx = remember(activeShots) { activeShots.any { it.second.sfxEvents.isNotEmpty() } }
     val hasBgm = uiState.project.bgmPreset == BgmPreset.CUSTOM && !uiState.project.bgmPath.isNullOrBlank()
 
@@ -252,6 +256,45 @@ fun PlaybackTimelineBar(
             cursorMs += durMs
         }
         packSfxIntoLanes(raw, gapDp = 3f)
+    }
+
+    // Precompute separate color-coded voice lanes per character across the active scene group
+    val voiceCharacterLanes = remember(activeShots, dpPerSecond, uiState.voiceWaveformMap, uiState.waveformMap) {
+        val raw = mutableListOf<PackedVoiceClipItem>()
+        var cursorMs = 0L
+        activeShots.forEach { (globalIdx, shot) ->
+            val durMs = shot.durationMs.coerceAtLeast(500L)
+            shot.effectiveVoiceClips().forEach { clip ->
+                val clipStart = clip.startMs.coerceIn(0L, durMs)
+                val clipDur = clip.durationMs.coerceAtLeast(350L)
+                val absStartMs = cursorMs + clipStart
+                val startDp = (absStartMs / 1000f) * dpPerSecond
+                val widthDp = ((clipDur / 1000f) * dpPerSecond).coerceAtLeast(28f)
+                val owner = shot.characters.firstOrNull { it.id == clip.characterId }
+                val ownerName = owner?.name ?: "Semua"
+                val ownerColor = owner?.bodyColorHex ?: 0xFF38BDF8L
+                val bars = uiState.voiceWaveformMap[clip.id]
+                    ?: uiState.waveformMap[shot.id]
+                    ?: emptyList()
+                raw.add(
+                    PackedVoiceClipItem(
+                        globalShotIndex = globalIdx,
+                        clipId = clip.id,
+                        characterId = clip.characterId,
+                        characterName = ownerName,
+                        characterColorHex = ownerColor,
+                        label = clip.name.substringBeforeLast('.').ifBlank { ownerName },
+                        startDp = startDp,
+                        endDp = startDp + widthDp,
+                        startMs = clip.startMs,
+                        durationMs = clipDur,
+                        waveformBars = bars,
+                    ),
+                )
+            }
+            cursorMs += durMs
+        }
+        packVoiceClipsByCharacter(raw, gapDp = 2f)
     }
 
     val latestShots by rememberUpdatedState(activeShots)
@@ -649,7 +692,7 @@ fun PlaybackTimelineBar(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = maxTracksHeight)
-                                    .verticalScroll(verticalScrollState)
+                                    .verticalScroll(verticalScrollState, enabled = !isPinching)
                                     .padding(top = TRACK_GAP, bottom = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
@@ -697,16 +740,55 @@ fun PlaybackTimelineBar(
                                     Spacer(modifier = Modifier.height(TRACK_GAP))
                                 }
                                 if (showVoiceLane) {
-                                    TrackRailHeader(
-                                        icon = Icons.Rounded.Mic,
-                                        label = null,
-                                        tint = AudioTrackBorder,
-                                        height = VOICE_TRACK_HEIGHT,
-                                        contentDescription = "Buka tab Dialog untuk rekaman suara",
-                                        onClick = { onJumpToTab(StudioTab.DIALOG) },
-                                        tag = "track_voice_chip",
-                                    )
-                                    Spacer(modifier = Modifier.height(TRACK_GAP))
+                                    voiceCharacterLanes.forEachIndexed { laneIdx, vLane ->
+                                        val laneColor = Color(vLane.characterColorHex)
+                                        val shortName = vLane.characterName.trim().take(2).ifBlank { "S" }
+                                        Box(
+                                            modifier = Modifier
+                                                .width(TRACK_RAIL_WIDTH)
+                                                .height(VOICE_TRACK_HEIGHT)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .clickable {
+                                                    val firstItem = vLane.items.firstOrNull()
+                                                    if (firstItem != null) {
+                                                        onSelectVoiceClip(
+                                                            firstItem.globalShotIndex,
+                                                            firstItem.clipId,
+                                                            firstItem.startMs,
+                                                            firstItem.characterId,
+                                                        )
+                                                    } else {
+                                                        onJumpToTab(StudioTab.DIALOG)
+                                                    }
+                                                }
+                                                .testTag(if (laneIdx == 0) "track_voice_chip" else "track_voice_lane_${laneIdx + 1}"),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(1.dp),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(laneColor)
+                                                        .border(0.5.dp, Color.Black.copy(alpha = 0.45f), CircleShape),
+                                                )
+                                                Text(
+                                                    text = shortName,
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontSize = 7.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        lineHeight = 8.sp,
+                                                    ),
+                                                    color = laneColor,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(TRACK_GAP))
+                                    }
                                 }
                                 if (showSfxLanes) {
                                     packedSfxLanes.forEachIndexed { laneIdx, _ ->
@@ -979,7 +1061,7 @@ fun PlaybackTimelineBar(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(max = maxTracksHeight)
-                                        .verticalScroll(verticalScrollState)
+                                        .verticalScroll(verticalScrollState, enabled = !isPinching)
                                         .padding(top = TRACK_GAP, bottom = 4.dp),
                                 ) {
                                     Row(
@@ -1141,77 +1223,99 @@ fun PlaybackTimelineBar(
                                                 Spacer(modifier = Modifier.height(TRACK_GAP))
                                             }
 
-                                            // 4. Suara Dialog / Voiceover Waveform Lane
+                                            // 4. Separate Per-Character Voice Dialog Lanes (Tokoh A, Tokoh B, ...)
                                             if (showVoiceLane) {
-                                                Row(
-                                                    modifier = Modifier
-                                                        .width(timelineWidthDp)
-                                                        .height(VOICE_TRACK_HEIGHT),
-                                                ) {
-                                                    activeShots.forEach { (globalIdx, shot) ->
-                                                        val shotDurMs = shot.durationMs.coerceAtLeast(500L)
-                                                        val clipWidthDp = ((shotDurMs / 1000f) * dpPerSecond).dp
-                                                        val isSelected = globalIdx == uiState.activeSceneIndex
-                                                        val hasAudio = !shot.audioPath.isNullOrBlank()
-                                                        val bars = uiState.waveformMap[shot.id]
-                                                            ?: if (isSelected) uiState.waveformBars else emptyList()
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .width(clipWidthDp)
-                                                                .fillMaxHeight()
-                                                                .padding(horizontal = 1.dp)
-                                                                .clip(RoundedCornerShape(4.dp))
-                                                                .background(if (hasAudio) AudioTrackBg else TimelineTrackBg)
-                                                                .border(
-                                                                    width = 0.5.dp,
-                                                                    color = if (hasAudio) AudioTrackBorder.copy(alpha = 0.55f) else Color.Transparent,
-                                                                    shape = RoundedCornerShape(4.dp),
-                                                                )
-                                                                .clickable {
-                                                                    if (!isSelected) onSelectShot(globalIdx)
-                                                                    onJumpToTab(StudioTab.DIALOG)
-                                                                },
-                                                        ) {
-                                                            if (hasAudio) {
+                                                voiceCharacterLanes.forEach { vLane ->
+                                                    val laneColor = Color(vLane.characterColorHex)
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .width(timelineWidthDp)
+                                                            .height(VOICE_TRACK_HEIGHT)
+                                                            .padding(horizontal = 1.dp)
+                                                            .clip(RoundedCornerShape(4.dp))
+                                                            .background(TimelineTrackBg)
+                                                            .clickable { onJumpToTab(StudioTab.DIALOG) },
+                                                    ) {
+                                                        vLane.items.forEach { item ->
+                                                            val pillWidthDp = (item.endDp - item.startDp).coerceAtLeast(24f).dp
+                                                            val maxOffset = (timelineWidthDp.value - pillWidthDp.value).coerceAtLeast(1f)
+                                                            val clampedOffset = item.startDp.coerceIn(1f, maxOffset).dp
+                                                            val isSelectedClip = uiState.selectedVoiceClipId == item.clipId
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .align(Alignment.CenterStart)
+                                                                    .offset(x = clampedOffset)
+                                                                    .width(pillWidthDp)
+                                                                    .fillMaxHeight()
+                                                                    .clip(RoundedCornerShape(4.dp))
+                                                                    .background(
+                                                                        if (isSelectedClip) laneColor.copy(alpha = 0.28f)
+                                                                        else laneColor.copy(alpha = 0.16f),
+                                                                    )
+                                                                    .border(
+                                                                        width = if (isSelectedClip) 1.dp else 0.55.dp,
+                                                                        color = laneColor.copy(alpha = if (isSelectedClip) 0.95f else 0.62f),
+                                                                        shape = RoundedCornerShape(4.dp),
+                                                                    )
+                                                                    .clickable {
+                                                                        onSelectVoiceClip(
+                                                                            item.globalShotIndex,
+                                                                            item.clipId,
+                                                                            item.startMs,
+                                                                            item.characterId,
+                                                                        )
+                                                                    }
+                                                                    .testTag("timeline_voice_clip_${item.clipId}"),
+                                                            ) {
                                                                 Canvas(
                                                                     modifier = Modifier
                                                                         .fillMaxSize()
-                                                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                                                        .padding(horizontal = 3.dp, vertical = 2.dp),
                                                                 ) {
-                                                                    val drawBars = bars.ifEmpty {
-                                                                        List(20) { i -> 0.25f + ((i * 17) % 6) * 0.11f }
+                                                                    val drawBars = item.waveformBars.ifEmpty {
+                                                                        List(16) { i -> 0.25f + ((i * 17) % 6) * 0.11f }
                                                                     }
                                                                     val step = size.width / drawBars.size.toFloat()
-                                                                    val barW = (step * 0.5f).coerceAtLeast(1.8f)
+                                                                    val barW = (step * 0.5f).coerceAtLeast(1.5f)
                                                                     drawBars.forEachIndexed { idx, amp ->
                                                                         val h = (size.height * amp.coerceIn(0.18f, 1f)).coerceAtLeast(2f)
                                                                         drawRoundRect(
-                                                                            color = AudioTrackBorder.copy(alpha = 0.72f),
+                                                                            color = laneColor.copy(alpha = 0.6f),
                                                                             topLeft = Offset(idx * step + (step - barW) / 2f, size.height - h),
                                                                             size = Size(barW, h),
-                                                                            cornerRadius = CornerRadius(1.5f, 1.5f),
+                                                                            cornerRadius = CornerRadius(1.2f, 1.2f),
                                                                         )
                                                                     }
                                                                 }
-                                                                val audioLabel = shot.audioName?.substringBeforeLast('.') ?: "Dialog"
-                                                                Text(
-                                                                    text = audioLabel,
-                                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                                        fontSize = 8.sp,
-                                                                        fontWeight = FontWeight.Medium,
-                                                                    ),
-                                                                    color = Color.White.copy(alpha = 0.9f),
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis,
+                                                                Row(
                                                                     modifier = Modifier
                                                                         .align(Alignment.TopStart)
-                                                                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                                                                )
+                                                                        .padding(horizontal = 3.dp, vertical = 1.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                                ) {
+                                                                    Box(
+                                                                        modifier = Modifier
+                                                                            .size(4.5.dp)
+                                                                            .clip(CircleShape)
+                                                                            .background(laneColor),
+                                                                    )
+                                                                    Text(
+                                                                        text = "${item.characterName} · ${item.label}",
+                                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                                            fontSize = 7.5.sp,
+                                                                            fontWeight = FontWeight.SemiBold,
+                                                                        ),
+                                                                        color = Color.White.copy(alpha = 0.94f),
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis,
+                                                                    )
+                                                                }
                                                             }
                                                         }
                                                     }
+                                                    Spacer(modifier = Modifier.height(TRACK_GAP))
                                                 }
-                                                Spacer(modifier = Modifier.height(TRACK_GAP))
                                             }
 
                                             // 5. Auto-Stacked Anti-Overlap SFX Lanes!

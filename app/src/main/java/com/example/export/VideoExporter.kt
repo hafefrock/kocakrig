@@ -143,7 +143,18 @@ object VideoExporter {
                     val sceneDurMs = scene.durationMs.coerceAtLeast(1000L)
                     val sceneFrames = ((sceneDurMs * fps) / 1000L).toInt().coerceAtLeast(1)
                     val bgBmp = bgBitmaps[scene.id]
-                    val env = audioEnvelopes[scene.id]
+                    val exportAudioEngine = if (scene.effectiveVoiceClips().any { it.id !in audioEnvelopes }) {
+                        com.example.audio.AudioEngine(context)
+                    } else null
+                    val sceneEnvelopes = buildMap<String, AudioEnvelope> {
+                        putAll(audioEnvelopes)
+                        for (clip in scene.effectiveVoiceClips()) {
+                            if (clip.id !in this && File(clip.path).exists() && exportAudioEngine != null) {
+                                runCatching { exportAudioEngine.analyzeAudioFile(clip.path) }
+                                    .getOrNull()?.let { put(clip.id, it) }
+                            }
+                        }
+                    }
 
                     // Scene-to-Scene transition ONLY when crossing a sceneGroupId boundary
                     val prevSceneRaw = project.scenes.getOrNull(sceneIdx - 1)
@@ -164,21 +175,13 @@ object VideoExporter {
                         // Apply active cues up to localMs
                         val effectiveScene = applyCuesAtTime(scene, localMs)
 
-                        // Audio lip-sync mouth from pre-decoded envelope
-                        var lipMouth: MouthShape? = null
-                        var nodY = 0f
-                        if (env != null && env.rms.isNotEmpty()) {
-                            val idx = ((localMs * 20L) / 1000L).toInt().coerceIn(0, env.rms.lastIndex)
-                            val vol = (env.rms[idx] * scene.lipSensitivity).coerceIn(0f, 1f)
-                            val zcr = env.zcr[idx]
-                            val primaryAnim = effectiveScene.characters.firstOrNull { it.lipSyncEnabled }?.anim
-                                ?: effectiveScene.characters.firstOrNull()?.anim ?: com.example.model.AnimPreset.IDLE
-                            lipMouth = com.example.rig.TextLipSync.refine(
-                                RigAnimator.solveLipSyncMouth(vol, zcr, primaryAnim),
-                                scene.caption, env.rms, idx, scene.lipSensitivity, env.vowels,
-                            )
-                            nodY = if (scene.headNodOnTalk) vol * 6f * kotlin.math.sin(timeSec * 9f) else 0f
-                        }
+                        // Per-character audio lip-sync from all VoiceClips active at localMs
+                        val lipFrame = com.example.rig.VoiceClipLipSync.evaluateAtTime(
+                            scene = scene,
+                            effectiveScene = effectiveScene,
+                            localMs = localMs,
+                            envelopes = sceneEnvelopes,
+                        )
 
                         val transProgress = if (activeTransition != SceneTransition.NONE && localMs < transDurMs) {
                             (localMs.toFloat() / transDurMs.toFloat()).coerceIn(0f, 1f)
@@ -199,8 +202,8 @@ object VideoExporter {
                                 scene = if (sampleMs == localMs) effectiveScene else applyCuesAtTime(scene, sampleMs),
                                 timeSec = sampleMs / 1000f,
                                 bgBitmap = bgBmp,
-                                audioMouth = lipMouth,
-                                audioNodY = nodY,
+                                audioMouth = null,
+                                audioNodY = 0f,
                                 selectedCharId = null,
                                 showHandles = false,
                                 boilSeed = boilSeed,
@@ -215,6 +218,8 @@ object VideoExporter {
                                 selectedCaption = false,
                                 captionTimeSec = timeSec,
                                 isPreviewingCaption = true,
+                                characterMouths = lipFrame.mouths,
+                                characterNodYs = lipFrame.nodYs,
                             )
                             }
                         } finally {
@@ -323,7 +328,7 @@ object VideoExporter {
 
     private suspend fun encodeProjectAudioTrack(context: Context, project: ProjectData): EncodedAudioTrack? {
         val scenes = project.scenes
-        val hasVoice = scenes.any { !it.audioPath.isNullOrBlank() && File(it.audioPath).exists() }
+        val hasVoice = scenes.any { sc -> sc.effectiveVoiceClips().any { File(it.path).exists() } }
         val hasSfx = scenes.any { it.sfxEvents.isNotEmpty() && it.sfxVolume > 0.001f }
         val hasBgm = project.bgmPreset == BgmPreset.CUSTOM &&
             !project.bgmPath.isNullOrBlank() &&
@@ -409,21 +414,29 @@ object VideoExporter {
                     val sceneDurMs = scene.durationMs.coerceAtLeast(1000L)
                     val targetSamples = ((sceneDurMs * EXPORT_SAMPLE_RATE) / 1000L).toInt().coerceAtLeast(1)
                     val voiceVol = scene.voiceVolume.coerceIn(0f, 1f)
-                    val voicePcm = if (voiceVol > 0.001f) {
-                        scene.audioPath
-                            ?.takeIf { File(it).exists() }
-                            ?.let { runCatching { decodeAudioToMono44k(it, targetSamples) }.getOrNull() }
-                    } else null
+                    val voiceMix = FloatArray(targetSamples)
+                    var hasSceneVoicePcm = false
 
-                    val mix = FloatArray(targetSamples)
-
-                    // 1) Dialog voice
-                    if (voicePcm != null) {
-                        val n = min(targetSamples, voicePcm.size)
-                        for (i in 0 until n) {
-                            mix[i] += voicePcm[i] * voiceVol
+                    // 1) All per-character dialog VoiceClips placed at their startMs offsets
+                    if (voiceVol > 0.001f) {
+                        for (clip in scene.effectiveVoiceClips()) {
+                            val clipFile = File(clip.path)
+                            if (!clipFile.exists()) continue
+                            val startIdx = ((clip.startMs.coerceAtLeast(0L) * EXPORT_SAMPLE_RATE) / 1000L).toInt()
+                            if (startIdx >= targetSamples) continue
+                            val maxSamples = targetSamples - startIdx
+                            val clipPcm = runCatching { decodeAudioToMono44k(clip.path, maxSamples) }.getOrNull()
+                                ?: continue
+                            val gain = (clip.volume * voiceVol).coerceIn(0f, 1f)
+                            val count = min(clipPcm.size, maxSamples)
+                            for (j in 0 until count) {
+                                voiceMix[startIdx + j] += clipPcm[j] * gain
+                            }
+                            if (count > 0) hasSceneVoicePcm = true
                         }
                     }
+
+                    val mix = FloatArray(targetSamples) { i -> voiceMix[i] }
 
                     // 2) Timed SFX events on this shot
                     val sceneSfxVol = scene.sfxVolume.coerceIn(0f, 1f)
@@ -444,12 +457,11 @@ object VideoExporter {
                     // 3) Looping project BGM seamlessly across scene boundaries (with optional Auto-Ducking!)
                     if (bgmPcm != null && bgmPcm.isNotEmpty()) {
                         val bVol = project.bgmVolume.coerceIn(0f, 1f)
-                        val autoDuck = project.bgmAutoDuck && voicePcm != null && voiceVol > 0.01f
+                        val autoDuck = project.bgmAutoDuck && hasSceneVoicePcm
                         var duckFactor = 1.0f
-                        val voiceLen = voicePcm?.size ?: 0
                         for (i in 0 until targetSamples) {
-                            if (autoDuck && voicePcm != null) {
-                                val sampleAbs = if (i < voiceLen) kotlin.math.abs(voicePcm[i].toFloat()) / 32768f * voiceVol else 0f
+                            if (autoDuck) {
+                                val sampleAbs = kotlin.math.abs(voiceMix[i]) / 32768f
                                 val targetDuck = if (sampleAbs > 0.045f) 0.25f else 1.0f
                                 val coeff = if (targetDuck < duckFactor) 0.008f else 0.00025f
                                 duckFactor += (targetDuck - duckFactor) * coeff

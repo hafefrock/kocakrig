@@ -629,7 +629,8 @@ private fun MixerSubTab(
             tag = "mixer_bgm",
         )
 
-        if (!scene.audioPath.isNullOrBlank() && java.io.File(scene.audioPath).exists()) {
+        val targetClip = uiState.selectedVoiceClip
+        if (targetClip != null && java.io.File(targetClip.path).exists()) {
             val fxNames = remember {
                 listOf(
                     "Normal", "Tupai", "Raksasa", "Radio", "Jernih", "Hangat",
@@ -638,12 +639,13 @@ private fun MixerSubTab(
                     "Pilek", "Gemetar", "Walkie-Talkie", "TV Jadul", "Speaker Masjid",
                 )
             }
-            val path = scene.audioPath.orEmpty()
+            val ownerName = scene.characters.firstOrNull { it.id == targetClip.characterId }?.name ?: "Semua"
+            val path = targetClip.path
             val activeFxMode = remember(path) {
                 Regex("""_fx(\d+)\.wav$""").find(path)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
             }
             val activeFxName = fxNames.getOrElse(activeFxMode) { "Normal" }
-            var fxExpanded by remember(scene.audioPath) { mutableStateOf(activeFxMode != 0) }
+            var fxExpanded by remember(targetClip.id, path) { mutableStateOf(activeFxMode != 0) }
 
             Surface(
                 color = StudioSurfaceElevated,
@@ -664,9 +666,9 @@ private fun MixerSubTab(
                 ) {
                     Text(
                         text = if (activeFxMode != 0) {
-                            "Efek Suara: $activeFxName"
+                            "Efek ($ownerName): $activeFxName"
                         } else {
-                            "Efek Suara (${fxNames.size})"
+                            "Efek Suara · $ownerName (${fxNames.size})"
                         },
                         style = MaterialTheme.typography.labelLarge,
                         color = if (activeFxMode != 0) HandleSky else TextPrimary,
@@ -694,7 +696,7 @@ private fun MixerSubTab(
                             StudioChip(
                                 label = nama,
                                 selected = activeFxMode == mode,
-                                onClick = { viewModel.applyVoiceEffect(mode) },
+                                onClick = { viewModel.applyVoiceEffect(mode, targetClip.id) },
                                 accent = HandleSky,
                                 onAccent = StudioBg,
                                 tag = "voice_fx_$mode",

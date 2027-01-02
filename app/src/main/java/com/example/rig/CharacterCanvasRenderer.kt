@@ -71,6 +71,8 @@ object CharacterCanvasRenderer {
         captionTimeSec: Float = timeSec,
         isPreviewingCaption: Boolean = false,
         selectedPropId: String? = null,
+        characterMouths: Map<String, MouthShape> = emptyMap(),
+        characterNodYs: Map<String, Float> = emptyMap(),
     ) {
         val filterPaint = resolveFrameFilterPaint(scene.activeVfx)
         val rootLayer = if (filterPaint != null) {
@@ -102,7 +104,9 @@ object CharacterCanvasRenderer {
         val shakeY = (if (hasShake) cos(timeSec * 77f) * stageH * 0.012f else 0f) +
             (if (handheld) (sin(timeSec * 2.3f + 2f) * 0.6f + sin(timeSec * 3.7f) * 0.4f) * stageH * 0.006f else 0f)
 
-        val focusChar = scene.characters.firstOrNull { it.lipSyncEnabled } ?: scene.characters.firstOrNull()
+        val focusChar = scene.characters.firstOrNull { it.id in characterMouths.keys }
+            ?: scene.characters.firstOrNull { it.lipSyncEnabled }
+            ?: scene.characters.firstOrNull()
         var focusX = stageW * (0.5f + scene.camX)
         var focusY = stageH * (0.5f + scene.camY)
         var safeZoom = scene.camZoom.coerceIn(0.4f, 4.0f)
@@ -172,12 +176,16 @@ object CharacterCanvasRenderer {
         val baseRigHeight = min(stageW * 0.92f, stageH * 0.72f)
         for (char in scene.characters) {
             val isBlinking = ((timeSec + char.id.hashCode() * 0.13f) % 3.3f) > 3.18f
+            val hasPerCharMouth = characterMouths.containsKey(char.id)
+            val charMouth = if (hasPerCharMouth) characterMouths[char.id] else if (characterMouths.isEmpty()) audioMouth else null
+            val charNod = if (characterNodYs.containsKey(char.id)) characterNodYs[char.id] ?: 0f else if (characterNodYs.isEmpty()) audioNodY else 0f
             val eval = RigAnimator.evaluate(
                 character = char,
                 timeSec = timeSec * scene.animSpeed * char.animSpeed,
-                audioMouth = audioMouth,
-                audioNodY = if (scene.headNodOnTalk) audioNodY else 0f,
+                audioMouth = charMouth,
+                audioNodY = if (scene.headNodOnTalk) charNod else 0f,
                 isBlinking = isBlinking,
+                forceLipSync = hasPerCharMouth,
             )
 
             val drawScale = (baseRigHeight / RIG_VIEW_H) * char.scale
@@ -320,6 +328,8 @@ object CharacterCanvasRenderer {
                 boilSeed = boilSeed,
                 isExport = true,
                 titleTypeface = titleTypeface,
+                characterMouths = characterMouths,
+                characterNodYs = characterNodYs,
             )
             GpuBloom.process(source)?.let { bloom ->
                 canvas.drawBitmap(bloom, null, RectF(0f, 0f, stageW, stageH), bloomPaint)
@@ -410,6 +420,8 @@ object CharacterCanvasRenderer {
         captionTimeSec: Float = timeSec,
         isPreviewingCaption: Boolean = false,
         selectedPropId: String? = null,
+        characterMouths: Map<String, MouthShape> = emptyMap(),
+        characterNodYs: Map<String, Float> = emptyMap(),
     ) {
         val activeTransition = transition != SceneTransition.NONE && transitionProgress in 0f..0.998f
         if (!activeTransition) {
@@ -417,6 +429,7 @@ object CharacterCanvasRenderer {
                 canvas, stageW, stageH, scene, timeSec, bgBitmap, audioMouth, audioNodY,
                 selectedCharId, showHandles, boilSeed, isExport, titleTypeface, selectedStickerId,
                 captionFonts, selectedCaption, captionTimeSec, isPreviewingCaption, selectedPropId,
+                characterMouths, characterNodYs,
             )
             return
         }
@@ -431,6 +444,7 @@ object CharacterCanvasRenderer {
                 canvas, stageW, stageH, scene, timeSec, bgBitmap, audioMouth, audioNodY,
                 selectedCharId, showHandles, boilSeed, isExport, titleTypeface, selectedStickerId,
                 captionFonts, selectedCaption, captionTimeSec, isPreviewingCaption, selectedPropId,
+                characterMouths, characterNodYs,
             )
         }
 

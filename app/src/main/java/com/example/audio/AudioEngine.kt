@@ -36,6 +36,7 @@ class AudioEngine(private val context: Context) {
     private var voiceVolume: Float = 1.0f
     private var bgmVolume: Float = 0.45f
     private val sfxPlayers = mutableListOf<MediaPlayer>()
+    private val voicePlayers = mutableMapOf<String, Pair<MediaPlayer, Float>>()
     private var audioRecord: AudioRecord? = null
     @Volatile
     private var isRecordingFlag = false
@@ -381,6 +382,80 @@ class AudioEngine(private val context: Context) {
     fun setVoiceVolume(volume: Float) {
         voiceVolume = volume.coerceIn(0f, 1f)
         runCatching { mediaPlayer?.setVolume(voiceVolume, voiceVolume) }
+        val snapshot = synchronized(voicePlayers) { voicePlayers.values.toList() }
+        snapshot.forEach { (mp, clipVol) ->
+            val eff = (voiceVolume * clipVol).coerceIn(0f, 1f)
+            runCatching { mp.setVolume(eff, eff) }
+        }
+    }
+
+    /** Starts a specific VoiceClip at [offsetMs] relative to the start of that audio file. */
+    fun startVoiceClip(
+        clipId: String,
+        path: String,
+        offsetMs: Long = 0L,
+        clipVolume: Float = 1.0f,
+        masterVolume: Float = voiceVolume,
+    ) {
+        stopVoiceClip(clipId)
+        voiceVolume = masterVolume.coerceIn(0f, 1f)
+        val cVol = clipVolume.coerceIn(0f, 1f)
+        val effVol = (voiceVolume * cVol).coerceIn(0f, 1f)
+        runCatching {
+            val mp = MediaPlayer()
+            mp.setDataSource(path)
+            mp.prepare()
+            val dur = mp.duration.toLong()
+            if (dur > 0L && offsetMs >= dur) {
+                mp.release()
+                return
+            }
+            mp.setVolume(effVol, effVol)
+            if (offsetMs > 0L && offsetMs < dur) mp.seekTo(offsetMs.toInt())
+            mp.setOnCompletionListener { finished ->
+                synchronized(voicePlayers) {
+                    if (voicePlayers[clipId]?.first === finished) {
+                        voicePlayers.remove(clipId)
+                    }
+                }
+                runCatching { finished.release() }
+            }
+            mp.setOnErrorListener { failed, _, _ ->
+                synchronized(voicePlayers) {
+                    if (voicePlayers[clipId]?.first === failed) {
+                        voicePlayers.remove(clipId)
+                    }
+                }
+                runCatching { failed.release() }
+                true
+            }
+            synchronized(voicePlayers) { voicePlayers[clipId] = mp to cVol }
+            mp.start()
+        }
+    }
+
+    fun stopVoiceClip(clipId: String) {
+        val removed = synchronized(voicePlayers) { voicePlayers.remove(clipId)?.first }
+        if (removed != null) {
+            runCatching {
+                removed.stop()
+                removed.release()
+            }
+        }
+    }
+
+    fun stopVoiceClips() {
+        val copy = synchronized(voicePlayers) {
+            val list = voicePlayers.values.map { it.first }
+            voicePlayers.clear()
+            list
+        }
+        copy.forEach { mp ->
+            runCatching {
+                mp.stop()
+                mp.release()
+            }
+        }
     }
 
     fun playFile(path: String, startMs: Long = 0L, volume: Float = voiceVolume, onCompletion: () -> Unit = {}) {
@@ -406,9 +481,11 @@ class AudioEngine(private val context: Context) {
 
     fun pausePlayback() {
         runCatching { mediaPlayer?.pause() }
+        stopVoiceClips()
     }
 
     fun stopPlayback() {
+        stopVoiceClips()
         runCatching {
             mediaPlayer?.stop()
             mediaPlayer?.release()

@@ -116,7 +116,10 @@ fun DialogTabContent(
     val scene = uiState.activeScene
     val effScene = uiState.effectiveSceneForStage
     val chars = scene.characters
-    val allSpeaking = chars.size > 1 && chars.all { it.lipSyncEnabled }
+    val voiceClips = scene.effectiveVoiceClips()
+    val selectedClip = uiState.selectedVoiceClip
+    val targetAll = uiState.dialogTargetAll && chars.size > 1
+    val targetChar = if (targetAll) null else uiState.selectedCharacter
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SubToggleBar(
@@ -158,14 +161,79 @@ fun DialogTabContent(
         }
 
         if (subTab == 0) {
-            // 1. Voice source row: Rekam Mic, MP3/WAV, Preview Play, Delete
+            // 1. Target character selector ("Siapa yang Bicara / Tambah suara ke tokoh mana?")
+            if (chars.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Text(
+                        text = "Tokoh:",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                    )
+                    chars.forEach { ch ->
+                        val selected = !targetAll && targetChar?.id == ch.id
+                        val count = voiceClips.count { it.characterId == ch.id }
+                        val chColor = Color(ch.bodyColorHex)
+                        Row(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (selected) chColor.copy(alpha = 0.22f) else StudioSurfaceElevated)
+                                .border(
+                                    width = if (selected) 1.dp else 0.6.dp,
+                                    color = if (selected) chColor else StudioOutline,
+                                    shape = RoundedCornerShape(8.dp),
+                                )
+                                .clickable { viewModel.setSpeakerMode(ch.id) }
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                                .testTag("speaker_chip_${ch.id}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(chColor)
+                                    .border(0.6.dp, Color.Black.copy(alpha = 0.35f), CircleShape),
+                            )
+                            Text(
+                                text = if (count > 0) "${ch.name} ($count)" else ch.name,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                color = if (selected) TextPrimary else TextSecondary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (chars.size > 1) {
+                        StudioChip(
+                            label = "Semua",
+                            selected = targetAll,
+                            onClick = { viewModel.setSpeakerMode(null) },
+                            modifier = Modifier.testTag("speaker_chip_all"),
+                            accent = SketchYellow,
+                            onAccent = OnSketchYellow,
+                        )
+                    }
+                }
+            }
+
+            // 2. Voice source row: Rekam Mic / MP3/WAV (adds clip for selected character at current playhead!)
+            val targetBadge = targetChar?.name ?: "Semua"
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 CompactActionButton(
-                    label = if (uiState.isRecording) "Stop REC" else "Rekam Mic",
+                    label = if (uiState.isRecording) "Stop REC" else "Rekam · $targetBadge",
                     icon = if (uiState.isRecording) Icons.Rounded.Stop else Icons.Rounded.Mic,
                     bgColor = if (uiState.isRecording) ElectricCoral else StudioSurfaceElevated,
                     fgColor = if (uiState.isRecording) Color.White else ElectricCoral,
@@ -179,49 +247,12 @@ fun DialogTabContent(
                     bgColor = HandleSky,
                     fgColor = StudioBg,
                     onClick = onUploadAudio,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(0.75f),
                     tag = "upload_audio_button",
                 )
-                if (scene.audioPath != null) {
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(if (uiState.isPreviewingAudio) MintPlay else StudioSurfaceElevated)
-                            .border(1.dp, MintPlay.copy(alpha = 0.65f), RoundedCornerShape(9.dp))
-                            .clickable(onClick = viewModel::toggleAudioPreview)
-                            .testTag("preview_audio_button"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = if (uiState.isPreviewingAudio) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                            contentDescription = if (uiState.isPreviewingAudio) "Hentikan pratinjau" else "Putar suara",
-                            tint = if (uiState.isPreviewingAudio) StudioBg else MintPlay,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(ElectricCoral.copy(alpha = 0.2f))
-                            .clickable(onClick = viewModel::clearAudio)
-                            .testTag("delete_audio_button"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.Delete,
-                            contentDescription = "Hapus audio",
-                            tint = ElectricCoral,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
             }
 
-            // 2. Live mic level meter while recording, OR compact mini waveform + duration chip
+            // 3. Live mic level meter while recording
             if (uiState.isRecording) {
                 Row(
                     modifier = Modifier
@@ -234,7 +265,7 @@ fun DialogTabContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "REC",
+                        text = "REC · $targetBadge",
                         style = MaterialTheme.typography.labelSmall,
                         color = ElectricCoral,
                     )
@@ -262,114 +293,233 @@ fun DialogTabContent(
                         color = TextPrimary,
                     )
                 }
-            } else if (scene.audioPath != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(StudioSurfaceElevated)
-                        .border(1.dp, StudioOutline, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Canvas(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(18.dp),
-                    ) {
-                        val bars = uiState.waveformBars.ifEmpty { List(24) { 0.18f } }
-                        val step = size.width / bars.size.coerceAtLeast(1)
-                        val barW = (step * 0.58f).coerceAtLeast(2f)
-                        val progress = (uiState.playheadMs.toFloat() / scene.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
-                        bars.forEachIndexed { idx, amp ->
-                            val h = (size.height * amp.coerceIn(0.12f, 1f)).coerceAtLeast(3f)
-                            val x = idx * step + (step - barW) / 2f
-                            val active = (idx.toFloat() / bars.size.coerceAtLeast(1)) <= progress
-                            drawRoundRect(
-                                color = if (uiState.isPreviewingAudio || active) SketchYellow else HandleSky.copy(alpha = 0.5f),
-                                topLeft = Offset(x, (size.height - h) / 2f),
-                                size = Size(barW, h),
-                                cornerRadius = CornerRadius(barW / 2f),
-                            )
+            }
+
+            // 4. Per-character voice clips list
+            if (voiceClips.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    voiceClips.forEach { clip ->
+                        val owner = chars.firstOrNull { it.id == clip.characterId }
+                        val ownerColor = if (owner != null) Color(owner.bodyColorHex) else HandleSky
+                        val ownerLabel = owner?.name ?: "Semua"
+                        val isSelected = selectedClip?.id == clip.id
+                        val isPreviewingThis = uiState.isPreviewingAudio && uiState.previewingVoiceClipId == clip.id
+                        val bars = uiState.voiceWaveformMap[clip.id] ?: uiState.waveformBars
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isSelected) ownerColor.copy(alpha = 0.12f) else StudioSurfaceElevated)
+                                .border(
+                                    width = if (isSelected) 1.dp else 0.5.dp,
+                                    color = if (isSelected) ownerColor.copy(alpha = 0.85f) else StudioOutline,
+                                    shape = RoundedCornerShape(8.dp),
+                                )
+                                .clickable { viewModel.selectVoiceClip(clip.id, seekToClip = true) }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .testTag("voice_clip_row_${clip.id}"),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(ownerColor)
+                                        .border(0.5.dp, Color.Black.copy(alpha = 0.35f), CircleShape),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "$ownerLabel · ${clip.name.substringBeforeLast('.')}",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "Mulai ${formatTimeMs(clip.startMs)} · Dur ${formatTimeMs(clip.durationMs)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(30.dp)
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(if (isPreviewingThis) MintPlay else StudioBg.copy(alpha = 0.55f))
+                                        .clickable { viewModel.toggleAudioPreview(clip.id) }
+                                        .testTag("preview_audio_button_${clip.id}"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = if (isPreviewingThis) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                        contentDescription = if (isPreviewingThis) "Hentikan pratinjau" else "Putar klip $ownerLabel",
+                                        tint = if (isPreviewingThis) StudioBg else MintPlay,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(30.dp)
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(ElectricCoral.copy(alpha = 0.16f))
+                                        .clickable { viewModel.removeVoiceClip(clip.id) }
+                                        .testTag("delete_audio_button_${clip.id}"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Delete,
+                                        contentDescription = "Hapus klip $ownerLabel",
+                                        tint = ElectricCoral,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
+                            }
+
+                            if (isSelected) {
+                                Canvas(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(14.dp)
+                                        .padding(horizontal = 2.dp),
+                                ) {
+                                    val drawBars = bars.ifEmpty { List(24) { 0.18f } }
+                                    val step = size.width / drawBars.size.coerceAtLeast(1)
+                                    val barW = (step * 0.56f).coerceAtLeast(1.8f)
+                                    val relProgress = ((uiState.playheadMs - clip.startMs).toFloat() / clip.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+                                    drawBars.forEachIndexed { idx, amp ->
+                                        val h = (size.height * amp.coerceIn(0.14f, 1f)).coerceAtLeast(2f)
+                                        val x = idx * step + (step - barW) / 2f
+                                        val active = (idx.toFloat() / drawBars.size.coerceAtLeast(1)) <= relProgress
+                                        drawRoundRect(
+                                            color = if (isPreviewingThis || active) ownerColor else ownerColor.copy(alpha = 0.35f),
+                                            topLeft = Offset(x, (size.height - h) / 2f),
+                                            size = Size(barW, h),
+                                            cornerRadius = CornerRadius(barW / 2f),
+                                        )
+                                    }
+                                }
+
+                                // Compact start-time nudge & owner reassignment
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = "Geser:",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary,
+                                    )
+                                    StudioChip(
+                                        label = "-0.5d",
+                                        selected = false,
+                                        onClick = { viewModel.moveVoiceClipStart(clip.id, clip.startMs - 500L) },
+                                        accent = ownerColor,
+                                        onAccent = StudioBg,
+                                        tag = "voice_nudge_back",
+                                    )
+                                    StudioChip(
+                                        label = "+0.5d",
+                                        selected = false,
+                                        onClick = { viewModel.moveVoiceClipStart(clip.id, clip.startMs + 500L) },
+                                        accent = ownerColor,
+                                        onAccent = StudioBg,
+                                        tag = "voice_nudge_fwd",
+                                    )
+                                    StudioChip(
+                                        label = "Di Playhead",
+                                        selected = false,
+                                        onClick = { viewModel.moveVoiceClipStart(clip.id, uiState.playheadMs) },
+                                        accent = ownerColor,
+                                        onAccent = StudioBg,
+                                        tag = "voice_move_playhead",
+                                    )
+                                }
+
+                                if (chars.size > 1) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = "Pindah ke:",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextSecondary,
+                                        )
+                                        chars.forEach { ch ->
+                                            StudioChip(
+                                                label = ch.name,
+                                                selected = clip.characterId == ch.id,
+                                                onClick = { viewModel.reassignVoiceClipCharacter(clip.id, ch.id) },
+                                                accent = Color(ch.bodyColorHex),
+                                                onAccent = StudioBg,
+                                                tag = "voice_assign_${ch.id}",
+                                            )
+                                        }
+                                        StudioChip(
+                                            label = "Semua",
+                                            selected = clip.characterId == null,
+                                            onClick = { viewModel.reassignVoiceClipCharacter(clip.id, null) },
+                                            accent = HandleSky,
+                                            onAccent = StudioBg,
+                                            tag = "voice_assign_all",
+                                        )
+                                    }
+                                }
+
+                                val recording = clip.path.substringAfterLast('/')
+                                val canCleanAi = !recording.contains("_ai")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CompactActionButton(
+                                        label = "Teks Otomatis",
+                                        icon = Icons.Rounded.Subtitles,
+                                        bgColor = StudioBg.copy(alpha = 0.6f),
+                                        fgColor = SketchYellow,
+                                        onClick = { viewModel.autoSubtitle(clip.id) },
+                                        modifier = Modifier.weight(1f),
+                                        tag = "auto_subtitle_button",
+                                    )
+                                    if (canCleanAi) {
+                                        CompactActionButton(
+                                            label = "Bersihkan AI",
+                                            icon = Icons.Rounded.AutoAwesome,
+                                            bgColor = StudioBg.copy(alpha = 0.6f),
+                                            fgColor = HandleSky,
+                                            onClick = { viewModel.cleanVoiceAi(clip.id) },
+                                            modifier = Modifier.weight(1f),
+                                            tag = "clean_voice_ai_button",
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
-                    Text(
-                        text = formatTimeMs(scene.audioDurationMs),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SketchYellow,
-                        maxLines = 1,
-                    )
                 }
-            }
-
-            if (scene.audioPath != null) {
-                val recording = scene.audioPath.substringAfterLast('/')
-                val canCleanAi = !recording.contains("_ai")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CompactActionButton(
-                        label = "Teks Otomatis",
-                        icon = Icons.Rounded.Subtitles,
-                        bgColor = StudioSurfaceElevated,
-                        fgColor = SketchYellow,
-                        onClick = { viewModel.autoSubtitle() },
-                        modifier = Modifier.weight(1f),
-                        tag = "auto_subtitle_button",
-                    )
-                    if (canCleanAi) {
-                        CompactActionButton(
-                            label = "Bersihkan AI",
-                            icon = Icons.Rounded.AutoAwesome,
-                            bgColor = StudioSurfaceElevated,
-                            fgColor = HandleSky,
-                            onClick = { viewModel.cleanVoiceAi() },
-                            modifier = Modifier.weight(1f),
-                            tag = "clean_voice_ai_button",
-                        )
-                    }
-                }
-            }
-
-            // 3. Who speaks (controls lipSyncEnabled right inside Dialog!)
-            if (chars.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = "Bicara:",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary,
-                    )
-                    chars.forEach { ch ->
-                        val selected = !allSpeaking && ch.lipSyncEnabled
-                        StudioChip(
-                            label = ch.name,
-                            selected = selected,
-                            onClick = { viewModel.setSpeakerMode(ch.id) },
-                            modifier = Modifier.testTag("speaker_chip_${ch.id}"),
-                            accent = SketchYellow,
-                            onAccent = OnSketchYellow,
-                        )
-                    }
-                    if (chars.size > 1) {
-                        StudioChip(
-                            label = "Semua",
-                            selected = allSpeaking,
-                            onClick = { viewModel.setSpeakerMode(null) },
-                            modifier = Modifier.testTag("speaker_chip_all"),
-                            accent = SketchYellow,
-                            onAccent = OnSketchYellow,
-                        )
-                    }
-                }
+            } else if (!uiState.isRecording) {
+                Text(
+                    text = "Pilih tokoh lalu tekan Rekam / MP3-WAV untuk menambah klip suara di posisi garis putih.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                    modifier = Modifier.padding(vertical = 2.dp),
+                )
             }
 
             // 4. Dialogue bubble text

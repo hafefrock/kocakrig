@@ -99,6 +99,7 @@ internal fun buildAddedShot(current: SceneState, nextShotNum: Int): SceneState =
         audioPath = null,
         audioName = null,
         audioDurationMs = 0L,
+        voiceClips = emptyList(),
         caption = "",
         durationMs = 2000L,
         characters = current.characters.map {
@@ -111,4 +112,5 @@ internal fun buildDuplicatedShot(current: SceneState): SceneState =
         id = UUID.randomUUID().toString(),
         title = "${current.title} (Salin)",
         cues = current.cues.map { it.copy(id = UUID.randomUUID().toString()) },
+        voiceClips = current.voiceClips.map { it.copy(id = UUID.randomUUID().toString()) },
     )

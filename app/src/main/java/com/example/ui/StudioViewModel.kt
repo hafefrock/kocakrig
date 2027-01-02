@@ -48,9 +48,12 @@ import com.example.model.StagePropItem
 import com.example.model.StagePropType
 import com.example.model.StickerType
 import com.example.model.StudioTab
+import com.example.model.VoiceClip
 import com.example.model.createBlankProject
 import com.example.rig.CharacterCanvasRenderer
+import com.example.rig.KeyframeEvaluator
 import com.example.rig.RigAnimator
+import com.example.rig.VoiceClipLipSync
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -81,6 +84,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     private val audioEnvelopes = mutableMapOf<String, AudioEnvelope>()
     private val firedSfxIds = mutableSetOf<String>()
+    private val firedVoiceClipIds = mutableSetOf<String>()
     private val undoStack = ArrayDeque<ProjectData>()
     private val redoStack = ArrayDeque<ProjectData>()
     private var lastUndoPushMs = 0L
@@ -149,30 +153,36 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
                 var transitionScene: SceneState? = null
                 val sfxToFire = mutableListOf<Pair<SfxEvent, Float>>()
+                val voiceClipsToFire = mutableListOf<Pair<VoiceClip, Float>>()
                 _uiState.update { state ->
                     if (!state.isPlaying) {
                         // Paused: keep character, VFX, camera shake, blinking & line boil completely frozen!
-                        return@update if (!state.isRecording && (state.liveMouth != null || state.liveNodY != 0f || state.liveMicLevel != 0f)) {
-                            state.copy(liveMouth = null, liveNodY = 0f, liveMicLevel = 0f)
+                        return@update if (!state.isRecording && (state.liveMouth != null || state.liveNodY != 0f || state.liveMicLevel != 0f || state.liveCharMouths.isNotEmpty())) {
+                            state.copy(
+                                liveMouth = null,
+                                liveNodY = 0f,
+                                liveMicLevel = 0f,
+                                liveCharMouths = emptyMap(),
+                                liveCharNodYs = emptyMap(),
+                            )
                         } else {
                             state
                         }
                     }
 
                     val scene = state.activeScene
-                    val audioPath = scene.audioPath
-                    var newPlayhead = if (!audioPath.isNullOrBlank() && audioEngine.isPlaying()) {
-                        audioEngine.getCurrentPositionMs().coerceAtLeast(state.playheadMs)
-                    } else {
-                        state.playheadMs + (dt * 1000f).toLong()
-                    }
+                    val newPlayheadRaw = state.playheadMs + (dt * 1000f).toLong()
+                    var newPlayhead = newPlayheadRaw
                     var newSceneIdx = state.activeSceneIndex
                     var newSelectedCharId = state.selectedCharId
                     var newSelectedStickerId = state.selectedStickerId
+                    var newSelectedVoiceClipId = state.selectedVoiceClipId
                     var newWaveformBars = state.waveformBars
                     var newMouth = state.liveMouth
                     var newNodY = state.liveNodY
                     var newLevel = state.liveMicLevel
+                    var newCharMouths = emptyMap<String, MouthShape>()
+                    var newCharNodYs = emptyMap<String, Float>()
 
                     // Trigger timed SFX events on the current shot
                     scene.sfxEvents.forEach { ev ->
@@ -182,25 +192,33 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     }
 
-                    // Decode lip-sync mouth from envelope
-                    val env = audioEnvelopes[scene.id]
-                    if (env != null && env.rms.isNotEmpty()) {
-                        val idx = ((newPlayhead * 20L) / 1000L).toInt().coerceIn(0, env.rms.lastIndex)
-                        val vol = (env.rms[idx] * scene.lipSensitivity).coerceIn(0f, 1f)
-                        val zcr = env.zcr[idx]
-                        newLevel = vol
-                        newNodY = if (scene.headNodOnTalk) vol * 6f * sin((newPlayhead / 1000f) * 9f) else 0f
-                        if (nowMs - lastMouthSwitchMs >= 75L) {
-                            val nextM = com.example.rig.TextLipSync.refine(
-                                RigAnimator.solveLipSyncMouth(vol, zcr, state.selectedCharacter?.anim ?: AnimPreset.NONE),
-                                scene.caption, env.rms, idx, scene.lipSensitivity, env.vowels,
-                            )
-                            if (nextM != lastLipMouth) {
-                                lastLipMouth = nextM
-                                lastMouthSwitchMs = nowMs
-                            }
+                    // Trigger timed per-character VoiceClips on the current shot
+                    val activeClips = scene.effectiveVoiceClips()
+                    activeClips.forEach { clip ->
+                        if (clip.id !in firedVoiceClipIds && newPlayhead >= clip.startMs && newPlayhead < clip.startMs + clip.durationMs.coerceAtLeast(200L)) {
+                            firedVoiceClipIds.add(clip.id)
+                            voiceClipsToFire.add(clip to scene.voiceVolume)
                         }
-                        newMouth = lastLipMouth
+                    }
+
+                    // Per-character lip-sync evaluation from all active VoiceClips
+                    if (activeClips.isNotEmpty()) {
+                        val eff = KeyframeEvaluator.evaluateSceneAtTime(scene, newPlayhead)
+                        val lipFrame = VoiceClipLipSync.evaluateAtTime(
+                            scene = scene,
+                            effectiveScene = eff,
+                            localMs = newPlayhead,
+                            envelopes = audioEnvelopes,
+                        )
+                        newLevel = lipFrame.maxLevel
+                        newCharMouths = lipFrame.mouths
+                        newCharNodYs = lipFrame.nodYs
+                        newMouth = lipFrame.mouths.values.firstOrNull()
+                        newNodY = lipFrame.nodYs.values.firstOrNull() ?: 0f
+                    } else {
+                        newLevel = 0f
+                        newMouth = null
+                        newNodY = 0f
                     }
 
                     var targetSceneForBoil = scene
@@ -210,12 +228,17 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         newSceneIdx = if (newSceneIdx < state.project.scenes.lastIndex) newSceneIdx + 1 else 0
                         newPlayhead = 0L
                         firedSfxIds.clear()
+                        firedVoiceClipIds.clear()
                         val targetScene = state.project.scenes[newSceneIdx]
                         targetSceneForBoil = targetScene
                         transitionScene = targetScene
                         newSelectedCharId = targetScene.characters.firstOrNull()?.id
                         newSelectedStickerId = null
-                        newWaveformBars = audioEnvelopes[targetScene.id]?.waveformBars ?: emptyList()
+                        newSelectedVoiceClipId = targetScene.effectiveVoiceClips().firstOrNull()?.id
+                        val firstClipId = targetScene.effectiveVoiceClips().firstOrNull()?.id
+                        newWaveformBars = (firstClipId?.let { audioEnvelopes[it]?.waveformBars }
+                            ?: audioEnvelopes[targetScene.id]?.waveformBars)
+                            ?: emptyList()
                     }
 
                     val anyBoil = targetSceneForBoil.characters.any { it.lineBoil }
@@ -231,10 +254,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         activeSceneIndex = newSceneIdx,
                         selectedCharId = newSelectedCharId,
                         selectedStickerId = newSelectedStickerId,
+                        selectedVoiceClipId = newSelectedVoiceClipId,
                         waveformBars = newWaveformBars,
                         prevBgBitmap = newPrevBgBitmap,
                         liveMouth = newMouth,
                         liveNodY = newNodY,
+                        liveCharMouths = newCharMouths,
+                        liveCharNodYs = newCharNodYs,
                         liveMicLevel = newLevel,
                     )
                 }
@@ -242,7 +268,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 // Trigger I/O & audio side-effects safely outside StateFlow.update
                 val curState = _uiState.value
                 if (curState.isPlaying && curState.project.bgmPreset == BgmPreset.CUSTOM && !curState.project.bgmPath.isNullOrBlank() && curState.project.bgmVolume > 0.001f) {
-                    val targetDuck = if (curState.project.bgmAutoDuck && curState.activeScene.audioPath != null && curState.liveMicLevel > 0.09f) {
+                    val targetDuck = if (curState.project.bgmAutoDuck && curState.activeScene.hasAnyVoiceAudio && curState.liveMicLevel > 0.09f) {
                         0.28f
                     } else {
                         1.0f
@@ -261,15 +287,39 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     }
                 }
+                if (voiceClipsToFire.isNotEmpty() && curState.isPlaying) {
+                    voiceClipsToFire.forEach { (clip, masterVol) ->
+                        val offset = (curState.playheadMs - clip.startMs).coerceAtLeast(0L)
+                        audioEngine.startVoiceClip(clip.id, clip.path, offset, clip.volume, masterVol)
+                    }
+                }
                 transitionScene?.let { nextScene ->
                     loadBgForScene(nextScene)
-                    nextScene.audioPath?.let { p ->
-                        audioEngine.playFile(p, 0L, nextScene.voiceVolume)
-                    } ?: audioEngine.stopPlayback()
+                    audioEngine.stopVoiceClips()
+                    startVoiceClipsAtPlayhead(nextScene, 0L)
                     if (_uiState.value.activeSceneIndex == 0) {
                         startBgmForPlayback(0L)
                     }
                 }
+            }
+        }
+    }
+
+    private fun startVoiceClipsAtPlayhead(scene: SceneState, playheadMs: Long) {
+        firedVoiceClipIds.clear()
+        scene.effectiveVoiceClips().forEach { clip ->
+            val clipEnd = clip.startMs + clip.durationMs.coerceAtLeast(200L)
+            if (playheadMs >= clipEnd) {
+                firedVoiceClipIds.add(clip.id)
+            } else if (playheadMs >= clip.startMs) {
+                firedVoiceClipIds.add(clip.id)
+                audioEngine.startVoiceClip(
+                    clipId = clip.id,
+                    path = clip.path,
+                    offsetMs = (playheadMs - clip.startMs).coerceAtLeast(0L),
+                    clipVolume = clip.volume,
+                    masterVolume = scene.voiceVolume,
+                )
             }
         }
     }
@@ -284,20 +334,26 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 activeSceneIndex = 0,
                 selectedCharId = safeScene.characters.firstOrNull()?.id,
                 selectedStickerId = null,
+                selectedVoiceClipId = safeScene.effectiveVoiceClips().firstOrNull()?.id,
+                dialogTargetAll = false,
                 playheadMs = 0L,
                 animTimeSec = 0f,
                 boilSeed = 1,
                 isPlaying = false,
                 isPreviewingAudio = false,
+                previewingVoiceClipId = null,
                 isPreviewingBgm = false,
                 liveMouth = null,
                 liveNodY = 0f,
+                liveCharMouths = emptyMap(),
+                liveCharNodYs = emptyMap(),
                 liveMicLevel = 0f,
                 bgBitmap = if (needsBgBitmap) it.bgBitmap else null,
                 waveformBars = audioEnvelopes[safeScene.id]?.waveformBars ?: emptyList(),
             )
         }
         firedSfxIds.clear()
+        firedVoiceClipIds.clear()
         undoStack.clear()
         redoStack.clear()
         currentDuckFactor = 1.0f
@@ -307,13 +363,17 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         loadBgForScene(safeScene)
         viewModelScope.launch {
             for (sc in project.scenes) {
-                sc.audioPath?.let { p ->
-                    val env = audioEngine.analyzeAudioFile(p)
-                    audioEnvelopes[sc.id] = env
+                for (clip in sc.effectiveVoiceClips()) {
+                    val env = audioEngine.analyzeAudioFile(clip.path)
+                    audioEnvelopes[clip.id] = env
+                    if (sc.audioPath != null && clip.id.startsWith(com.example.model.LEGACY_VOICE_CLIP_PREFIX)) {
+                        audioEnvelopes[sc.id] = env
+                    }
                     _uiState.update { st ->
                         st.copy(
-                            waveformMap = st.waveformMap + (sc.id to env.waveformBars),
-                            waveformBars = if (sc.id == st.activeScene.id) env.waveformBars else st.waveformBars,
+                            voiceWaveformMap = st.voiceWaveformMap + (clip.id to env.waveformBars),
+                            waveformMap = if (clip == sc.effectiveVoiceClips().firstOrNull()) st.waveformMap + (sc.id to env.waveformBars) else st.waveformMap,
+                            waveformBars = if (sc.id == st.activeScene.id && clip == sc.effectiveVoiceClips().firstOrNull()) env.waveformBars else st.waveformBars,
                         )
                     }
                 }
@@ -558,13 +618,17 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             audioEngine.pausePlayback()
             audioEngine.pauseBgm()
             audioEngine.stopAllSfx()
+            firedVoiceClipIds.clear()
             _uiState.update {
                 it.copy(
                     isPlaying = false,
                     isPreviewingAudio = false,
+                    previewingVoiceClipId = null,
                     isPreviewingBgm = false,
                     liveMouth = null,
                     liveNodY = 0f,
+                    liveCharMouths = emptyMap(),
+                    liveCharNodYs = emptyMap(),
                     liveMicLevel = 0f,
                 )
             }
@@ -573,9 +637,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             state.activeScene.sfxEvents.forEach { ev ->
                 if (ev.timeMs < state.playheadMs) firedSfxIds.add(ev.id)
             }
-            state.activeScene.audioPath?.let { path ->
-                audioEngine.playFile(path, state.playheadMs, state.activeScene.voiceVolume)
-            }
+            startVoiceClipsAtPlayhead(state.activeScene, state.playheadMs)
             startBgmForPlayback(state.globalPlayheadMs)
             _uiState.update {
                 it.copy(
@@ -585,6 +647,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     isToolDrawerOpen = false,
                     isEditingCharacter = false,
                     isPreviewingAudio = false,
+                    previewingVoiceClipId = null,
                     isPreviewingBgm = false,
                     animTimeSec = state.playheadMs / 1000f,
                 )
@@ -596,6 +659,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         cancelPresetPreview()
         cancelCaptionPreview()
         firedSfxIds.clear()
+        firedVoiceClipIds.clear()
         audioEngine.stopPlayback()
         audioEngine.stopBgm()
         audioEngine.stopAllSfx()
@@ -603,12 +667,15 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 isPlaying = false,
                 isPreviewingAudio = false,
+                previewingVoiceClipId = null,
                 isPreviewingBgm = false,
                 playheadMs = 0L,
                 animTimeSec = 0f,
                 boilSeed = 1,
                 liveMouth = null,
                 liveNodY = 0f,
+                liveCharMouths = emptyMap(),
+                liveCharNodYs = emptyMap(),
                 liveMicLevel = 0f,
             )
         }
@@ -630,9 +697,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (_uiState.value.isPlaying) {
             val st = _uiState.value
-            st.activeScene.audioPath?.let { path ->
-                audioEngine.playFile(path, clamped, st.activeScene.voiceVolume)
-            }
+            audioEngine.stopVoiceClips()
+            startVoiceClipsAtPlayhead(st.activeScene, clamped)
             startBgmForPlayback(st.globalPlayheadMs)
         }
     }
@@ -647,6 +713,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val shotChanged = safeIdx != st.activeSceneIndex
         cancelPresetPreview()
         firedSfxIds.clear()
+        firedVoiceClipIds.clear()
         targetScene.sfxEvents.forEach { ev ->
             if (ev.timeMs < clamped) firedSfxIds.add(ev.id)
         }
@@ -655,6 +722,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             audioEngine.stopBgm()
             audioEngine.stopAllSfx()
         }
+        val firstClipId = targetScene.effectiveVoiceClips().firstOrNull()?.id
         _uiState.update {
             it.copy(
                 activeSceneIndex = safeIdx,
@@ -665,13 +733,18 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     it.selectedCharId
                 },
                 selectedStickerId = if (shotChanged) null else it.selectedStickerId,
+                selectedVoiceClipId = if (shotChanged) firstClipId else it.selectedVoiceClipId,
                 playheadMs = clamped,
                 animTimeSec = clamped / 1000f,
                 boilSeed = ((clamped / 160L).toInt() % 5) + 1,
                 isPlaying = if (shotChanged) false else it.isPlaying,
                 isPreviewingAudio = if (shotChanged) false else it.isPreviewingAudio,
+                previewingVoiceClipId = if (shotChanged) null else it.previewingVoiceClipId,
                 isPreviewingBgm = if (shotChanged) false else it.isPreviewingBgm,
-                waveformBars = if (shotChanged) audioEnvelopes[targetScene.id]?.waveformBars ?: emptyList() else it.waveformBars,
+                waveformBars = if (shotChanged) {
+                    (firstClipId?.let { id -> audioEnvelopes[id]?.waveformBars }
+                        ?: audioEnvelopes[targetScene.id]?.waveformBars) ?: emptyList()
+                } else it.waveformBars,
             )
         }
         if (shotChanged) {
@@ -753,10 +826,156 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun removeCue(cueId: String) = updateActiveScene { sc -> sc.copy(cues = sc.cues.filterNot { it.id == cueId }) }
 
-    // ---- Audio Upload & Live Mic Recording ----
+    // ---- Audio Upload & Live Mic Recording (Per-Character VoiceClips) ----
+
+    private fun currentDialogTargetCharId(st: StudioUiState): String? {
+        return if (st.dialogTargetAll && st.activeScene.characters.size > 1) null
+        else st.selectedCharacter?.id
+    }
+
+    private fun addVoiceClipToActiveScene(
+        file: File,
+        name: String,
+        env: AudioEnvelope,
+        targetCharId: String?,
+        startMs: Long,
+    ) {
+        val newClip = VoiceClip(
+            characterId = targetCharId,
+            path = file.absolutePath,
+            name = name,
+            startMs = startMs.coerceAtLeast(0L),
+            durationMs = env.durationMs.coerceAtLeast(500L),
+            volume = 1.0f,
+        )
+        audioEnvelopes[newClip.id] = env
+        val sceneId = _uiState.value.activeScene.id
+        updateActiveScene { raw ->
+            val sc = raw.materializeVoiceClips()
+            val updatedClips = (sc.voiceClips + newClip).sortedBy { it.startMs }
+            val neededDurMs = (newClip.startMs + newClip.durationMs).coerceIn(1500L, 120_000L)
+            sc.copy(
+                voiceClips = updatedClips,
+                durationMs = maxOf(sc.durationMs, neededDurMs),
+            )
+        }
+        _uiState.update {
+            it.copy(
+                selectedVoiceClipId = newClip.id,
+                waveformBars = env.waveformBars,
+                waveformMap = it.waveformMap + (sceneId to env.waveformBars),
+                voiceWaveformMap = it.voiceWaveformMap + (newClip.id to env.waveformBars),
+            )
+        }
+    }
+
+    fun selectVoiceClip(clipId: String?, seekToClip: Boolean = false) {
+        val st = _uiState.value
+        val clip = st.activeScene.effectiveVoiceClips().firstOrNull { it.id == clipId }
+        _uiState.update {
+            it.copy(
+                selectedVoiceClipId = clipId,
+                selectedCharId = clip?.characterId ?: it.selectedCharId,
+                dialogTargetAll = clip != null && clip.characterId == null && it.activeScene.characters.size > 1,
+                waveformBars = clipId?.let { id -> audioEnvelopes[id]?.waveformBars } ?: it.waveformBars,
+            )
+        }
+        if (seekToClip && clip != null) {
+            seekTo(clip.startMs)
+        }
+    }
+
+    fun removeVoiceClip(clipId: String) {
+        audioEngine.stopPlayback()
+        audioEnvelopes.remove(clipId)
+        val sceneId = _uiState.value.activeScene.id
+        var nextClipId: String? = null
+        updateActiveScene { raw ->
+            val sc = if (clipId.startsWith(com.example.model.LEGACY_VOICE_CLIP_PREFIX)) {
+                raw.copy(audioPath = null, audioName = null, audioDurationMs = 0L, voiceClips = emptyList())
+            } else {
+                raw.materializeVoiceClips().let { mat ->
+                    val kept = mat.voiceClips.filterNot { it.id == clipId }
+                    nextClipId = kept.firstOrNull()?.id
+                    mat.copy(voiceClips = kept)
+                }
+            }
+            sc
+        }
+        _uiState.update {
+            val nextBars = nextClipId?.let { id -> audioEnvelopes[id]?.waveformBars } ?: emptyList()
+            it.copy(
+                selectedVoiceClipId = nextClipId,
+                waveformBars = nextBars,
+                waveformMap = if (nextClipId == null) it.waveformMap - sceneId else it.waveformMap + (sceneId to nextBars),
+                voiceWaveformMap = it.voiceWaveformMap - clipId,
+                isPreviewingAudio = false,
+                previewingVoiceClipId = null,
+                liveMouth = null,
+                liveCharMouths = emptyMap(),
+                liveCharNodYs = emptyMap(),
+                liveMicLevel = 0f,
+            )
+        }
+    }
+
+    fun moveVoiceClipStart(clipId: String, newStartMs: Long) {
+        val clamped = newStartMs.coerceIn(0L, 119_500L)
+        updateActiveScene { raw ->
+            val sc = raw.materializeVoiceClips()
+            val targetId = if (clipId.startsWith(com.example.model.LEGACY_VOICE_CLIP_PREFIX)) {
+                sc.voiceClips.firstOrNull()?.id ?: return@updateActiveScene sc
+            } else clipId
+            val updated = sc.voiceClips.map { vc ->
+                if (vc.id == targetId) vc.copy(startMs = clamped) else vc
+            }.sortedBy { it.startMs }
+            val maxEnd = updated.maxOfOrNull { it.startMs + it.durationMs } ?: sc.durationMs
+            sc.copy(
+                voiceClips = updated,
+                durationMs = maxOf(sc.durationMs, maxEnd.coerceIn(1500L, 120_000L)),
+            )
+        }
+    }
+
+    fun reassignVoiceClipCharacter(clipId: String, characterId: String?) {
+        updateActiveScene { raw ->
+            val sc = raw.materializeVoiceClips()
+            val targetId = if (clipId.startsWith(com.example.model.LEGACY_VOICE_CLIP_PREFIX)) {
+                sc.voiceClips.firstOrNull()?.id ?: return@updateActiveScene sc
+            } else clipId
+            val updated = sc.voiceClips.map { vc ->
+                if (vc.id == targetId) vc.copy(characterId = characterId) else vc
+            }
+            sc.copy(voiceClips = updated)
+        }
+        _uiState.update {
+            it.copy(
+                selectedCharId = characterId ?: it.selectedCharId,
+                dialogTargetAll = characterId == null && it.activeScene.characters.size > 1,
+            )
+        }
+    }
+
+    fun setVoiceClipVolume(clipId: String, volume: Float) {
+        val v = volume.coerceIn(0f, 1.5f)
+        updateActiveScene { raw ->
+            val sc = raw.materializeVoiceClips()
+            val targetId = if (clipId.startsWith(com.example.model.LEGACY_VOICE_CLIP_PREFIX)) {
+                sc.voiceClips.firstOrNull()?.id ?: return@updateActiveScene sc
+            } else clipId
+            sc.copy(
+                voiceClips = sc.voiceClips.map { vc ->
+                    if (vc.id == targetId) vc.copy(volume = v) else vc
+                },
+            )
+        }
+    }
 
     fun importAudioUri(uri: Uri) {
-        val sceneId = _uiState.value.activeScene.id
+        val st = _uiState.value
+        val sceneId = st.activeScene.id
+        val targetCharId = currentDialogTargetCharId(st)
+        val insertMs = st.playheadMs
         viewModelScope.launch {
             val copied = audioEngine.copyAudioUriToInternal(uri, sceneId)
             if (copied == null) {
@@ -765,58 +984,69 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             }
             val (file, name) = copied
             val env = audioEngine.analyzeAudioFile(file.absolutePath)
-            audioEnvelopes[sceneId] = env
-            updateActiveScene { sc ->
-                sc.copy(
-                    audioPath = file.absolutePath,
-                    audioName = name,
-                    audioDurationMs = env.durationMs,
-                    durationMs = env.durationMs.coerceIn(1500L, 120_000L),
-                )
-            }
-            _uiState.update {
-                it.copy(
-                    waveformBars = env.waveformBars,
-                    waveformMap = it.waveformMap + (sceneId to env.waveformBars),
-                    playheadMs = 0L,
-                )
-            }
+            addVoiceClipToActiveScene(file, name, env, targetCharId, insertMs)
         }
     }
 
     fun clearAudio() {
+        val selectedId = _uiState.value.selectedVoiceClip?.id
+        if (selectedId != null) {
+            removeVoiceClip(selectedId)
+            return
+        }
         val sceneId = _uiState.value.activeScene.id
         audioEngine.stopPlayback()
         audioEnvelopes.remove(sceneId)
-        updateActiveScene { sc -> sc.copy(audioPath = null, audioName = null, audioDurationMs = 0L) }
+        updateActiveScene { sc -> sc.copy(audioPath = null, audioName = null, audioDurationMs = 0L, voiceClips = emptyList()) }
         _uiState.update {
             it.copy(
+                selectedVoiceClipId = null,
                 waveformBars = emptyList(),
                 waveformMap = it.waveformMap - sceneId,
                 isPreviewingAudio = false,
+                previewingVoiceClipId = null,
                 liveMouth = null,
+                liveCharMouths = emptyMap(),
+                liveCharNodYs = emptyMap(),
                 liveMicLevel = 0f,
             )
         }
     }
 
-    fun toggleAudioPreview() {
+    fun toggleAudioPreview(clipId: String? = null) {
         val st = _uiState.value
-        val path = st.activeScene.audioPath ?: return
+        val targetClip = if (clipId != null) {
+            st.activeScene.effectiveVoiceClips().firstOrNull { it.id == clipId }
+        } else {
+            st.selectedVoiceClip
+        } ?: return
         if (st.isRecording) return
-        if (st.isPreviewingAudio) {
+        if (st.isPreviewingAudio && st.previewingVoiceClipId == targetClip.id) {
             audioEngine.stopPlayback()
-            _uiState.update { it.copy(isPreviewingAudio = false) }
+            _uiState.update { it.copy(isPreviewingAudio = false, previewingVoiceClipId = null) }
             return
         }
         if (st.isPlaying) audioEngine.pausePlayback()
-        _uiState.update { it.copy(isPlaying = false, isPreviewingAudio = true) }
-        audioEngine.playFile(path, 0L) {
-            _uiState.update { it.copy(isPreviewingAudio = false) }
+        _uiState.update {
+            it.copy(
+                isPlaying = false,
+                isPreviewingAudio = true,
+                previewingVoiceClipId = targetClip.id,
+                selectedVoiceClipId = targetClip.id,
+            )
+        }
+        audioEngine.playFile(targetClip.path, 0L, (st.activeScene.voiceVolume * targetClip.volume).coerceIn(0f, 1f)) {
+            _uiState.update { it.copy(isPreviewingAudio = false, previewingVoiceClipId = null) }
         }
     }
 
     fun setSpeakerMode(charId: String?) {
+        _uiState.update {
+            it.copy(
+                selectedCharId = charId ?: it.selectedCharId,
+                dialogTargetAll = charId == null && it.activeScene.characters.size > 1,
+            )
+        }
         updateActiveScene { sc ->
             sc.copy(
                 characters = sc.characters.map { c ->
@@ -833,15 +1063,40 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             if (_uiState.value.isPlaying) stopPlayback()
             if (_uiState.value.isPreviewingAudio) {
                 audioEngine.stopPlayback()
-                _uiState.update { it.copy(isPreviewingAudio = false) }
+                _uiState.update { it.copy(isPreviewingAudio = false, previewingVoiceClipId = null) }
             }
-            val sceneId = _uiState.value.activeScene.id
+            val st = _uiState.value
+            val sceneId = st.activeScene.id
+            val targetCharId = currentDialogTargetCharId(st)
+            recordingTargetCharId = targetCharId
+            recordingStartMs = st.playheadMs
             val started = audioEngine.startRecording(sceneId) { rms, zcr ->
-                val sens = _uiState.value.activeScene.lipSensitivity
+                val cur = _uiState.value
+                val sens = cur.activeScene.lipSensitivity
                 val vol = (rms * sens).coerceIn(0f, 1f)
-                val mouth = RigAnimator.solveLipSyncMouth(vol, zcr, _uiState.value.selectedCharacter?.anim ?: AnimPreset.NONE)
-                val nodY = if (_uiState.value.activeScene.headNodOnTalk) vol * 6f else 0f
-                _uiState.update { it.copy(liveMicLevel = vol, liveMouth = mouth, liveNodY = nodY) }
+                val targetAnim = cur.activeScene.characters.firstOrNull { it.id == targetCharId }?.anim
+                    ?: cur.selectedCharacter?.anim ?: AnimPreset.NONE
+                val mouth = RigAnimator.solveLipSyncMouth(vol, zcr, targetAnim)
+                val nodY = if (cur.activeScene.headNodOnTalk) vol * 6f else 0f
+                val mouthMap = if (targetCharId != null) {
+                    mapOf(targetCharId to mouth)
+                } else {
+                    cur.activeScene.characters.associate { it.id to mouth }
+                }
+                val nodMap = if (targetCharId != null) {
+                    mapOf(targetCharId to nodY)
+                } else {
+                    cur.activeScene.characters.associate { it.id to nodY }
+                }
+                _uiState.update {
+                    it.copy(
+                        liveMicLevel = vol,
+                        liveMouth = mouth,
+                        liveNodY = nodY,
+                        liveCharMouths = mouthMap,
+                        liveCharNodYs = nodMap,
+                    )
+                }
             }
             _uiState.update {
                 if (started) it.copy(isRecording = true)
@@ -850,35 +1105,40 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private var recordingTargetCharId: String? = null
+    private var recordingStartMs: Long = 0L
+
     fun stopRecording() {
-        val sceneId = _uiState.value.activeScene.id
+        val targetCharId = recordingTargetCharId
+        val startMs = recordingStartMs
+        val charName = _uiState.value.activeScene.characters.firstOrNull { it.id == targetCharId }?.name
         val file = audioEngine.stopRecording()
-        _uiState.update { it.copy(isRecording = false, liveMicLevel = 0f, liveMouth = null, liveNodY = 0f) }
+        _uiState.update {
+            it.copy(
+                isRecording = false,
+                liveMicLevel = 0f,
+                liveMouth = null,
+                liveNodY = 0f,
+                liveCharMouths = emptyMap(),
+                liveCharNodYs = emptyMap(),
+            )
+        }
         if (file != null) {
             viewModelScope.launch {
                 val env = audioEngine.analyzeAudioFile(file.absolutePath)
-                audioEnvelopes[sceneId] = env
-                updateActiveScene { sc ->
-                    sc.copy(
-                        audioPath = file.absolutePath,
-                        audioName = "Rekaman Dubbing",
-                        audioDurationMs = env.durationMs,
-                        durationMs = env.durationMs.coerceIn(1500L, 120_000L),
-                    )
-                }
-                _uiState.update {
-                    it.copy(
-                        waveformBars = env.waveformBars,
-                        waveformMap = it.waveformMap + (sceneId to env.waveformBars),
-                    )
-                }
+                val clipLabel = if (charName != null) "Dub $charName" else "Rekaman Dubbing"
+                addVoiceClipToActiveScene(file, clipLabel, env, targetCharId, startMs)
             }
         }
     }
 
-    fun cleanVoiceAi() {
-        val scene = _uiState.value.activeScene
-        val rawPath = scene.audioPath ?: return
+    fun cleanVoiceAi(clipId: String? = null) {
+        val st = _uiState.value
+        val scene = st.activeScene
+        val targetClip = scene.effectiveVoiceClips().firstOrNull { it.id == (clipId ?: st.selectedVoiceClipId) }
+            ?: scene.effectiveVoiceClips().firstOrNull()
+            ?: return
+        val rawPath = targetClip.path
         stopPlayback()
         _uiState.update { it.copy(statusToast = "Membersihkan suara...") }
         viewModelScope.launch {
@@ -886,26 +1146,45 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 val source = audioEngine.resolveVoiceSource(rawPath) ?: return@withContext null
                 runCatching { com.example.audio.VoiceCleanup.aiClean(source) }.getOrNull()
             }
-            if (file == null || _uiState.value.activeScene.audioPath != rawPath) {
+            if (file == null || _uiState.value.activeScene.effectiveVoiceClips().none { it.path == rawPath }) {
                 _uiState.update { it.copy(statusToast = "Suara tidak dibersihkan.") }
                 return@launch
             }
             val env = audioEngine.analyzeAudioFile(file.absolutePath)
-            audioEnvelopes[scene.id] = env
-            updateActiveScene { if (it.id == scene.id) it.copy(audioPath = file.absolutePath) else it }
+            var updatedClipId = targetClip.id
+            updateActiveScene { raw ->
+                if (raw.id != scene.id) return@updateActiveScene raw
+                val sc = raw.materializeVoiceClips()
+                val match = sc.voiceClips.firstOrNull { it.id == targetClip.id }
+                    ?: sc.voiceClips.firstOrNull { it.path == rawPath }
+                    ?: return@updateActiveScene sc
+                updatedClipId = match.id
+                sc.copy(
+                    voiceClips = sc.voiceClips.map { vc ->
+                        if (vc.id == match.id) vc.copy(path = file.absolutePath) else vc
+                    },
+                )
+            }
+            audioEnvelopes[updatedClipId] = env
             _uiState.update {
                 it.copy(
+                    selectedVoiceClipId = updatedClipId,
                     waveformBars = env.waveformBars,
                     waveformMap = it.waveformMap + (scene.id to env.waveformBars),
+                    voiceWaveformMap = it.voiceWaveformMap + (updatedClipId to env.waveformBars),
                     statusToast = "Suara dibersihkan",
                 )
             }
         }
     }
 
-    fun applyVoiceEffect(mode: Int) {
-        val scene = _uiState.value.activeScene
-        val rawPath = scene.audioPath ?: return
+    fun applyVoiceEffect(mode: Int, clipId: String? = null) {
+        val st = _uiState.value
+        val scene = st.activeScene
+        val targetClip = scene.effectiveVoiceClips().firstOrNull { it.id == (clipId ?: st.selectedVoiceClipId) }
+            ?: scene.effectiveVoiceClips().firstOrNull()
+            ?: return
+        val rawPath = targetClip.path
         stopPlayback()
         _uiState.update { it.copy(statusToast = if (mode == 0) "Mengembalikan suara..." else "Menerapkan efek suara...") }
         viewModelScope.launch {
@@ -913,17 +1192,32 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 val source = audioEngine.resolveVoiceSource(rawPath) ?: return@withContext null
                 runCatching { com.example.audio.VoiceCleanup.applyEffect(source, mode) }.getOrNull()
             }
-            if (file == null || _uiState.value.activeScene.audioPath != rawPath) {
+            if (file == null || _uiState.value.activeScene.effectiveVoiceClips().none { it.path == rawPath }) {
                 _uiState.update { it.copy(statusToast = "Efek suara gagal diterapkan.") }
                 return@launch
             }
             val env = audioEngine.analyzeAudioFile(file.absolutePath)
-            audioEnvelopes[scene.id] = env
-            updateActiveScene { if (it.id == scene.id) it.copy(audioPath = file.absolutePath) else it }
+            var updatedClipId = targetClip.id
+            updateActiveScene { raw ->
+                if (raw.id != scene.id) return@updateActiveScene raw
+                val sc = raw.materializeVoiceClips()
+                val match = sc.voiceClips.firstOrNull { it.id == targetClip.id }
+                    ?: sc.voiceClips.firstOrNull { it.path == rawPath }
+                    ?: return@updateActiveScene sc
+                updatedClipId = match.id
+                sc.copy(
+                    voiceClips = sc.voiceClips.map { vc ->
+                        if (vc.id == match.id) vc.copy(path = file.absolutePath) else vc
+                    },
+                )
+            }
+            audioEnvelopes[updatedClipId] = env
             _uiState.update {
                 it.copy(
+                    selectedVoiceClipId = updatedClipId,
                     waveformBars = env.waveformBars,
                     waveformMap = it.waveformMap + (scene.id to env.waveformBars),
+                    voiceWaveformMap = it.voiceWaveformMap + (updatedClipId to env.waveformBars),
                     statusToast = null,
                 )
             }
@@ -2089,19 +2383,24 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         audioEngine.stopBgm()
         audioEngine.stopAllSfx()
         firedSfxIds.clear()
+        firedVoiceClipIds.clear()
         val sc = st.project.scenes[safeIdx]
+        val firstClipId = sc.effectiveVoiceClips().firstOrNull()?.id
         _uiState.update {
             it.copy(
                 activeSceneIndex = safeIdx,
                 selectedCharId = sc.characters.firstOrNull()?.id,
                 selectedStickerId = null,
+                selectedVoiceClipId = firstClipId,
                 playheadMs = 0L,
                 animTimeSec = 0f,
                 boilSeed = 1,
                 isPlaying = false,
                 isPreviewingAudio = false,
+                previewingVoiceClipId = null,
                 isPreviewingBgm = false,
-                waveformBars = audioEnvelopes[sc.id]?.waveformBars ?: emptyList(),
+                waveformBars = (firstClipId?.let { id -> audioEnvelopes[id]?.waveformBars }
+                    ?: audioEnvelopes[sc.id]?.waveformBars) ?: emptyList(),
             )
         }
         loadBgForScene(sc)
@@ -2207,16 +2506,19 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val remaining = st.project.scenes.filterNot { it.sceneGroupId == st.activeSceneGroupId }
         if (remaining.isEmpty()) return
         val newIdx = st.activeSceneIndex.coerceAtMost(remaining.lastIndex)
+        val firstClipId = remaining[newIdx].effectiveVoiceClips().firstOrNull()?.id
         _uiState.update {
             it.copy(
                 project = it.project.copy(scenes = remaining),
                 activeSceneIndex = newIdx,
                 selectedCharId = remaining[newIdx].characters.firstOrNull()?.id,
                 selectedStickerId = null,
+                selectedVoiceClipId = firstClipId,
                 playheadMs = 0L,
                 animTimeSec = 0f,
                 isPlaying = false,
-                waveformBars = audioEnvelopes[remaining[newIdx].id]?.waveformBars ?: emptyList(),
+                waveformBars = (firstClipId?.let { id -> audioEnvelopes[id]?.waveformBars }
+                    ?: audioEnvelopes[remaining[newIdx].id]?.waveformBars) ?: emptyList(),
             )
         }
         loadBgForScene(remaining[newIdx])
