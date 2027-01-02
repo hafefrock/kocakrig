@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -725,13 +726,28 @@ fun GambarScreen(
         Row(Modifier.fillMaxWidth()) {
             Colors.forEach { hex ->
                 val selected = color == hex
-                Box(Modifier.weight(1f).size(40.dp).clickable { color = hex }, contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clickable { color = hex },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Box(
                         Modifier
-                            .size(if (selected) 30.dp else 24.dp)
-                            .background(Color(hex), CircleShape)
-                            .border(if (selected) 3.dp else 1.dp, if (selected) SketchYellow else StudioOutline, CircleShape),
-                    )
+                            .size(26.dp)
+                            .then(
+                                if (selected) Modifier.border(1.5.dp, SketchYellow.copy(alpha = 0.9f), CircleShape) else Modifier,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(20.dp)
+                                .background(Color(hex), CircleShape)
+                                .border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+                        )
+                    }
                 }
             }
         }

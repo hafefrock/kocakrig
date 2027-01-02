@@ -257,37 +257,37 @@ private fun ToolStripRow(
             }
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 50.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clickable { onTapTab(tab) }
+                    .padding(horizontal = 5.dp)
                     .testTag("tab_${tab.name.lowercase()}"),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) YellowTintBg else Color.Transparent)
-                        .border(
-                            width = if (selected) 1.dp else 0.dp,
-                            color = if (selected) SketchYellow.copy(alpha = 0.55f) else Color.Transparent,
-                            shape = RoundedCornerShape(10.dp),
-                        )
-                        .padding(horizontal = 6.dp, vertical = 5.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = tab.label,
-                        tint = if (selected) SketchYellow else TextMuted,
+                        tint = if (selected) SketchYellow else TextSecondary.copy(alpha = 0.8f),
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = tab.label,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) SketchYellow else TextSecondary,
+                        color = if (selected) SketchYellow else TextMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Clip,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(16.dp)
+                            .height(2.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) SketchYellow else Color.Transparent),
                     )
                 }
             }
@@ -312,57 +312,61 @@ internal fun SubToggleBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
 ) {
-    val compactText = options.size >= 4
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(9.dp))
-            .background(StudioSurface)
-            .border(1.dp, StudioOutline.copy(alpha = 0.6f), RoundedCornerShape(9.dp))
-            .padding(2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        options.forEachIndexed { idx, label ->
-            val active = idx == selectedIndex
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .clickable { onSelect(idx) },
-                contentAlignment = Alignment.Center,
-            ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            options.forEachIndexed { idx, label ->
+                val active = idx == selectedIndex
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 32.dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(if (active) StudioSurfaceElevated else Color.Transparent)
-                        .border(
-                            width = if (active) 1.dp else 0.dp,
-                            color = if (active) SketchYellow.copy(alpha = 0.7f) else Color.Transparent,
-                            shape = RoundedCornerShape(7.dp),
-                        )
-                        .padding(horizontal = 3.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable { onSelect(idx) },
+                    contentAlignment = Alignment.BottomCenter,
                 ) {
-                    Text(
-                        text = label,
-                        style = if (compactText) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
-                        color = if (active) SketchYellow else TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 3.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) SketchYellow else TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.7f)
+                                .height(2.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (active) SketchYellow else Color.Transparent),
+                        )
+                    }
                 }
             }
         }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(StudioOutline.copy(alpha = 0.5f)),
+        )
     }
 }
 
 /**
- * Compact mobile pill chip:
- * Draws a sleek pill inside an accessible 48dp touch height so text never clips
- * at enlarged phone font scales or narrow widths.
+ * Slim CapCut / Alight Motion pill chip:
+ * Calm tinted fill with hairline accent ring when selected, keeping a full 48dp touch target.
  */
 @Composable
 internal fun StudioChip(
@@ -382,21 +386,18 @@ internal fun StudioChip(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            color = if (selected) accent else StudioSurfaceElevated,
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (selected) accent else StudioOutline,
-            ),
+            color = if (selected) accent.copy(alpha = 0.16f) else StudioSurfaceElevated.copy(alpha = 0.65f),
+            shape = RoundedCornerShape(7.dp),
+            border = if (selected) BorderStroke(0.75.dp, accent.copy(alpha = 0.7f)) else null,
         ) {
             Box(
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (selected) onAccent else TextPrimary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) accent else TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

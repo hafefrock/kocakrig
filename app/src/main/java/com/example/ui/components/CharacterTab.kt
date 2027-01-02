@@ -271,23 +271,37 @@ private fun CharacterEditView(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(if (isSelected) 30.dp else 25.dp)
+                                    .size(28.dp)
                                     .clip(CircleShape)
-                                    .background(color)
-                                    .border(
-                                        width = if (isSelected) 2.5.dp else 1.dp,
-                                        color = if (isSelected) Color.White else StudioOutline,
-                                        shape = CircleShape,
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier.border(1.5.dp, Color.White.copy(alpha = 0.92f), CircleShape)
+                                        } else {
+                                            Modifier
+                                        },
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        tint = checkColor,
-                                        modifier = Modifier.size(15.dp),
-                                    )
+                                Box(
+                                    modifier = Modifier
+                                        .size(21.dp)
+                                        .clip(CircleShape)
+                                        .background(color)
+                                        .border(
+                                            width = 0.6.dp,
+                                            color = Color.White.copy(alpha = 0.16f),
+                                            shape = CircleShape,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = checkColor,
+                                            modifier = Modifier.size(12.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -472,23 +486,37 @@ private fun CharacterEditView(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(if (isSelected) 28.dp else 23.dp)
+                                .size(26.dp)
                                 .clip(CircleShape)
-                                .background(swatchColor)
-                                .border(
-                                    width = if (isSelected) 2.5.dp else 1.dp,
-                                    color = if (isSelected) SketchYellow else StudioOutline,
-                                    shape = CircleShape,
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.border(1.5.dp, SketchYellow.copy(alpha = 0.9f), CircleShape)
+                                    } else {
+                                        Modifier
+                                    },
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = checkColor,
-                                    modifier = Modifier.size(14.dp),
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(swatchColor)
+                                    .border(
+                                        width = 0.6.dp,
+                                        color = Color.White.copy(alpha = 0.16f),
+                                        shape = CircleShape,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = checkColor,
+                                        modifier = Modifier.size(11.dp),
+                                    )
+                                }
                             }
                         }
                     }

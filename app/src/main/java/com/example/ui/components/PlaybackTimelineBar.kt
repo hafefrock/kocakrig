@@ -130,15 +130,16 @@ import kotlin.math.roundToInt
 private const val DEFAULT_DP_PER_SECOND = 104f
 private const val MIN_DP_PER_SECOND = 36f
 private const val MAX_DP_PER_SECOND = 360f
-private val PLAYHEAD_START_OFFSET = 18.dp
-private val TRACK_RAIL_WIDTH = 52.dp
-private val RULER_HEIGHT = 20.dp
-private val SHOT_TRACK_HEIGHT = 38.dp
-private val TEXT_TRACK_HEIGHT = 20.dp
-private val KF_TRACK_HEIGHT = 16.dp
-private val VOICE_TRACK_HEIGHT = 21.dp
-private val SFX_TRACK_HEIGHT = 20.dp
+private val PLAYHEAD_START_OFFSET = 14.dp
+private val TRACK_RAIL_WIDTH = 30.dp
+private val RULER_HEIGHT = 18.dp
+private val SHOT_TRACK_HEIGHT = 36.dp
+private val TEXT_TRACK_HEIGHT = 19.dp
+private val KF_TRACK_HEIGHT = 15.dp
+private val VOICE_TRACK_HEIGHT = 20.dp
+private val SFX_TRACK_HEIGHT = 19.dp
 private val BGM_TRACK_HEIGHT = 17.dp
+private val QUICK_ADD_ROW_HEIGHT = 22.dp
 private val TRACK_GAP = 2.dp
 
 /**
@@ -177,8 +178,12 @@ fun PlaybackTimelineBar(
 ) {
     val activeShots = uiState.shotsInActiveGroup
     val hasKfHere = uiState.hasKeyframeAtPlayhead
+    val hasAnyCaptions = remember(activeShots) { activeShots.any { it.second.caption.isNotBlank() } }
     val hasAnyKeyframes = remember(activeShots) { activeShots.any { it.second.cues.isNotEmpty() } }
+    val hasAnyVoice = remember(activeShots) { activeShots.any { !it.second.audioPath.isNullOrBlank() } }
+    val hasAnySfx = remember(activeShots) { activeShots.any { it.second.sfxEvents.isNotEmpty() } }
     val hasBgm = uiState.project.bgmPreset == BgmPreset.CUSTOM && !uiState.project.bgmPath.isNullOrBlank()
+    val hasMissingQuickTracks = !hasAnyCaptions || !hasAnyVoice || !hasAnySfx
     var showEditSceneSheet by remember { mutableStateOf(false) }
     var showEditShotSheet by remember { mutableStateOf(false) }
 
@@ -248,10 +253,10 @@ fun PlaybackTimelineBar(
         color = StudioSurface,
         modifier = modifier
             .fillMaxWidth()
-            .border(width = 1.dp, color = StudioOutline.copy(alpha = 0.45f)),
+            .border(width = 0.5.dp, color = StudioOutlineSubtle),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // 1. Responsive Transport Strip (never overflows on 320–360dp phones or enlarged font scales)
+            // 1. Sleek Single-Line Transport Strip (CapCut x Alight Motion density, 48dp hit targets preserved)
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -261,25 +266,31 @@ fun PlaybackTimelineBar(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    // Left: Timecode + Scene dropdown (+ inline aspect ratio on wider screens)
+                    // Left: Single-line timecode + subtle borderless Scene selector
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Column(modifier = Modifier.padding(start = 2.dp, end = 2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 2.dp, end = 2.dp),
+                        ) {
                             Text(
                                 text = formatTimeMs(currentGroupTimeMs),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
                                 color = TextPrimary,
                                 maxLines = 1,
                             )
                             Text(
-                                text = formatTimeMs(totalGroupMs),
-                                style = MaterialTheme.typography.labelSmall,
+                                text = " / ${formatTimeMs(totalGroupMs)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                                 color = TextMuted,
                                 maxLines = 1,
                             )
@@ -287,30 +298,31 @@ fun PlaybackTimelineBar(
                         Box(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .heightIn(min = 28.dp)
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(StudioSurfaceElevated)
-                                .border(1.dp, StudioOutline, RoundedCornerShape(7.dp))
+                                .heightIn(min = 26.dp)
+                                .clip(RoundedCornerShape(6.dp))
                                 .clickable { showEditSceneSheet = true }
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .padding(horizontal = 5.dp, vertical = 2.dp)
                                 .testTag("timeline_add_scene_button"),
                             contentAlignment = Alignment.Center,
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(1.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 val activeGroupTrans = uiState.sceneGroups.getOrNull(uiState.activeSceneGroupIndex)?.transitionIn
                                 Text(
                                     text = "S${uiState.activeSceneGroupIndex + 1}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = SketchYellow,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = TextPrimary,
                                     maxLines = 1,
                                 )
                                 if (uiState.activeSceneGroupIndex > 0 && activeGroupTrans != null && activeGroupTrans != SceneTransition.NONE) {
                                     Box(
                                         modifier = Modifier
-                                            .size(5.dp)
+                                            .size(4.dp)
                                             .clip(CircleShape)
                                             .background(HandleSky),
                                     )
@@ -318,8 +330,8 @@ fun PlaybackTimelineBar(
                                 Icon(
                                     imageVector = Icons.Rounded.KeyboardArrowDown,
                                     contentDescription = "Pilih atau kelola scene",
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(14.dp),
+                                    tint = TextMuted,
+                                    modifier = Modifier.size(13.dp),
                                 )
                             }
                         }
@@ -327,113 +339,116 @@ fun PlaybackTimelineBar(
                             Box(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
-                                    .heightIn(min = 28.dp)
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .background(StudioSurfaceElevated)
-                                    .border(1.dp, StudioOutline, RoundedCornerShape(7.dp))
+                                    .heightIn(min = 26.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(StudioSurfaceElevated.copy(alpha = 0.65f))
                                     .clickable(onClick = onCycleAspect)
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
                                     .testTag("aspect_ratio_button"),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = aspectLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = TextPrimary,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                    color = TextSecondary,
                                     maxLines = 1,
                                 )
                             }
                         }
                     }
 
-                    // Center: Play/Pause + Stop/Rewind
+                    // Center: Compact borderless Stop + Play/Pause circle
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onStop)
-                            .testTag("stop_button"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Stop,
-                            contentDescription = stringResource(R.string.cd_stop_button),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onStop)
+                                .testTag("stop_button"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Stop,
+                                contentDescription = stringResource(R.string.cd_stop_button),
+                                tint = TextMuted,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(if (uiState.isPlaying) SketchYellow else PlayheadWhite)
+                                .clickable(onClick = onTogglePlay)
+                                .testTag("play_button"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(R.string.cd_play_button),
+                                tint = PlayIconDark,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
                     }
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(width = 44.dp, height = 34.dp)
-                            .clip(CircleShape)
-                            .background(if (uiState.isPlaying) SketchYellow else PlayheadWhite)
-                            .clickable(onClick = onTogglePlay)
-                            .testTag("play_button"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = stringResource(R.string.cd_play_button),
-                            tint = PlayIconDark,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
 
-                // Right: Keyframe ◆ + Auto/Man toggle
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (hasKfHere) SketchYellow else StudioSurfaceHighest)
-                            .border(1.dp, if (hasKfHere) SketchYellow else ElectricCoral.copy(alpha = 0.75f), RoundedCornerShape(8.dp))
-                            .clickable(onClick = onToggleKeyframe)
-                            .testTag("keyframe_toggle_button"),
-                        contentAlignment = Alignment.Center,
+                    // Right: Calm Keyframe ◆ + borderless Auto/Man toggle
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Diamond,
-                            contentDescription = if (hasKfHere) "Hapus keyframe" else "Tambah keyframe",
-                            tint = if (hasKfHere) OnSketchYellow else ElectricCoral,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .heightIn(min = 28.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (uiState.autoKeyframe) YellowTintBg else StudioSurfaceHighest)
-                            .border(1.dp, if (uiState.autoKeyframe) SketchYellow else StudioOutline, RoundedCornerShape(8.dp))
-                            .clickable(onClick = onToggleAutoKeyframe)
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .testTag("auto_kf_toggle"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (uiState.autoKeyframe) "Auto" else "Man",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (uiState.autoKeyframe) SketchYellow else TextSecondary,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (hasKfHere) YellowTintBg else Color.Transparent)
+                                .clickable(onClick = onToggleKeyframe)
+                                .testTag("keyframe_toggle_button"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Diamond,
+                                contentDescription = if (hasKfHere) "Hapus keyframe" else "Tambah keyframe",
+                                tint = if (hasKfHere) SketchYellow else TextSecondary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 24.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (uiState.autoKeyframe) YellowTintBg else Color.Transparent)
+                                .clickable(onClick = onToggleAutoKeyframe)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("auto_kf_toggle"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (uiState.autoKeyframe) "Auto" else "Man",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 9.5.sp,
+                                    fontWeight = if (uiState.autoKeyframe) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                color = if (uiState.autoKeyframe) SketchYellow else TextMuted,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
             }
-            }
 
-            // 2. Collapsible Multi-Track Timeline Surface (collapses while tool drawer is open on phones)
+            // 2. Collapsible Multi-Track Timeline Surface (auto-hides empty tracks like CapCut)
             AnimatedVisibility(
                 visible = !compactMode,
                 enter = expandVertically(tween(170)) + fadeIn(tween(140)),
@@ -443,79 +458,94 @@ fun PlaybackTimelineBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(TimelineBg)
-                    .border(width = 1.dp, color = StudioOutlineSubtle)
-                    .padding(bottom = 4.dp),
+                    .padding(bottom = 3.dp),
             ) {
-                // Fixed Left Labeled Track Rail (unambiguously separates Shot, Teks, optional KF, Suara, SFX & BGM)
+                // Slim Icon-Only Left Track Rail
                 Column(
                     modifier = Modifier
                         .width(TRACK_RAIL_WIDTH)
-                        .background(StudioSurface),
+                        .background(StudioSurface.copy(alpha = 0.72f)),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Spacer(modifier = Modifier.height(RULER_HEIGHT))
                     TrackRailHeader(
                         icon = Icons.Rounded.Videocam,
-                        label = "Shot",
                         tint = TextSecondary,
                         height = SHOT_TRACK_HEIGHT,
                         contentDescription = "Edit shot aktif",
                         onClick = { showEditShotSheet = true },
                         tag = "timeline_edit_shot_button",
                     )
-                    Spacer(modifier = Modifier.height(TRACK_GAP))
-                    TrackRailHeader(
-                        icon = Icons.Rounded.Subtitles,
-                        label = "Teks",
-                        tint = CaptionTrackIcon,
-                        height = TEXT_TRACK_HEIGHT,
-                        contentDescription = "Edit teks subtitle dialog",
-                        onClick = { onJumpToTab(StudioTab.DIALOG) },
-                        tag = "track_dialog_chip",
-                    )
+                    if (hasAnyCaptions) {
+                        Spacer(modifier = Modifier.height(TRACK_GAP))
+                        TrackRailHeader(
+                            icon = Icons.Rounded.Subtitles,
+                            tint = CaptionTrackIcon,
+                            height = TEXT_TRACK_HEIGHT,
+                            contentDescription = "Edit teks subtitle dialog",
+                            onClick = { onJumpToTab(StudioTab.DIALOG) },
+                            tag = "track_dialog_chip",
+                        )
+                    }
                     if (hasAnyKeyframes) {
                         Spacer(modifier = Modifier.height(TRACK_GAP))
                         TrackRailHeader(
                             icon = Icons.Rounded.Diamond,
-                            label = "KF",
-                            tint = ElectricCoral,
+                            tint = ElectricCoral.copy(alpha = 0.85f),
                             height = KF_TRACK_HEIGHT,
                             contentDescription = "Buka tab Animasi & Keyframe",
                             onClick = { onJumpToTab(StudioTab.ANIM) },
                             tag = "track_kf_chip",
                         )
                     }
-                    Spacer(modifier = Modifier.height(TRACK_GAP))
-                    TrackRailHeader(
-                        icon = Icons.Rounded.Mic,
-                        label = "Suara",
-                        tint = HandleSky,
-                        height = VOICE_TRACK_HEIGHT,
-                        contentDescription = "Buka tab Dialog untuk rekaman suara",
-                        onClick = { onJumpToTab(StudioTab.DIALOG) },
-                        tag = "track_voice_chip",
-                    )
-                    Spacer(modifier = Modifier.height(TRACK_GAP))
-                    TrackRailHeader(
-                        icon = Icons.Rounded.Bolt,
-                        label = "SFX",
-                        tint = SketchYellow,
-                        height = SFX_TRACK_HEIGHT,
-                        contentDescription = "Buka tab Audio untuk SFX",
-                        onClick = { onJumpToTab(StudioTab.AUDIO) },
-                        tag = "track_sfx_chip",
-                    )
+                    if (hasAnyVoice) {
+                        Spacer(modifier = Modifier.height(TRACK_GAP))
+                        TrackRailHeader(
+                            icon = Icons.Rounded.Mic,
+                            tint = AudioTrackBorder,
+                            height = VOICE_TRACK_HEIGHT,
+                            contentDescription = "Buka tab Dialog untuk rekaman suara",
+                            onClick = { onJumpToTab(StudioTab.DIALOG) },
+                            tag = "track_voice_chip",
+                        )
+                    }
+                    if (hasAnySfx) {
+                        Spacer(modifier = Modifier.height(TRACK_GAP))
+                        TrackRailHeader(
+                            icon = Icons.Rounded.Bolt,
+                            tint = SketchYellow.copy(alpha = 0.85f),
+                            height = SFX_TRACK_HEIGHT,
+                            contentDescription = "Buka tab Audio untuk SFX",
+                            onClick = { onJumpToTab(StudioTab.AUDIO) },
+                            tag = "track_sfx_chip",
+                        )
+                    }
                     if (hasBgm) {
                         Spacer(modifier = Modifier.height(TRACK_GAP))
                         TrackRailHeader(
                             icon = Icons.Rounded.MusicNote,
-                            label = "BGM",
-                            tint = MintPlay,
+                            tint = MintPlay.copy(alpha = 0.85f),
                             height = BGM_TRACK_HEIGHT,
                             contentDescription = "Buka tab Audio untuk musik latar",
                             onClick = { onJumpToTab(StudioTab.AUDIO) },
                             tag = "track_bgm_chip",
                         )
+                    }
+                    if (hasMissingQuickTracks) {
+                        Spacer(modifier = Modifier.height(TRACK_GAP))
+                        Box(
+                            modifier = Modifier
+                                .width(TRACK_RAIL_WIDTH)
+                                .height(QUICK_ADD_ROW_HEIGHT),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = TextMuted,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
                     }
                 }
 
@@ -597,11 +627,11 @@ fun PlaybackTimelineBar(
                                             .width(clipWidthDp)
                                             .fillMaxHeight()
                                             .padding(horizontal = 1.dp)
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(RoundedCornerShape(5.dp))
                                             .border(
-                                                width = if (isSelected) 2.dp else 1.dp,
-                                                color = if (isSelected) PlayheadWhite else StudioOutline,
-                                                shape = RoundedCornerShape(6.dp),
+                                                width = if (isSelected) 1.5.dp else 0.5.dp,
+                                                color = if (isSelected) PlayheadWhite else StudioOutline.copy(alpha = 0.7f),
+                                                shape = RoundedCornerShape(5.dp),
                                             )
                                             .clickable {
                                                 if (isSelected) showEditShotSheet = true
@@ -641,19 +671,19 @@ fun PlaybackTimelineBar(
                                                 .background(if (isSelected) ScrimMedium else ScrimDark),
                                         )
 
-                                        // CapCut-style white trim grip handles on active clip
+                                        // Slim CapCut-style white trim grip handles on active clip
                                         if (isSelected) {
                                             Box(
                                                 modifier = Modifier
                                                     .align(Alignment.CenterStart)
-                                                    .width(6.dp)
+                                                    .width(3.5.dp)
                                                     .fillMaxHeight()
                                                     .background(PlayheadWhite),
                                             )
                                             Box(
                                                 modifier = Modifier
                                                     .align(Alignment.CenterEnd)
-                                                    .width(6.dp)
+                                                    .width(3.5.dp)
                                                     .fillMaxHeight()
                                                     .background(PlayheadWhite),
                                             )
@@ -663,36 +693,22 @@ fun PlaybackTimelineBar(
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .padding(
-                                                    start = if (isSelected) 11.dp else 6.dp,
-                                                    end = if (isSelected) 9.dp else 6.dp,
-                                                    top = 3.dp,
-                                                    bottom = 3.dp,
+                                                    start = if (isSelected) 7.dp else 5.dp,
+                                                    end = if (isSelected) 7.dp else 5.dp,
+                                                    top = 2.dp,
+                                                    bottom = 2.dp,
                                                 ),
                                             verticalArrangement = Arrangement.SpaceBetween,
                                         ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                            ) {
-                                                shot.characters.take(3).forEach { ch ->
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(6.dp)
-                                                            .clip(CircleShape)
-                                                            .background(Color(ch.bodyColorHex)),
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.weight(1f))
-                                                Text(
-                                                    text = "%.1fs".format(shotDurMs / 1000f),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (isSelected) SketchYellow else Color.White,
-                                                    maxLines = 1,
-                                                )
-                                            }
+                                            Text(
+                                                text = "%.1fs".format(shotDurMs / 1000f),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                                                color = if (isSelected) SketchYellow else Color.White.copy(alpha = 0.85f),
+                                                maxLines = 1,
+                                            )
                                             Text(
                                                 text = "${localIdx + 1}. ${shot.title}",
-                                                style = MaterialTheme.typography.labelSmall,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                                                 color = Color.White,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
@@ -702,9 +718,9 @@ fun PlaybackTimelineBar(
                                 }
                             }
 
+                            // C. Teks / Subtitle Track (auto-shown only when at least one shot has caption)
+                            if (hasAnyCaptions) {
                             Spacer(modifier = Modifier.height(TRACK_GAP))
-
-                            // C. Teks / Subtitle Dialog Track ONLY (no keyframes overlapping text!)
                             Row(
                                 modifier = Modifier
                                     .width(timelineWidthDp)
@@ -724,8 +740,8 @@ fun PlaybackTimelineBar(
                                             .clip(RoundedCornerShape(4.dp))
                                             .background(if (hasCaption) CaptionTrackBg else TimelineTrackBg)
                                             .border(
-                                                width = 1.dp,
-                                                color = if (hasCaption) CaptionTrackBorder.copy(alpha = 0.78f) else StudioOutlineSubtle,
+                                                width = 0.5.dp,
+                                                color = if (hasCaption) CaptionTrackBorder.copy(alpha = 0.55f) else Color.Transparent,
                                                 shape = RoundedCornerShape(4.dp),
                                             )
                                             .clickable {
@@ -736,33 +752,23 @@ fun PlaybackTimelineBar(
                                         if (hasCaption) {
                                             Text(
                                                 text = shot.caption,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                color = TextPrimary,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                color = TextPrimary.copy(alpha = 0.92f),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier
                                                     .align(Alignment.CenterStart)
                                                     .padding(horizontal = 5.dp),
                                             )
-                                        } else if (isSelected) {
-                                            Text(
-                                                text = "+ Teks",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                                color = TextMuted,
-                                                maxLines = 1,
-                                                modifier = Modifier
-                                                    .align(Alignment.CenterEnd)
-                                                    .padding(horizontal = 8.dp),
-                                            )
                                         }
                                     }
                                 }
                             }
+                            }
 
+                            // D. Keyframe ◆ Track (auto-shown when cues exist)
                             if (hasAnyKeyframes) {
                             Spacer(modifier = Modifier.height(TRACK_GAP))
-
-                            // D. Keyframe ◆ Track ONLY (yellow = pose, blue = kamera, coral = ekspresi)
                             Row(
                                 modifier = Modifier
                                     .width(timelineWidthDp)
@@ -780,11 +786,6 @@ fun PlaybackTimelineBar(
                                             .padding(horizontal = 1.dp)
                                             .clip(RoundedCornerShape(4.dp))
                                             .background(TimelineTrackBg)
-                                            .border(
-                                                width = 1.dp,
-                                                color = if (shot.cues.isNotEmpty()) StudioOutline else StudioOutlineSubtle,
-                                                shape = RoundedCornerShape(4.dp),
-                                            )
                                             .clickable {
                                                 if (!isSelected) onSelectShot(globalIdx)
                                                 onJumpToTab(StudioTab.ANIM)
@@ -792,16 +793,16 @@ fun PlaybackTimelineBar(
                                     ) {
                                         if (shot.cues.isNotEmpty()) {
                                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                                val r = 4.dp.toPx()
+                                                val r = 3.5.dp.toPx()
                                                 val cy = size.height / 2f
                                                 shot.cues.forEach { cue ->
                                                     val cx = (cue.timeMs.toFloat() / shotDurMs.toFloat()).coerceIn(0f, 1f) * size.width
                                                     val isAtHead = isSelected && abs(cue.timeMs - uiState.playheadMs) <= 160L
                                                     val color = when {
                                                         isAtHead -> PlayheadWhite
-                                                        cue.pose != null -> SketchYellow
-                                                        cue.camZoom != null || cue.camera != null -> HandleSky
-                                                        else -> ElectricCoral
+                                                        cue.pose != null -> SketchYellow.copy(alpha = 0.9f)
+                                                        cue.camZoom != null || cue.camera != null -> HandleSky.copy(alpha = 0.9f)
+                                                        else -> ElectricCoral.copy(alpha = 0.9f)
                                                     }
                                                     val diamond = Path().apply {
                                                         moveTo(cx, cy - r)
@@ -811,7 +812,7 @@ fun PlaybackTimelineBar(
                                                         close()
                                                     }
                                                     drawPath(diamond, color = color)
-                                                    drawPath(diamond, color = TimelineBg, style = Stroke(width = 1.dp.toPx()))
+                                                    drawPath(diamond, color = TimelineBg, style = Stroke(width = 0.8.dp.toPx()))
                                                 }
                                             }
                                         }
@@ -820,9 +821,9 @@ fun PlaybackTimelineBar(
                             }
                             }
 
+                            // E. Suara Dialog / Voiceover Waveform Track (auto-shown when audio exists)
+                            if (hasAnyVoice) {
                             Spacer(modifier = Modifier.height(TRACK_GAP))
-
-                            // E. Suara Dialog / Voiceover Waveform Track ONLY (tap -> Dialog tab!)
                             Row(
                                 modifier = Modifier
                                     .width(timelineWidthDp)
@@ -844,8 +845,8 @@ fun PlaybackTimelineBar(
                                             .clip(RoundedCornerShape(4.dp))
                                             .background(if (hasAudio) AudioTrackBg else TimelineTrackBg)
                                             .border(
-                                                width = 1.dp,
-                                                color = if (hasAudio) AudioTrackBorder.copy(alpha = 0.78f) else StudioOutlineSubtle,
+                                                width = 0.5.dp,
+                                                color = if (hasAudio) AudioTrackBorder.copy(alpha = 0.5f) else Color.Transparent,
                                                 shape = RoundedCornerShape(4.dp),
                                             )
                                             .clickable {
@@ -863,11 +864,11 @@ fun PlaybackTimelineBar(
                                                     List(20) { i -> 0.25f + ((i * 17) % 6) * 0.11f }
                                                 }
                                                 val step = size.width / drawBars.size.toFloat()
-                                                val barW = (step * 0.55f).coerceAtLeast(2f)
+                                                val barW = (step * 0.5f).coerceAtLeast(1.8f)
                                                 drawBars.forEachIndexed { idx, amp ->
                                                     val h = (size.height * amp.coerceIn(0.18f, 1f)).coerceAtLeast(2f)
                                                     drawRoundRect(
-                                                        color = AudioTrackBorder.copy(alpha = 0.90f),
+                                                        color = AudioTrackBorder.copy(alpha = 0.72f),
                                                         topLeft = Offset(idx * step + (step - barW) / 2f, size.height - h),
                                                         size = Size(barW, h),
                                                         cornerRadius = CornerRadius(1.5f, 1.5f),
@@ -877,32 +878,23 @@ fun PlaybackTimelineBar(
                                             val audioLabel = shot.audioName?.substringBeforeLast('.') ?: "Dialog"
                                             Text(
                                                 text = audioLabel,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold),
-                                                color = Color.White,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Medium),
+                                                color = Color.White.copy(alpha = 0.9f),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier
                                                     .align(Alignment.TopStart)
                                                     .padding(horizontal = 4.dp, vertical = 1.dp),
                                             )
-                                        } else if (isSelected) {
-                                            Text(
-                                                text = "+ Suara",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                                color = HandleSky.copy(alpha = 0.65f),
-                                                maxLines = 1,
-                                                modifier = Modifier
-                                                    .align(Alignment.CenterEnd)
-                                                    .padding(horizontal = 8.dp),
-                                            )
                                         }
                                     }
                                 }
                             }
+                            }
 
+                            // F. SFX Track (auto-shown when SFX events exist; calm dark pills with subtle accent)
+                            if (hasAnySfx) {
                             Spacer(modifier = Modifier.height(TRACK_GAP))
-
-                            // F. SFX Sound Effects Track ONLY (labeled yellow chips at exact timestamp, tap -> Audio tab!)
                             Row(
                                 modifier = Modifier
                                     .width(timelineWidthDp)
@@ -920,10 +912,10 @@ fun PlaybackTimelineBar(
                                             .fillMaxHeight()
                                             .padding(horizontal = 1.dp)
                                             .clip(RoundedCornerShape(4.dp))
-                                            .background(if (hasSfx) YellowTintBg.copy(alpha = 0.55f) else TimelineTrackBg)
+                                            .background(if (hasSfx) YellowTintBg.copy(alpha = 0.32f) else TimelineTrackBg)
                                             .border(
-                                                width = 1.dp,
-                                                color = if (hasSfx) SketchYellow.copy(alpha = 0.55f) else StudioOutlineSubtle,
+                                                width = 0.5.dp,
+                                                color = if (hasSfx) SketchYellow.copy(alpha = 0.35f) else Color.Transparent,
                                                 shape = RoundedCornerShape(4.dp),
                                             )
                                             .clickable {
@@ -941,44 +933,36 @@ fun PlaybackTimelineBar(
                                                         .align(Alignment.CenterStart)
                                                         .offset(x = offsetX)
                                                         .clip(RoundedCornerShape(999.dp))
-                                                        .background(SketchYellow)
-                                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                                        .background(StudioSurfaceElevated)
+                                                        .border(0.6.dp, SketchYellow.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                                                        .padding(horizontal = 4.dp, vertical = 1.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Rounded.Bolt,
                                                         contentDescription = null,
-                                                        tint = OnSketchYellow,
-                                                        modifier = Modifier.size(9.dp),
+                                                        tint = SketchYellow,
+                                                        modifier = Modifier.size(8.5.dp),
                                                     )
                                                     Text(
                                                         text = ev.label,
                                                         style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontSize = 8.5.sp,
-                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 8.sp,
+                                                            fontWeight = FontWeight.Medium,
                                                         ),
-                                                        color = OnSketchYellow,
+                                                        color = TextPrimary,
                                                         maxLines = 1,
                                                     )
                                                 }
                                             }
-                                        } else if (isSelected) {
-                                            Text(
-                                                text = "+ SFX",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                                color = SketchYellow.copy(alpha = 0.55f),
-                                                maxLines = 1,
-                                                modifier = Modifier
-                                                    .align(Alignment.CenterEnd)
-                                                    .padding(horizontal = 8.dp),
-                                            )
                                         }
                                     }
                                 }
                             }
+                            }
 
-                            // G. Optional BGM Track (continuous green strip across whole scene when music is active!)
+                            // G. Optional BGM Track (calm green strip when music is active)
                             if (hasBgm) {
                                 Spacer(modifier = Modifier.height(TRACK_GAP))
                                 val bgmLabel = buildString {
@@ -991,8 +975,8 @@ fun PlaybackTimelineBar(
                                         .height(BGM_TRACK_HEIGHT)
                                         .padding(horizontal = 1.dp)
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(MintPlay.copy(alpha = 0.16f))
-                                        .border(1.dp, MintPlay.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                                        .background(MintPlay.copy(alpha = 0.12f))
+                                        .border(0.5.dp, MintPlay.copy(alpha = 0.42f), RoundedCornerShape(4.dp))
                                         .clickable { onJumpToTab(StudioTab.AUDIO) },
                                 ) {
                                     Row(
@@ -1005,31 +989,68 @@ fun PlaybackTimelineBar(
                                         Icon(
                                             imageVector = Icons.Rounded.MusicNote,
                                             contentDescription = null,
-                                            tint = MintPlay,
-                                            modifier = Modifier.size(10.dp),
+                                            tint = MintPlay.copy(alpha = 0.9f),
+                                            modifier = Modifier.size(9.5.dp),
                                         )
                                         Text(
                                             text = bgmLabel,
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 8.5.sp,
+                                                fontWeight = FontWeight.Medium,
                                             ),
-                                            color = MintPlay,
+                                            color = MintPlay.copy(alpha = 0.92f),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
                             }
+
+                            // H. Single slim CapCut-style quick-add row for any empty tracks
+                            if (hasMissingQuickTracks) {
+                                Spacer(modifier = Modifier.height(TRACK_GAP))
+                                Row(
+                                    modifier = Modifier
+                                        .height(QUICK_ADD_ROW_HEIGHT)
+                                        .padding(start = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (!hasAnyCaptions) {
+                                        QuickTrackAddPill(
+                                            label = "+ Teks",
+                                            tint = CaptionTrackIcon,
+                                            tag = "track_dialog_chip",
+                                            onClick = { onJumpToTab(StudioTab.DIALOG) },
+                                        )
+                                    }
+                                    if (!hasAnyVoice) {
+                                        QuickTrackAddPill(
+                                            label = "+ Suara",
+                                            tint = AudioTrackBorder,
+                                            tag = "track_voice_chip",
+                                            onClick = { onJumpToTab(StudioTab.DIALOG) },
+                                        )
+                                    }
+                                    if (!hasAnySfx) {
+                                        QuickTrackAddPill(
+                                            label = "+ SFX",
+                                            tint = SketchYellow.copy(alpha = 0.85f),
+                                            tag = "track_sfx_chip",
+                                            onClick = { onJumpToTab(StudioTab.AUDIO) },
+                                        )
+                                    }
+                                }
+                            }
                         }
 
-                        // Docked CapCut-style white `+` Add Shot square right after the last clip
+                        // Docked slim CapCut-style `+` Add Shot square right after the last clip
                         Box(
                             modifier = Modifier
-                                .padding(start = 6.dp, top = RULER_HEIGHT + 6.dp)
+                                .padding(start = 5.dp, top = RULER_HEIGHT + 5.dp)
                                 .minimumInteractiveComponentSize()
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(7.dp))
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(AddClipSurface)
                                 .clickable(onClick = onAddShot)
                                 .testTag("timeline_add_shot_button"),
@@ -1039,19 +1060,19 @@ fun PlaybackTimelineBar(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = "Tambah shot baru",
                                 tint = AddClipIcon,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                         }
 
                         // Trailing spacer so the very end of the last clip can scroll under the left playhead
-                        Spacer(modifier = Modifier.width((viewportWidthDp - PLAYHEAD_START_OFFSET - 38.dp).coerceAtLeast(16.dp)))
+                        Spacer(modifier = Modifier.width((viewportWidthDp - PLAYHEAD_START_OFFSET - 32.dp).coerceAtLeast(16.dp)))
                     }
 
-                    // Fixed Left-Anchored Vertical Playhead Line + Cap (zero dead left space at 00:00!)
+                    // Slim Fixed Left-Anchored Playhead Line + Cap
                     Canvas(modifier = Modifier.matchParentSize()) {
                         val cx = PLAYHEAD_START_OFFSET.toPx()
-                        val capR = 4.dp.toPx()
-                        val lineTop = 4.dp.toPx()
+                        val capR = 3.2.dp.toPx()
+                        val lineTop = 3.5.dp.toPx()
                         val cap = Path().apply {
                             moveTo(cx - capR, lineTop - capR)
                             lineTo(cx + capR, lineTop - capR)
@@ -1063,7 +1084,7 @@ fun PlaybackTimelineBar(
                             color = PlayheadWhite,
                             start = Offset(cx, lineTop),
                             end = Offset(cx, size.height),
-                            strokeWidth = 2.dp.toPx(),
+                            strokeWidth = 1.5.dp.toPx(),
                         )
                     }
 
@@ -1154,7 +1175,6 @@ fun PlaybackTimelineBar(
 @Composable
 private fun TrackRailHeader(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
     tint: Color,
     height: androidx.compose.ui.unit.Dp,
     contentDescription: String,
@@ -1169,28 +1189,41 @@ private fun TrackRailHeader(
             .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.padding(horizontal = 2.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier.size(11.dp),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = tint,
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(13.dp),
+        )
+    }
+}
+
+@Composable
+private fun QuickTrackAddPill(
+    label: String,
+    tint: Color,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(4.dp))
+            .background(TimelineTrackBg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 7.dp, vertical = 2.dp)
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+            color = tint,
+            maxLines = 1,
+        )
     }
 }
 
@@ -1204,7 +1237,7 @@ private fun TimelineRuler(
     val tickColor = TimelineRulerTick
     val labelColor = TimelineRulerText
     val density = LocalDensity.current
-    val textSizePx = with(density) { 9.5.dp.toPx() }
+    val textSizePx = with(density) { 8.5.dp.toPx() }
     val paint = remember(labelColor, textSizePx) {
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.argb(

@@ -214,23 +214,37 @@ fun CustomCharacterEditorDialog(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(if (selected) 30.dp else 26.dp)
+                                    .size(28.dp)
                                     .clip(CircleShape)
-                                    .background(color)
-                                    .border(
-                                        width = if (selected) 2.5.dp else 1.dp,
-                                        color = if (selected) Color.White else StudioOutline,
-                                        shape = CircleShape,
+                                    .then(
+                                        if (selected) {
+                                            Modifier.border(1.5.dp, Color.White.copy(alpha = 0.92f), CircleShape)
+                                        } else {
+                                            Modifier
+                                        },
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (selected) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        tint = checkColor,
-                                        modifier = Modifier.size(15.dp),
-                                    )
+                                Box(
+                                    modifier = Modifier
+                                        .size(21.dp)
+                                        .clip(CircleShape)
+                                        .background(color)
+                                        .border(
+                                            width = 0.6.dp,
+                                            color = Color.White.copy(alpha = 0.16f),
+                                            shape = CircleShape,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = checkColor,
+                                            modifier = Modifier.size(12.dp),
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -685,26 +685,47 @@ private fun CaptionColorRow(
             Box(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .size(32.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(swatchColor)
-                    .border(
-                        width = if (selected) 2.5.dp else 1.2.dp,
-                        color = if (selected) SketchYellow else StudioOutline,
-                        shape = CircleShape,
-                    )
                     .clickable { onSelect(hex) }
                     .semantics { contentDescription = "Warna $label" }
                     .testTag("${tagPrefix}_${label.lowercase()}"),
                 contentAlignment = Alignment.Center,
             ) {
-                if (selected) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = if (isLight) Color(0xFF1A1A1A) else Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .then(
+                            if (selected) {
+                                Modifier.border(1.5.dp, SketchYellow.copy(alpha = 0.9f), CircleShape)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(swatchColor)
+                            .border(
+                                width = 0.6.dp,
+                                color = Color.White.copy(alpha = 0.16f),
+                                shape = CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = if (isLight) Color(0xFF1A1A1A) else Color.White,
+                                modifier = Modifier.size(11.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
